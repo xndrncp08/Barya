@@ -17,6 +17,7 @@ type storage interface {
 	version(context.Context, string) (int64, error)
 	snapshot(context.Context, string) (wallet, error)
 	apply(context.Context, string, mutation, int64) (wallet, error)
+	cashOpening(context.Context, string, string, string) (int64, int64, error)
 }
 
 type server struct {
@@ -34,6 +35,7 @@ func (s server) handler() http.Handler {
 	mux.HandleFunc("GET /v1/wallet", s.authorized(s.snapshot))
 	mux.HandleFunc("GET /v1/wallet/changes", s.authorized(s.changes))
 	mux.HandleFunc("POST /v1/wallet/mutations", s.authorized(s.mutate))
+	mux.HandleFunc("POST /v1/scenarios/preview", s.authorized(s.scenarios))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -54,12 +56,12 @@ func writeProblem(w http.ResponseWriter, status int, code, message string) {
 	}{code, message})
 }
 
-func readJSON(w http.ResponseWriter, r *http.Request, target any) bool {
+func readJSON(w http.ResponseWriter, r *http.Request, target any, maxBytes int64) bool {
 	if contentType, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";"); !strings.EqualFold(strings.TrimSpace(contentType), "application/json") {
 		writeProblem(w, http.StatusUnsupportedMediaType, "invalid_request", "send an application/json request")
 		return false
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
 	if err := d.Decode(target); err != nil || d.Decode(new(json.RawMessage)) != io.EOF {
@@ -103,7 +105,7 @@ func writeAuthError(w http.ResponseWriter, err error) {
 
 func (s server) session(w http.ResponseWriter, r *http.Request) {
 	var input sessionRequest
-	if !readJSON(w, r, &input) {
+	if !readJSON(w, r, &input, 16<<10) {
 		return
 	}
 	input.Email = strings.TrimSpace(input.Email)
@@ -152,7 +154,7 @@ func (s server) changes(w http.ResponseWriter, r *http.Request, identity user) {
 
 func (s server) mutate(w http.ResponseWriter, r *http.Request, identity user) {
 	var input mutation
-	if !readJSON(w, r, &input) {
+	if !readJSON(w, r, &input, 16<<10) {
 		return
 	}
 	amount, err := input.validate()

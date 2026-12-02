@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -189,5 +190,48 @@ func TestWalletWithPostgres(t *testing.T) {
 	if item := result.Entries[0]; item.ReversalOf != testID(32) || item.Amount != "-30.00" {
 		t.Fatal("negative opening reversal lost its sign", item)
 	}
+
+	const scenarioPath = "/v1/scenarios/preview"
+	preview := `{"currency":"CAD","anchorDate":"2026-03-08","days":7,"branches":[
+		{"id":"base","name":"Base","events":[]},
+		{"id":"purchase","name":"Major purchase","events":[
+			{"date":"2026-03-09","direction":"expense","description":"Purchase","amount":"80.00"}
+		]}
+	]}`
+	requestPreview := func(token, body string) scenarioPreview {
+		t.Helper()
+		response := perform(h, http.MethodPost, scenarioPath, token, body)
+		if response.Code != http.StatusOK {
+			t.Fatalf("forecast %d: %s", response.Code, response.Body.String())
+		}
+		var result scenarioPreview
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	problem(perform(h, http.MethodPost, scenarioPath, "", preview), http.StatusUnauthorized, "unauthorized")
+	problem(perform(h, http.MethodPost, scenarioPath, tenant, strings.Replace(preview, `"days":7`, `"days":6`, 1)),
+		http.StatusBadRequest, "invalid_request")
+
+	expected := requestPreview(tenant, preview)
+	if expected.WalletVersion != 11 || expected.OpeningBalance != "79.90" ||
+		expected.Branches[0].EndingBalance != "79.90" || expected.Branches[1].EndingBalance != "-0.10" {
+		t.Fatal("forecast did not use exact cash as of historical anchor, excluding credit", expected)
+	}
+	if competing := requestPreview("second-person", preview); competing.OpeningBalance != "100.10" ||
+		competing.WalletVersion != 1 {
+		t.Fatal("forecast base was not isolated by tenant", competing)
+	}
+	check(snapshot(), 11, "101.20", "-0.20", "0.00")
+	futureDate := time.Now().UTC().AddDate(1, 0, 0).Format(time.DateOnly)
+	check(submit(tenant, 73, 11, strings.Replace(income, "2026-11-01", futureDate, 1)), 12, "102.30", "-0.20", "0.00")
+	futurePreview := fmt.Sprintf(`{"currency":"CAD","anchorDate":%q,"days":7,"branches":[
+		{"id":"base","name":"Base","events":[]}
+	]}`, futureDate)
+	if forecast := requestPreview(tenant, futurePreview); forecast.OpeningBalance != "101.20" || forecast.WalletVersion != 12 {
+		t.Fatal("future-dated real ledger effects were included in the forecast", forecast)
+	}
+	check(snapshot(), 12, "102.30", "-0.20", "0.00")
 
 }

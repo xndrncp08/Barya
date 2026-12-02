@@ -16,3 +16,5 @@ Each journal record stores its debit and credit legs at the same absolute minor-
 Run `supabase/tests/local-postgres.sh` from the repository root to initialize a disposable PostgreSQL instance, run the tenant policy assertions and exercise the API integration suite. The script needs PostgreSQL client and server tools plus Go on `PATH`.
 
 The migration is provider-independent and the isolated tests use stock PostgreSQL. A hosted Supabase project still needs staging verification of role provisioning, connectivity and Auth before production use.
+
+The scenario preview reads a repeatable wallet snapshot. Its opening balance sums posted cash, chequing and savings effects in the requested currency through the anchor date or UTC today, whichever is earlier. Credit accounts and later real transactions are excluded. Each hypothetical branch starts from the same opening balance and produces points from the next date through the horizon. Shortfalls and minimum balances describe those projected days. Preview requests never write accounts, journal entries, versions or assumptions.

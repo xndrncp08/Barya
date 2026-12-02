@@ -86,6 +86,14 @@ func wireMoney(minor int64) string {
 	return sign + whole + "." + padded[len(padded)-2:]
 }
 
+func civilDate(value string) (time.Time, error) {
+	date, err := time.Parse(time.DateOnly, value)
+	if err != nil || date.Year() == 0 || date.Format(time.DateOnly) != value {
+		return time.Time{}, errors.New("use a valid date in YYYY-MM-DD format")
+	}
+	return date, nil
+}
+
 func isCurrency(currency string) bool {
 	switch currency {
 	case "CAD", "USD", "EUR", "GBP", "PHP":
@@ -121,9 +129,8 @@ func (m *mutation) validate() (int64, error) {
 	m.Description = strings.TrimSpace(m.Description)
 	m.Amount = strings.TrimSpace(m.Amount)
 	if m.Date != "" {
-		date, err := time.Parse(time.DateOnly, m.Date)
-		if err != nil || date.Year() == 0 || date.Format(time.DateOnly) != m.Date {
-			return 0, errors.New("use a valid date in YYYY-MM-DD format")
+		if _, err := civilDate(m.Date); err != nil {
+			return 0, err
 		}
 	}
 	if m.Currency != "" && !isCurrency(m.Currency) {
