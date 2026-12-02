@@ -1,0 +1,198 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+type storage interface {
+	version(context.Context, string) (int64, error)
+	snapshot(context.Context, string) (wallet, error)
+	apply(context.Context, string, mutation, int64) (wallet, error)
+}
+
+type server struct {
+	auth  authenticator
+	store storage
+}
+
+func (s server) handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", s.health)
+	mux.HandleFunc("POST /v1/session", s.session)
+	mux.HandleFunc("GET /v1/me", s.authorized(func(w http.ResponseWriter, _ *http.Request, identity user) {
+		writeJSON(w, http.StatusOK, identity)
+	}))
+	mux.HandleFunc("GET /v1/wallet", s.authorized(s.snapshot))
+	mux.HandleFunc("GET /v1/wallet/changes", s.authorized(s.changes))
+	mux.HandleFunc("POST /v1/wallet/mutations", s.authorized(s.mutate))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		mux.ServeHTTP(w, r)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+func writeProblem(w http.ResponseWriter, status int, code, message string) {
+	writeJSON(w, status, struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	}{code, message})
+}
+
+func readJSON(w http.ResponseWriter, r *http.Request, target any) bool {
+	if contentType, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";"); !strings.EqualFold(strings.TrimSpace(contentType), "application/json") {
+		writeProblem(w, http.StatusUnsupportedMediaType, "invalid_request", "send an application/json request")
+		return false
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	d := json.NewDecoder(r.Body)
+	d.DisallowUnknownFields()
+	if err := d.Decode(target); err != nil || d.Decode(new(json.RawMessage)) != io.EOF {
+		writeProblem(w, http.StatusBadRequest, "invalid_request", "send one valid JSON object")
+		return false
+	}
+	return true
+}
+
+func (s server) health(w http.ResponseWriter, r *http.Request) {
+	if _, err := s.store.version(r.Context(), demoID); err != nil {
+		logStoreError(err)
+		writeProblem(w, http.StatusServiceUnavailable, "unavailable", "wallet storage is unavailable")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s server) authorized(next func(http.ResponseWriter, *http.Request, user)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		identity, err := s.auth.authenticate(r.Context(), r.Header.Get("Authorization"))
+		if err != nil {
+			writeAuthError(w, err)
+			return
+		}
+		next(w, r, identity)
+	}
+}
+
+func writeAuthError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, errUnauthorized):
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		writeProblem(w, http.StatusUnauthorized, "unauthorized", "sign in again to continue")
+	case errors.Is(err, errAuthLimited):
+		writeProblem(w, http.StatusTooManyRequests, "rate_limited", "try signing in again later")
+	default:
+		writeProblem(w, http.StatusServiceUnavailable, "auth_unavailable", "authentication is temporarily unavailable")
+	}
+}
+
+func (s server) session(w http.ResponseWriter, r *http.Request) {
+	var input sessionRequest
+	if !readJSON(w, r, &input) {
+		return
+	}
+	input.Email = strings.TrimSpace(input.Email)
+	if input.RefreshToken != "" {
+		if input.Email != "" || input.Password != "" || len(input.RefreshToken) > 8192 {
+			writeProblem(w, http.StatusBadRequest, "invalid_request", "supply either sign-in credentials or a refresh token")
+			return
+		}
+	} else if input.Email == "" || len(input.Email) > 254 || input.Password == "" || len(input.Password) > 1024 {
+		writeProblem(w, http.StatusBadRequest, "invalid_request", "supply a valid email and password")
+		return
+	}
+	result, err := s.auth.exchange(r.Context(), input)
+	if err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (s server) snapshot(w http.ResponseWriter, r *http.Request, identity user) {
+	result, err := s.store.snapshot(r.Context(), identity.ID)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (s server) changes(w http.ResponseWriter, r *http.Request, identity user) {
+	after, err := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+	if err != nil || after < 0 || after > maxVersion {
+		writeProblem(w, http.StatusBadRequest, "invalid_request", "supply a valid after cursor")
+		return
+	}
+	version, err := s.store.version(r.Context(), identity.ID)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Version int64 `json:"version"`
+		Changed bool  `json:"changed"`
+	}{version, version != after})
+}
+
+func (s server) mutate(w http.ResponseWriter, r *http.Request, identity user) {
+	var input mutation
+	if !readJSON(w, r, &input) {
+		return
+	}
+	amount, err := input.validate()
+	if err != nil {
+		writeProblem(w, http.StatusBadRequest, "invalid_request", err.Error())
+		return
+	}
+	result, err := s.store.apply(r.Context(), identity.ID, input, amount)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func writeStoreError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, errVersionConflict):
+		writeProblem(w, http.StatusConflict, "version_conflict", "the wallet changed, review it before retrying")
+	case errors.Is(err, errKeyConflict):
+		writeProblem(w, http.StatusConflict, "idempotency_conflict", "this mutation ID already belongs to another request")
+	case errors.Is(err, errAlreadyReversed):
+		writeProblem(w, http.StatusConflict, "already_reversed", "the journal entry has already been reversed")
+	case errors.Is(err, errNotFound):
+		writeProblem(w, http.StatusNotFound, "not_found", "the wallet record is unavailable")
+	case errors.Is(err, errCurrency):
+		writeProblem(w, http.StatusBadRequest, "invalid_request", "the account currencies must match")
+	case errors.Is(err, errReversalDate):
+		writeProblem(w, http.StatusBadRequest, "invalid_request", "the reversal date cannot precede the original entry")
+	default:
+		logStoreError(err)
+		writeProblem(w, http.StatusServiceUnavailable, "unavailable", "wallet storage is temporarily unavailable")
+	}
+}
+
+func logStoreError(err error) {
+	var sqlError *pgconn.PgError
+	if errors.As(err, &sqlError) {
+		slog.Error("wallet storage request failed", "sqlstate", sqlError.Code)
+		return
+	}
+	slog.Error("wallet storage request failed")
+}
