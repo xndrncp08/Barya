@@ -234,4 +234,49 @@ func TestWalletWithPostgres(t *testing.T) {
 	}
 	check(snapshot(), 12, "102.30", "-0.20", "0.00")
 
+	const reconciliationPath = "/v1/wallet/reconciliation/preview"
+	reconcileBody := func(account int, date, balance string) string {
+		return fmt.Sprintf(`{"accountId":%q,"date":%q,"statementBalance":%q}`, testID(account), date, balance)
+	}
+	for _, fixture := range []struct {
+		token, date, statement, ledger, difference, currency string
+		account                                              int
+		version                                              int64
+	}{
+		{tenant, "2026-03-08", "80.00", "79.90", "0.10", "CAD", 31, 12},
+		{tenant, "2026-03-08", "-10.00", "-9.80", "-0.20", "CAD", 32, 12},
+		{tenant, "2026-11-01", "-0.20", "-0.20", "0.00", "CAD", 32, 12},
+		{tenant, "2026-11-01", "101.20", "101.20", "0.00", "CAD", 31, 12},
+		{tenant, "2026-11-01", "0.00", "0.00", "0.00", "USD", 33, 12},
+		{"second-person", "2026-03-08", "80.00", "100.10", "-20.10", "CAD", 31, 1},
+	} {
+		response := perform(h, http.MethodPost, reconciliationPath, fixture.token,
+			reconcileBody(fixture.account, fixture.date, fixture.statement))
+		if response.Code != http.StatusOK {
+			t.Fatalf("statement comparison %d: %s", response.Code, response.Body.String())
+		}
+		var preview reconciliationPreview
+		if err := json.Unmarshal(response.Body.Bytes(), &preview); err != nil {
+			t.Fatal(err)
+		}
+		if preview.AccountID != testID(fixture.account) || preview.Date != fixture.date ||
+			preview.Currency != fixture.currency || preview.StatementBalance != fixture.statement ||
+			preview.LedgerBalance != fixture.ledger || preview.Difference != fixture.difference ||
+			preview.WalletVersion != fixture.version || preview.CalculationVersion != "account-reconciliation-v1" {
+			t.Fatalf("incorrect statement comparison: %+v for %+v", preview, fixture)
+		}
+	}
+	problem(perform(h, http.MethodPost, reconciliationPath, "", reconcileBody(31, "2026-03-08", "80.00")),
+		http.StatusUnauthorized, "unauthorized")
+	problem(perform(h, http.MethodPost, reconciliationPath, "second-person", reconcileBody(32, "2026-03-08", "0.00")),
+		http.StatusNotFound, "not_found")
+	for _, body := range []string{
+		reconcileBody(31, "2026-02-29", "0.00"),
+		reconcileBody(31, futureDate, "0.00"),
+		reconcileBody(31, "2026-03-08", "0.001"),
+	} {
+		problem(perform(h, http.MethodPost, reconciliationPath, tenant, body), http.StatusBadRequest, "invalid_request")
+	}
+	check(snapshot(), 12, "102.30", "-0.20", "0.00")
+
 }

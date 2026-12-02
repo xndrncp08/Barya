@@ -18,6 +18,7 @@ type storage interface {
 	snapshot(context.Context, string) (wallet, error)
 	apply(context.Context, string, mutation, int64) (wallet, error)
 	cashOpening(context.Context, string, string, string) (int64, int64, error)
+	accountBalanceAsOf(context.Context, string, string, string) (string, int64, int64, error)
 }
 
 type server struct {
@@ -36,6 +37,7 @@ func (s server) handler() http.Handler {
 	mux.HandleFunc("GET /v1/wallet/changes", s.authorized(s.changes))
 	mux.HandleFunc("POST /v1/wallet/mutations", s.authorized(s.mutate))
 	mux.HandleFunc("POST /v1/scenarios/preview", s.authorized(s.scenarios))
+	mux.HandleFunc("POST /v1/wallet/reconciliation/preview", s.authorized(s.reconcile))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
