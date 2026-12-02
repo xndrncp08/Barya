@@ -103,6 +103,14 @@ struct API {
         try await call("v1/wallet/mutations", token: token, body: mutation)
     }
 
+    func previewScenario(_ request: ScenarioRequest, token: String) async throws -> ScenarioPreview {
+        try await call("v1/scenarios/preview", token: token, body: request)
+    }
+
+    func reconcile(_ request: ReconciliationRequest, token: String) async throws -> ReconciliationPreview {
+        try await call("v1/wallet/reconciliation/preview", token: token, body: request)
+    }
+
     private struct Credentials: Encodable {
         var email: String?
         var password: String?

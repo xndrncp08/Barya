@@ -5,9 +5,35 @@ struct Wallet: Codable, Equatable {
     var accounts: [Account]
     var entries: [Entry]
 
-    func available(in currency: Currency) -> Decimal {
-        accounts.filter { $0.currency == currency && $0.kind != .credit }
-            .reduce(0) { $0 + (Money.decimal($1.balance) ?? 0) }
+    func cashHistory(in currency: Currency, days: Int, through end: Date = .now) -> [CashPoint] {
+        let calendar = Calendar(identifier: .gregorian)
+        let dates = (0..<days).reversed().compactMap { offset in
+            calendar.date(byAdding: .day, value: -offset, to: end).map(ledgerDay)
+        }
+        guard let first = dates.first, let last = dates.last else { return [] }
+        let cash = Set(accounts.filter { $0.currency == currency && $0.kind != .credit }.map(\.id))
+        let originals = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var balance: Decimal = 0
+        var deltas: [String: Decimal] = [:]
+        for entry in entries where entry.currency == currency && entry.date <= last {
+            let original = entry.reversalOf.flatMap { originals[$0] } ?? entry
+            guard let amount = Money.decimal(original.amount) else { continue }
+            let primary = cash.contains(original.accountId)
+            let destination = original.counterpartyId.map(cash.contains) ?? false
+            let effect: Decimal = switch original.kind {
+            case .expense: primary ? -amount : 0
+            case .income, .opening: primary ? amount : 0
+            case .transfer: (primary ? -amount : 0) + (destination ? amount : 0)
+            case .reversal: 0
+            }
+            let delta = entry.kind == .reversal ? -effect : effect
+            if entry.date < first { balance += delta }
+            else { deltas[entry.date, default: 0] += delta }
+        }
+        return dates.map { date in
+            balance += deltas[date, default: 0]
+            return CashPoint(date: date, balance: balance)
+        }
     }
 
     func activity(in currency: Currency) -> [DailyActivity] {
@@ -27,6 +53,12 @@ struct Wallet: Codable, Equatable {
         }
         return Array(byDay.values.sorted { $0.date < $1.date }.suffix(14))
     }
+}
+
+struct CashPoint: Identifiable {
+    var id: String { date }
+    let date: String
+    let balance: Decimal
 }
 
 struct DailyActivity: Identifiable {

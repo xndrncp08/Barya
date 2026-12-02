@@ -44,17 +44,21 @@ struct LedgerView: View {
                         Button("Add an account", systemImage: "plus.circle") { edit(.account) }
                     }
                     ForEach(wallet.accounts) { account in
-                        LabeledContent {
-                            Text(Money.label(account.balance, currency: account.currency))
-                                .foregroundStyle(BaryaTokens.text).monospacedDigit()
+                        NavigationLink {
+                            ReconciliationView(account: account, store: store)
                         } label: {
-                            Label {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(account.name)
-                                    Text("\(account.kind.title) · \(account.currency.rawValue)")
-                                        .font(.caption).foregroundStyle(BaryaTokens.muted)
-                                }
-                            } icon: { Image(systemName: account.kind.icon) }
+                            LabeledContent {
+                                Text(Money.label(account.balance, currency: account.currency))
+                                    .foregroundStyle(BaryaTokens.text).monospacedDigit()
+                            } label: {
+                                Label {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(account.name)
+                                        Text("\(account.kind.title) · \(account.currency.rawValue)")
+                                            .font(.caption).foregroundStyle(BaryaTokens.muted)
+                                    }
+                                } icon: { Image(systemName: account.kind.icon) }
+                            }
                         }
                     }
                 }
@@ -143,8 +147,8 @@ private struct EntryDetail: View {
                 LabeledContent("Amount", value: Money.label(entry.amount, currency: entry.currency))
                 LabeledContent("Type", value: entry.kind.title)
                 LabeledContent("Date", value: entry.date)
-                if let accountID = store.wallet?.accounts.first(where: { $0.id == entry.accountId }) {
-                    LabeledContent(entry.kind == .transfer ? "From" : "Account", value: accountID.name)
+                if let account = store.wallet?.accounts.first(where: { $0.id == entry.accountId }) {
+                    LabeledContent(entry.kind == .transfer ? "From" : "Account", value: account.name)
                 }
                 if let other = store.wallet?.accounts.first(where: { $0.id == entry.counterpartyId }) {
                     LabeledContent("To", value: other.name)

@@ -53,7 +53,7 @@ struct Dashboard: View {
     }
 
     private func glance(_ wallet: Wallet) -> some View {
-        let balance = wallet.available(in: selectedCurrency)
+        let balance = wallet.cashHistory(in: selectedCurrency, days: 1).last?.balance ?? 0
         return VStack(alignment: .leading, spacing: 12) {
             ViewThatFits(in: .horizontal) {
                 HStack { balanceLabel; Spacer(minLength: 12); currencyPicker }
@@ -76,24 +76,28 @@ struct Dashboard: View {
     }
 
     private var balanceLabel: some View {
-        Label("Available funds", systemImage: "sparkle")
+        Label("Cash balance", systemImage: "sparkle")
             .font(.subheadline.weight(.medium))
             .foregroundStyle(BaryaTokens.citron)
     }
 
-    private var currencyPicker: some View {
-        Menu {
-            Picker("Currency", selection: $selectedCurrency) {
-                ForEach(availableCurrencies) { currency in Text(currency.rawValue).tag(currency) }
+    @ViewBuilder private var currencyPicker: some View {
+        if availableCurrencies.count < 2 {
+            Text(selectedCurrency.rawValue).font(.subheadline.monospaced())
+                .accessibilityLabel("Balance currency, \(selectedCurrency.rawValue)")
+        } else {
+            Menu {
+                Picker("Currency", selection: $selectedCurrency) {
+                    ForEach(availableCurrencies) { currency in Text(currency.rawValue).tag(currency) }
+                }
+            } label: {
+                Label(selectedCurrency.rawValue, systemImage: "chevron.down")
+                    .font(.subheadline.monospaced())
+                    .frame(minHeight: 44)
+                    .foregroundStyle(BaryaTokens.parchment)
             }
-        } label: {
-            Label(selectedCurrency.rawValue, systemImage: "chevron.down")
-                .font(.subheadline.monospaced())
-                .frame(minHeight: 44)
-                .foregroundStyle(BaryaTokens.parchment)
+            .accessibilityLabel("Balance currency, \(selectedCurrency.rawValue)")
         }
-        .disabled(availableCurrencies.count < 2)
-        .accessibilityLabel("Balance currency, \(selectedCurrency.rawValue)")
     }
 
     private func quickActions(_ wallet: Wallet) -> some View {

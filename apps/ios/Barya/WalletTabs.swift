@@ -9,7 +9,7 @@ struct WalletTabs: View {
     @State private var showQueue = false
     @State private var feedback = 0
 
-    private enum Tab { case home, wallet, settings }
+    private enum Tab { case home, wallet, chronos, scenario, settings }
 
     var body: some View {
         TabView(selection: $selection) {
@@ -21,6 +21,10 @@ struct WalletTabs: View {
                 LedgerView(store: store, showQueue: { showQueue = true }, edit: open)
             }
             .tabItem { Label("Wallet", systemImage: "wallet.pass") }.tag(Tab.wallet)
+            NavigationStack { ChronosView(store: store) }
+                .tabItem { Label("Chronos", systemImage: "calendar") }.tag(Tab.chronos)
+            NavigationStack { ScenarioView(store: store) }
+                .tabItem { Label("Multiverse", systemImage: "point.3.connected.trianglepath.dotted") }.tag(Tab.scenario)
             NavigationStack {
                 SettingsView(store: store, deviceLockEnabled: $deviceLockEnabled, showQueue: { showQueue = true })
             }

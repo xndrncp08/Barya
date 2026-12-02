@@ -40,10 +40,20 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.barya.ios.tests
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+  BaryaUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: BaryaUITests
+    dependencies:
+      - target: Barya
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.barya.ios.uitests
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
   Barya:
     build:
       targets:
         Barya: all
     test:
-      targets: [BaryaTests]
+      targets: [BaryaTests, BaryaUITests]

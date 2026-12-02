@@ -51,6 +51,17 @@
                ReferencedContainer = "container:Barya.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "DD6F683A16BD7003AD33498F"
+               BuildableName = "BaryaUITests.xctest"
+               BlueprintName = "BaryaUITests"
+               ReferencedContainer = "container:Barya.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
       <CommandLineArguments>
       </CommandLineArguments>

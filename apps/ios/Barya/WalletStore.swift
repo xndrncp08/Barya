@@ -165,6 +165,30 @@ final class WalletStore {
         }
     }
 
+    func previewScenario(_ request: ScenarioRequest) async throws -> ScenarioPreview {
+        try await authorizedPreview { api, token in try await api.previewScenario(request, token: token) }
+    }
+
+    func reconcile(_ request: ReconciliationRequest) async throws -> ReconciliationPreview {
+        try await authorizedPreview { api, token in try await api.reconcile(request, token: token) }
+    }
+
+    private func authorizedPreview<Result>(
+        _ preview: (API, String) async throws -> Result
+    ) async throws -> Result {
+        guard let api, let original = session, connection != .expired else {
+            throw APIError(code: "unauthorized", message: "Sign in to run this comparison.")
+        }
+        do {
+            return try await preview(api, original.accessToken)
+        } catch let error as APIError where error.status == 401 {
+            await sync()
+            guard let current = session, current.user.id == original.user.id,
+                  current.accessToken != original.accessToken else { throw error }
+            return try await preview(api, current.accessToken)
+        }
+    }
+
     private func synchronize(api: API, token: String) async throws {
         while let draft = local.queue.first, draft.problem == nil {
             try Task.checkCancellation()
