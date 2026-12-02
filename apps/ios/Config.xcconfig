@@ -1,0 +1,3 @@
+// Supply a deployed HTTPS API with BARYA_API_URL via Xcode or xcodebuild.
+// To write https://api.example.com here, escape the comment delimiter as https:/$()/api.example.com.
+BARYA_API_URL =

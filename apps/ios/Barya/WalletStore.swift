@@ -1,0 +1,223 @@
+import Foundation
+import Observation
+
+@Observable
+final class WalletStore {
+    enum Connection: Equatable {
+        case connecting, current, offline, expired
+    }
+
+    private(set) var local = LocalWallet()
+    private(set) var session: Session?
+    private(set) var connection = Connection.connecting
+    private(set) var syncing = false
+    private(set) var authenticating = false
+    private(set) var demo = false
+    var message: String?
+
+    let api: API?
+    private let keychain = DeviceKeychain()
+    private var repository: SecureWallet?
+    private var started = false
+
+    init(api: API? = API.configured()) {
+        self.api = api
+    }
+
+    private var credentialAccount: String? {
+        api.map { "session-" + SecureWallet.digest($0.base.absoluteString) }
+    }
+
+    var hasSetup: Bool { api != nil }
+    var wallet: Wallet? { local.wallet }
+    var canReviewFirst: Bool {
+        guard connection == .current, !syncing, let wallet, let first = local.queue.first,
+              let problem = first.problem, problem.canReview else { return false }
+        return !problem.requiresFreshVersion || wallet.version != first.mutation.expectedVersion
+    }
+
+    func start() async {
+        guard !started else { return }
+        started = true
+        guard let api, let credentialAccount else { return }
+        #if DEBUG
+        if let demoToken = ProcessInfo.processInfo.environment["BARYA_DEMO_TOKEN"], !demoToken.isEmpty {
+            authenticating = true
+            defer { authenticating = false }
+            do {
+                let account = credentialAccount + "-demo"
+                if let saved = try keychain.read(account),
+                   let restored = try? JSONDecoder().decode(Session.self, from: saved), restored.accessToken == demoToken {
+                    try activate(restored, demo: true)
+                } else {
+                    let user = try await api.user(token: demoToken)
+                    let verified = Session(accessToken: demoToken, refreshToken: nil, expiresIn: nil, user: user)
+                    try keychain.write(JSONEncoder().encode(verified), account: account)
+                    try activate(verified, demo: true)
+                }
+            } catch {
+                started = false
+                if !Task.isCancelled { message = error.localizedDescription }
+            }
+            return
+        }
+        #endif
+        do {
+            if let data = try keychain.read(credentialAccount) {
+                try activate(JSONDecoder().decode(Session.self, from: data), demo: false)
+            }
+        } catch { message = error.localizedDescription }
+    }
+
+    func signIn(email: String, password: String) async {
+        guard let api, !authenticating, !syncing else { return }
+        authenticating = true
+        defer { authenticating = false }
+        do {
+            let result = try await api.signIn(email: email, password: password)
+            if let session, session.user.id != result.user.id {
+                message = "Sign in with the account that owns this wallet, or sign out first."
+                return
+            }
+            try activate(result, demo: false)
+        } catch {
+            if !Task.isCancelled { message = error.localizedDescription }
+        }
+    }
+
+    func signOut() {
+        guard !syncing, !authenticating else { return }
+        do {
+            if let credentialAccount { try keychain.remove(demo ? credentialAccount + "-demo" : credentialAccount) }
+            session = nil
+            local = LocalWallet()
+            repository = nil
+            connection = .connecting
+            demo = false
+        } catch { message = error.localizedDescription }
+    }
+
+    func enqueue(_ mutation: Mutation) -> Bool {
+        var next = local
+        guard next.enqueue(mutation) else { return false }
+        do {
+            try persist(next)
+            return true
+        } catch {
+            message = error.localizedDescription
+            return false
+        }
+    }
+
+    func reviewFirst() {
+        guard canReviewFirst, let wallet else { return }
+        var next = local
+        next.reviewFirst(using: wallet.version)
+        do { try persist(next) }
+        catch { message = error.localizedDescription }
+    }
+
+    func discardRejected() {
+        guard local.queue.first?.problem != nil, !syncing else { return }
+        var next = local
+        next.discardRejected()
+        do { try persist(next) }
+        catch { message = error.localizedDescription }
+    }
+
+    func sync() async {
+        guard let api, let session, !syncing, !authenticating, connection != .expired else { return }
+        syncing = true
+        defer { syncing = false }
+        do {
+            do {
+                try await synchronize(api: api, token: session.accessToken)
+            } catch let error as APIError where error.status == 401 {
+                guard let refreshToken = session.refreshToken else {
+                    connection = .expired
+                    return
+                }
+                let renewed: Session
+                do {
+                    renewed = try await api.refresh(token: refreshToken)
+                } catch let error as APIError where [400, 401, 403].contains(error.status ?? 0) {
+                    connection = .expired
+                    return
+                }
+                guard renewed.user.id == session.user.id else {
+                    connection = .expired
+                    return
+                }
+                try saveCredential(renewed)
+                self.session = renewed
+                try await synchronize(api: api, token: renewed.accessToken)
+            }
+            connection = .current
+        } catch let error as APIError where error.status == 401 || error.status == 403 {
+            connection = .expired
+        } catch is CancellationError {
+            return
+        } catch let error as StorageError {
+            connection = .offline
+            message = error.localizedDescription
+        } catch {
+            if !Task.isCancelled { connection = .offline }
+        }
+    }
+
+    private func synchronize(api: API, token: String) async throws {
+        while let draft = local.queue.first, draft.problem == nil {
+            try Task.checkCancellation()
+            let posted: Wallet
+            do {
+                posted = try await api.commit(draft.mutation, token: token)
+            } catch let error as APIError where [400, 404, 409, 422].contains(error.status ?? 0) {
+                var next = local
+                next.queue[0].problem = QueueItem.Problem(
+                    message: error.message, canReview: error.code == "version_conflict", requiresFreshVersion: true
+                )
+                try persist(next)
+                break
+            }
+            var next = local
+            next.wallet = posted
+            next.queue.removeFirst()
+            try persist(next)
+        }
+        if let wallet {
+            let change = try await api.changes(after: wallet.version, token: token)
+            if !change.changed && change.version == wallet.version { return }
+        }
+        let current = try await api.wallet(token: token)
+        var next = local
+        next.wallet = current
+        try persist(next)
+    }
+
+    private func activate(_ result: Session, demo: Bool) throws {
+        guard let api else { return }
+        let support = try FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+        )
+        let storage = try SecureWallet(directory: support.appending(path: "Ledger", directoryHint: .isDirectory),
+                                       scope: api.base.absoluteString + "|" + result.user.id.uuidString, keychain: keychain)
+        let restored = try storage.load()
+        if !demo { try saveCredential(result) }
+        repository = storage
+        local = restored
+        session = result
+        self.demo = demo
+        connection = .connecting
+    }
+
+    private func saveCredential(_ session: Session) throws {
+        guard let credentialAccount else { return }
+        try keychain.write(JSONEncoder().encode(session), account: credentialAccount)
+    }
+
+    private func persist(_ next: LocalWallet) throws {
+        guard let repository else { throw StorageError.database }
+        try repository.save(next)
+        local = next
+    }
+}

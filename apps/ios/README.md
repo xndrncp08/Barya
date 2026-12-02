@@ -1,0 +1,32 @@
+# Barya for iOS
+
+Open `Barya.xcodeproj` in Xcode 26 or later. The app targets iOS 17 and uses SwiftUI, Swift Charts, LocalAuthentication, Keychain, CryptoKit and the system SQLite library. The shared Orbit asset catalog and design tokens are part of the repository.
+
+## Connect to a server
+
+Set `BARYA_API_URL` for the Barya target to your HTTPS Go API origin. Choose a team and bundle identifier for device installation. The same Go API and Supabase users power the web and native wallets. Sign in with an existing Supabase user. To use this app with development accounts, configure the authentication server to accept password sign-in.
+
+For a simulator using the local synthetic demo API, install the Debug simulator build and set launch environment values. The simulator allows loopback HTTP in Debug; regular builds require HTTPS.
+
+```sh
+xcrun simctl install booted /path/to/Barya.app
+SIMCTL_CHILD_BARYA_API_URL=http://127.0.0.1:8080 \
+SIMCTL_CHILD_BARYA_DEMO_TOKEN="$BARYA_DEMO_TOKEN" \
+  xcrun simctl launch booted com.barya.ios
+```
+
+## Wallet behavior
+
+Confirmed balances come from the API and display by currency. Drafts are stored in a device-key-encrypted SQLite row before sending. Requests retain their IDs and expected revisions through retries. When the server rejects a conflicted draft, review the current wallet before applying it under a fresh ID and revision. Later dependent drafts also require review after an earlier draft is discarded. Entries can be reversed without erasing their history.
+
+The app polls the wallet revision every two seconds while active and unlocked and offers pull-to-refresh. The device lock uses Face ID, Touch ID or device passcode. Device-only Keychain protects credentials and the per-user encryption key, and cached wallet files are excluded from backups. App sign-out removes local credentials. The encrypted queue resumes on the same device when the same account signs in.
+
+## Build and test
+
+```sh
+xcodebuild -project apps/ios/Barya.xcodeproj -scheme Barya \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
+  -parallel-testing-enabled NO test
+```
+
+Leave simulator signing enabled for Keychain tests. To regenerate the committed Xcode project after changing target membership, run `xcodegen generate --spec apps/ios/project.yml` with XcodeGen 2.49 or later.

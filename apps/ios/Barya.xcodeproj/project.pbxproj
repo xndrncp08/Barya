@@ -1,0 +1,497 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1A9B92AFBEB4265FA40225C2 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 387CB616A4A7828FA8A4D12A /* Assets.xcassets */; };
+		2936CFEAA333683E14A15470 /* WalletTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A7175CFA49C513A1DFDE9A9 /* WalletTests.swift */; };
+		3E594C9D24292789CDAE8928 /* libsqlite3.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 9C3A9274A6935B4CFFAC0D19 /* libsqlite3.tbd */; };
+		567678741F46F50D175D1EDF /* MutationForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 178C9973C8D0CBE08ED435CF /* MutationForm.swift */; };
+		6FD090E9FFC53A62B7AFCC83 /* QueueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A39B0148D8FAE7CE75B08BF9 /* QueueView.swift */; };
+		7332902DD7FB14FCED86DCE9 /* Dashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B7A30584EB8891DD32DBB61 /* Dashboard.swift */; };
+		7E0601A9883DDEC151D645DE /* API.swift in Sources */ = {isa = PBXBuildFile; fileRef = E80F71B160944708076CBDF1 /* API.swift */; };
+		9CB46992F5AE8C18B1E1D643 /* WalletStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79D230AE271D1ABDD09886C4 /* WalletStore.swift */; };
+		AD0AEFA241D59FC0EC6038B1 /* Wallet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8D8316A51873E0D92B7775B /* Wallet.swift */; };
+		B2D139E150778ADD458E5C8C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AA828656E972249592629AA7 /* PrivacyInfo.xcprivacy */; };
+		B3CF657CE8EBA7A990C415F7 /* WalletTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01F2991524B98B9E7537008D /* WalletTabs.swift */; };
+		CDDB8D17579A33BB776A6116 /* SecureWallet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF927DD8B1C78525EBF16A39 /* SecureWallet.swift */; };
+		D14ED0D86BA472736D555D30 /* BaryaTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = E22E62157021A91E2B4C5047 /* BaryaTokens.swift */; };
+		D75828D88BF89053EA1323E9 /* BaryaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B7A55A6ACEF3DF3500B300E /* BaryaApp.swift */; };
+		F63BD9C828E22D6C0823325E /* LedgerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08D9CC4B51056DA375827324 /* LedgerView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		DE79DDBE01577043D2F50287 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0B0084513AF91CC6E0A486F8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 3D6CF3813F4F21606750168D;
+			remoteInfo = Barya;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		01F2991524B98B9E7537008D /* WalletTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletTabs.swift; sourceTree = "<group>"; };
+		08D9CC4B51056DA375827324 /* LedgerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerView.swift; sourceTree = "<group>"; };
+		178C9973C8D0CBE08ED435CF /* MutationForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MutationForm.swift; sourceTree = "<group>"; };
+		2B7A55A6ACEF3DF3500B300E /* BaryaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaryaApp.swift; sourceTree = "<group>"; };
+		387CB616A4A7828FA8A4D12A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		4B7A30584EB8891DD32DBB61 /* Dashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dashboard.swift; sourceTree = "<group>"; };
+		79D230AE271D1ABDD09886C4 /* WalletStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletStore.swift; sourceTree = "<group>"; };
+		7F21F0E41E639CC6E434BE92 /* Barya.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Barya.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		971A692295755ABC1C9A58C6 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
+		9A7175CFA49C513A1DFDE9A9 /* WalletTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletTests.swift; sourceTree = "<group>"; };
+		9C3A9274A6935B4CFFAC0D19 /* libsqlite3.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libsqlite3.tbd; path = usr/lib/libsqlite3.tbd; sourceTree = SDKROOT; };
+		A39B0148D8FAE7CE75B08BF9 /* QueueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueueView.swift; sourceTree = "<group>"; };
+		AA828656E972249592629AA7 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		CC74C942CDEBE6EA65B4B6E1 /* BaryaTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BaryaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		CF927DD8B1C78525EBF16A39 /* SecureWallet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecureWallet.swift; sourceTree = "<group>"; };
+		D8D8316A51873E0D92B7775B /* Wallet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Wallet.swift; sourceTree = "<group>"; };
+		E22E62157021A91E2B4C5047 /* BaryaTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaryaTokens.swift; sourceTree = "<group>"; };
+		E80F71B160944708076CBDF1 /* API.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = API.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		97CA7505E3E95F00B46AE3A1 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3E594C9D24292789CDAE8928 /* libsqlite3.tbd in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0634C68E0C322893F2A43B5E /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				7F21F0E41E639CC6E434BE92 /* Barya.app */,
+				CC74C942CDEBE6EA65B4B6E1 /* BaryaTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		244C78DFF5AD0240C5094B8B = {
+			isa = PBXGroup;
+			children = (
+				B56708E71ED0A750D663FF3C /* Barya */,
+				3F1D05F75FA76C0F95454D32 /* BaryaTests */,
+				677A4886B6384393A6F16679 /* generated */,
+				5AD1953D203E0B0844BA3942 /* ios */,
+				8C2AA47F13ECA82D2ABA1A83 /* Frameworks */,
+				0634C68E0C322893F2A43B5E /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		3F1D05F75FA76C0F95454D32 /* BaryaTests */ = {
+			isa = PBXGroup;
+			children = (
+				9A7175CFA49C513A1DFDE9A9 /* WalletTests.swift */,
+			);
+			path = BaryaTests;
+			sourceTree = "<group>";
+		};
+		5AD1953D203E0B0844BA3942 /* ios */ = {
+			isa = PBXGroup;
+			children = (
+				971A692295755ABC1C9A58C6 /* Config.xcconfig */,
+			);
+			name = ios;
+			path = .;
+			sourceTree = "<group>";
+		};
+		677A4886B6384393A6F16679 /* generated */ = {
+			isa = PBXGroup;
+			children = (
+				E22E62157021A91E2B4C5047 /* BaryaTokens.swift */,
+			);
+			name = generated;
+			path = "../../packages/design-tokens/generated";
+			sourceTree = "<group>";
+		};
+		8C2AA47F13ECA82D2ABA1A83 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				9C3A9274A6935B4CFFAC0D19 /* libsqlite3.tbd */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		B56708E71ED0A750D663FF3C /* Barya */ = {
+			isa = PBXGroup;
+			children = (
+				E80F71B160944708076CBDF1 /* API.swift */,
+				387CB616A4A7828FA8A4D12A /* Assets.xcassets */,
+				2B7A55A6ACEF3DF3500B300E /* BaryaApp.swift */,
+				4B7A30584EB8891DD32DBB61 /* Dashboard.swift */,
+				08D9CC4B51056DA375827324 /* LedgerView.swift */,
+				178C9973C8D0CBE08ED435CF /* MutationForm.swift */,
+				AA828656E972249592629AA7 /* PrivacyInfo.xcprivacy */,
+				A39B0148D8FAE7CE75B08BF9 /* QueueView.swift */,
+				CF927DD8B1C78525EBF16A39 /* SecureWallet.swift */,
+				D8D8316A51873E0D92B7775B /* Wallet.swift */,
+				79D230AE271D1ABDD09886C4 /* WalletStore.swift */,
+				01F2991524B98B9E7537008D /* WalletTabs.swift */,
+			);
+			path = Barya;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		3D6CF3813F4F21606750168D /* Barya */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9BC45E22A992EFDFC30EFC0C /* Build configuration list for PBXNativeTarget "Barya" */;
+			buildPhases = (
+				F391E19D81C81DB9E4118CDA /* Sources */,
+				D94E9EB0C00EE4A94E757F89 /* Resources */,
+				97CA7505E3E95F00B46AE3A1 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Barya;
+			packageProductDependencies = (
+			);
+			productName = Barya;
+			productReference = 7F21F0E41E639CC6E434BE92 /* Barya.app */;
+			productType = "com.apple.product-type.application";
+		};
+		75113D7E19E3F9CD1643BECA /* BaryaTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3A24EE2BD0525E8D7905B040 /* Build configuration list for PBXNativeTarget "BaryaTests" */;
+			buildPhases = (
+				0C1A2FE72A163CDFDEF5806D /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B68CE9EBE7E88A8E39392118 /* PBXTargetDependency */,
+			);
+			name = BaryaTests;
+			packageProductDependencies = (
+			);
+			productName = BaryaTests;
+			productReference = CC74C942CDEBE6EA65B4B6E1 /* BaryaTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		0B0084513AF91CC6E0A486F8 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+				};
+			};
+			buildConfigurationList = 3A177DC65808E7AA85FAC5A8 /* Build configuration list for PBXProject "Barya" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 244C78DFF5AD0240C5094B8B;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 0634C68E0C322893F2A43B5E /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				3D6CF3813F4F21606750168D /* Barya */,
+				75113D7E19E3F9CD1643BECA /* BaryaTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		D94E9EB0C00EE4A94E757F89 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1A9B92AFBEB4265FA40225C2 /* Assets.xcassets in Resources */,
+				B2D139E150778ADD458E5C8C /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		0C1A2FE72A163CDFDEF5806D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2936CFEAA333683E14A15470 /* WalletTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F391E19D81C81DB9E4118CDA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7E0601A9883DDEC151D645DE /* API.swift in Sources */,
+				D75828D88BF89053EA1323E9 /* BaryaApp.swift in Sources */,
+				D14ED0D86BA472736D555D30 /* BaryaTokens.swift in Sources */,
+				7332902DD7FB14FCED86DCE9 /* Dashboard.swift in Sources */,
+				F63BD9C828E22D6C0823325E /* LedgerView.swift in Sources */,
+				567678741F46F50D175D1EDF /* MutationForm.swift in Sources */,
+				6FD090E9FFC53A62B7AFCC83 /* QueueView.swift in Sources */,
+				CDDB8D17579A33BB776A6116 /* SecureWallet.swift in Sources */,
+				AD0AEFA241D59FC0EC6038B1 /* Wallet.swift in Sources */,
+				9CB46992F5AE8C18B1E1D643 /* WalletStore.swift in Sources */,
+				B3CF657CE8EBA7A990C415F7 /* WalletTabs.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		B68CE9EBE7E88A8E39392118 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 3D6CF3813F4F21606750168D /* Barya */;
+			targetProxy = DE79DDBE01577043D2F50287 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		28715CECC6D4BDF648D89CCD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.barya.ios.tests;
+				SDKROOT = iphoneos;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Barya.app/Barya";
+			};
+			name = Release;
+		};
+		2CA07137681597A90EA9B7FC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		7BA201D67DD0E3FDD24C69C0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 971A692295755ABC1C9A58C6 /* Config.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = Barya/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.barya.ios;
+				SDKROOT = iphoneos;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		842AF55ACFB3AF2348A5FD72 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		AA31C4AF07A07C76F61ACC5D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.barya.ios.tests;
+				SDKROOT = iphoneos;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Barya.app/Barya";
+			};
+			name = Debug;
+		};
+		F365575B7DBE1C9A50103EC2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 971A692295755ABC1C9A58C6 /* Config.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = Barya/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.barya.ios;
+				SDKROOT = iphoneos;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		3A177DC65808E7AA85FAC5A8 /* Build configuration list for PBXProject "Barya" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2CA07137681597A90EA9B7FC /* Debug */,
+				842AF55ACFB3AF2348A5FD72 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		3A24EE2BD0525E8D7905B040 /* Build configuration list for PBXNativeTarget "BaryaTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA31C4AF07A07C76F61ACC5D /* Debug */,
+				28715CECC6D4BDF648D89CCD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		9BC45E22A992EFDFC30EFC0C /* Build configuration list for PBXNativeTarget "Barya" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F365575B7DBE1C9A50103EC2 /* Debug */,
+				7BA201D67DD0E3FDD24C69C0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 0B0084513AF91CC6E0A486F8 /* Project object */;
+}

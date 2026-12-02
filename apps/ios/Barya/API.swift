@@ -1,0 +1,140 @@
+import Foundation
+
+struct User: Codable, Equatable, Identifiable {
+    let id: UUID
+    let email: String?
+}
+
+struct Session: Codable, Equatable {
+    let accessToken: String
+    let refreshToken: String?
+    let expiresIn: Int?
+    let user: User
+}
+
+struct APIError: Decodable, LocalizedError {
+    let code: String
+    let message: String
+    var status: Int? = nil
+
+    private enum CodingKeys: String, CodingKey { case code, message }
+    var errorDescription: String? { message }
+}
+
+struct WalletChanges: Codable {
+    let version: Int
+    let changed: Bool
+}
+
+final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    nonisolated func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
+}
+
+struct API {
+    let base: URL
+    private let http: URLSession
+
+    init(base: URL) {
+        self.base = base
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil
+        config.urlCache = nil
+        config.urlCredentialStorage = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.timeoutIntervalForRequest = 12
+        config.timeoutIntervalForResource = 20
+        http = URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
+    }
+
+    static func configured() -> API? {
+        var address = Bundle.main.object(forInfoDictionaryKey: "BaryaAPIURL") as? String
+        #if DEBUG
+        address = ProcessInfo.processInfo.environment["BARYA_API_URL"] ?? address
+        #endif
+        guard let address, let url = validatedBase(address) else { return nil }
+        return API(base: url)
+    }
+
+    static func validatedBase(_ address: String) -> URL? {
+        guard var pieces = URLComponents(string: address), let host = pieces.host,
+              !host.isEmpty, pieces.user == nil, pieces.password == nil,
+              pieces.fragment == nil, pieces.query == nil, ["", "/"].contains(pieces.path) else { return nil }
+        pieces.host = host.lowercased()
+        pieces.path = ""
+        if pieces.scheme?.lowercased() == "https" {
+            pieces.scheme = "https"
+            if pieces.port == 443 { pieces.port = nil }
+            return pieces.url
+        }
+        #if DEBUG && targetEnvironment(simulator)
+        if pieces.scheme == "http", ["localhost", "127.0.0.1"].contains(host.lowercased()) {
+            return pieces.url
+        }
+        #endif
+        return nil
+    }
+
+    func signIn(email: String, password: String) async throws -> Session {
+        try await call("v1/session", body: Credentials(email: email, password: password))
+    }
+
+    func refresh(token: String) async throws -> Session {
+        try await call("v1/session", body: Credentials(refreshToken: token))
+    }
+
+    func user(token: String) async throws -> User {
+        try await call("v1/me", token: token)
+    }
+
+    func wallet(token: String) async throws -> Wallet {
+        try await call("v1/wallet", token: token)
+    }
+
+    func changes(after: Int, token: String) async throws -> WalletChanges {
+        try await call("v1/wallet/changes", token: token, query: [URLQueryItem(name: "after", value: String(after))])
+    }
+
+    func commit(_ mutation: Mutation, token: String) async throws -> Wallet {
+        try await call("v1/wallet/mutations", token: token, body: mutation)
+    }
+
+    private struct Credentials: Encodable {
+        var email: String?
+        var password: String?
+        var refreshToken: String?
+    }
+
+    private func call<Result: Decodable>(
+        _ path: String, token: String? = nil, body: (any Encodable)? = nil, query: [URLQueryItem] = []
+    ) async throws -> Result {
+        guard var pieces = URLComponents(url: base.appending(path: path), resolvingAgainstBaseURL: false) else {
+            throw URLError(.badURL)
+        }
+        if !query.isEmpty { pieces.queryItems = query }
+        guard let url = pieces.url else { throw URLError(.badURL) }
+        var request = URLRequest(url: url)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        if let body {
+            request.httpMethod = "POST"
+            request.httpBody = try JSONEncoder().encode(body)
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        let (data, response) = try await http.data(for: request)
+        guard let status = (response as? HTTPURLResponse)?.statusCode else { throw URLError(.badServerResponse) }
+        let decoder = JSONDecoder()
+        if !(200...299).contains(status) {
+            var error = (try? decoder.decode(APIError.self, from: data)) ?? APIError(
+                code: "http_error", message: "Barya could not complete this request."
+            )
+            error.status = status
+            throw error
+        }
+        return try decoder.decode(Result.self, from: data)
+    }
+}
