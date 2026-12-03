@@ -10,9 +10,13 @@ Statement reconciliation compares a signed statement amount with one account's h
 
 ## Synchronization
 
-Clients persist a confirmed wallet snapshot and a pending queue scoped to the authenticated identity. They send the oldest queued mutation with its originally saved ID and version, and persist the server response before clearing it. If the network fails before acknowledgement, the same request can be retried. A conflict pauses the queue for review. Applying the change to the latest wallet uses a new ID and version after the server has explicitly rejected the original request. Browser tabs coordinate queue replay with Web Locks when available. Foreground clients check the wallet revision at intervals and fetch the current snapshot after a change. The browser can reopen a previously cached workspace offline using a service worker that caches the public app shell and static assets only.
+Clients persist a confirmed wallet snapshot and pending queue scoped to the authenticated identity. The initial load reads `GET /v1/wallet`. Foreground refresh requests `GET /v1/wallet/feed?after=<version>`, which returns a contiguous page of at most 100 mutations. Each page contains the new immutable journal entries and the latest balances of affected accounts through that page's revision. Account and entry order stays consistent with the full snapshot. The feed reads existing mutation and journal history in one tenant-scoped, repeatable-read database transaction.
 
-This prototype uses revision polling. A row-delta feed and Supabase Realtime wakeups are future work. Current snapshots include complete wallet history, so pagination and incremental delivery matter before large-scale use.
+A client verifies a page before saving the updated wallet and revision together. It resumes from the last saved revision after an interruption and ignores a page whose starting revision has already been superseded by another local writer. A server cursor behind the saved revision suspends delivery and preserves both confirmed records and drafts. Retry once the server has recovered. Revision comparisons assume one ledger history. A restore followed by writes that reuse revision numbers needs a separate recovery procedure. For disposable demos, use a fresh browser profile or a new web origin and native API port when starting a fresh database.
+
+Clients send the oldest queued mutation with its saved ID and expected revision. An interrupted response can be retried with the identical request. A conflict pauses the queue for explicit review. Applying a rejected change to the latest wallet uses a new ID and version. Browser tabs coordinate replay using Web Locks where available. The browser service worker caches the public app shell and static assets for offline reopening.
+
+Foreground delivery still uses polling. Supabase Realtime wakeups, paginated historical browsing, and partial mutation acknowledgements remain open. The initial snapshot and successful mutation replies currently contain complete wallet history. Deploy the additive Go endpoint before updating clients.
 
 ## Threat model
 
