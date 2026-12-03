@@ -145,67 +145,71 @@ test("previews scenarios and statement reconciliation without changing the share
   expect(await readWallet()).toEqual(before);
 });
 
-test("resumes an interrupted multi-page catch-up from its persisted revision", async ({ page }) => {
-  const base = await readWallet();
-  await openSample(page);
-  const revisions: number[] = [];
-  const fullFetches: string[] = [];
-  page.on("request", (request) => {
-    const url = new URL(request.url());
-    if (url.pathname === "/api/wallet") fullFetches.push(request.url());
-  });
-  let interrupted = false;
-  await page.route("**/api/wallet/feed?*", async (route) => {
-    const url = new URL(route.request().url());
-    const revision = Number(url.searchParams.get("after"));
-    revisions.push(revision);
-    if (revision === base.version + 1 && !interrupted) {
-      interrupted = true;
-      await route.abort("connectionreset");
-      return;
-    }
-    url.searchParams.set("limit", "1");
-    await route.continue({ url: url.toString() });
+test.describe("wallet feed failure recovery", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("resumes an interrupted multi-page catch-up from its persisted revision", async ({ page }) => {
+    const base = await readWallet();
+    await openSample(page);
+    const revisions: number[] = [];
+    const fullFetches: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.pathname === "/api/wallet") fullFetches.push(request.url());
+    });
+    let interrupted = false;
+    await page.route((url) => url.pathname === "/api/wallet/feed", async (route) => {
+      const url = new URL(route.request().url());
+      const revision = Number(url.searchParams.get("after"));
+      revisions.push(revision);
+      if (revision === base.version + 1 && !interrupted) {
+        interrupted = true;
+        await route.abort("connectionreset");
+        return;
+      }
+      url.searchParams.set("limit", "1");
+      await route.continue({ url: url.toString() });
+    });
+
+    const name = `Delta Savings ${randomUUID().slice(0, 8)}`;
+    const accountId = await remoteChange({
+      kind: "account", currency: "CAD", accountKind: "savings", name, amount: "41.23", date: dayKey(),
+    });
+    await remoteChange({ kind: "income", accountId, date: dayKey(), amount: "4.00", description: "Incremental credit" });
+    await remoteChange({ kind: "expense", accountId, date: dayKey(), amount: "1.23", description: "Incremental charge" });
+    await expect.poll(() => interrupted).toBe(true);
+    await expect(page.getByText("Sync interrupted", { exact: true })).toBeVisible();
+
+    const afterInterruption = revisions.length;
+    await page.reload();
+    const account = page.getByRole("listitem").filter({ hasText: name });
+    await expect(account.getByText("$44.00", { exact: true })).toBeVisible();
+    expect(revisions.slice(afterInterruption, afterInterruption + 2)).toEqual([base.version + 1, base.version + 2]);
+    expect(fullFetches).toEqual([]);
   });
 
-  const name = `Delta Savings ${randomUUID().slice(0, 8)}`;
-  const accountId = await remoteChange({
-    kind: "account", currency: "CAD", accountKind: "savings", name, amount: "41.23", date: dayKey(),
+  test("a server rollback leaves the cached wallet and pending changes intact", async ({ page }) => {
+    await openSample(page);
+    const label = `Pending during rollback ${randomUUID().slice(0, 8)}`;
+    await page.route((url) => url.pathname === "/api/wallet/feed", (route) => route.fulfill({
+      status: 409,
+      json: { code: "cursor_ahead", message: "This client has a newer revision than the server." },
+    }));
+    await expect(page.getByText("This device has a newer ledger revision", { exact: false })).toBeVisible({ timeout: 10_000 });
+
+    const attempts: string[] = [];
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/wallet/mutations") attempts.push(request.url());
+    });
+    await page.getByRole("button", { name: "Add transaction" }).click();
+    await page.getByLabel("Description").fill(label);
+    await page.getByLabel("Amount (CAD)").fill("3.25");
+    await page.getByRole("button", { name: "Save transaction" }).click();
+    await expect(page.getByText("1 pending change.")).toBeVisible();
+    await page.getByRole("button", { name: "Retry sync" }).click();
+    await expect(page.getByText("This device has a newer ledger revision", { exact: false })).toBeVisible();
+    await expect(page.getByText("Everyday Chequing").first()).toBeVisible();
+    expect(attempts).toEqual([]);
+    expect((await readWallet()).entries.some(({ description }) => description === label)).toBe(false);
   });
-  await remoteChange({ kind: "income", accountId, date: dayKey(), amount: "4.00", description: "Incremental credit" });
-  await remoteChange({ kind: "expense", accountId, date: dayKey(), amount: "1.23", description: "Incremental charge" });
-  await expect.poll(() => interrupted).toBe(true);
-  await expect(page.getByText("Sync interrupted", { exact: true })).toBeVisible();
-
-  const afterInterruption = revisions.length;
-  await page.reload();
-  const account = page.getByRole("listitem").filter({ hasText: name });
-  await expect(account.getByText("$44.00", { exact: true })).toBeVisible();
-  expect(revisions.slice(afterInterruption, afterInterruption + 2)).toEqual([base.version + 1, base.version + 2]);
-  expect(fullFetches).toEqual([]);
-});
-
-test("a server rollback leaves the cached wallet and pending changes intact", async ({ page }) => {
-  await openSample(page);
-  const label = `Pending during rollback ${randomUUID().slice(0, 8)}`;
-  await page.route("**/api/wallet/feed?*", (route) => route.fulfill({
-    status: 409,
-    json: { code: "cursor_ahead", message: "This client has a newer revision than the server." },
-  }));
-  await expect(page.getByText("This device has a newer ledger revision", { exact: false })).toBeVisible({ timeout: 10_000 });
-
-  const attempts: string[] = [];
-  page.on("request", (request) => {
-    if (new URL(request.url()).pathname === "/api/wallet/mutations") attempts.push(request.url());
-  });
-  await page.getByRole("button", { name: "Add transaction" }).click();
-  await page.getByLabel("Description").fill(label);
-  await page.getByLabel("Amount (CAD)").fill("3.25");
-  await page.getByRole("button", { name: "Save transaction" }).click();
-  await expect(page.getByText("1 pending change.")).toBeVisible();
-  await page.getByRole("button", { name: "Retry sync" }).click();
-  await expect(page.getByText("This device has a newer ledger revision", { exact: false })).toBeVisible();
-  await expect(page.getByText("Everyday Chequing").first()).toBeVisible();
-  expect(attempts).toEqual([]);
-  expect((await readWallet()).entries.some(({ description }) => description === label)).toBe(false);
 });
