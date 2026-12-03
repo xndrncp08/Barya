@@ -1,0 +1,21 @@
+{
+  "name": "barya",
+  "private": true,
+  "workspaces": [
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "npm run dev -w @barya/web",
+    "build": "npm run build -w @barya/web",
+    "check": "npm run check -w @barya/web",
+    "test": "npm run test -w @barya/web",
+    "test:e2e": "npm run test:e2e -w @barya/web",
+    "generate:api": "openapi-typescript packages/api-contracts/barya.openapi.yaml -o packages/generated-clients/typescript/schema.ts"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0"
+  }
+}

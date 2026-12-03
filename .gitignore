@@ -1,0 +1,17 @@
+node_modules/
+.next/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.DS_Store
+.barya-local/
+coverage/
+test-results/
+playwright-report/
+DerivedData/
+.build/
+xcuserdata/
+*.xcuserstate
+
+apps/web/next-env.d.ts

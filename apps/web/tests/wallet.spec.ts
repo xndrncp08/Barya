@@ -1,0 +1,145 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import type { Draft, Wallet } from "../lib/model";
+import { dayKey } from "../lib/money";
+
+const apiURL = process.env.BARYA_API_URL!;
+const token = process.env.BARYA_DEMO_TOKEN!;
+
+async function openSample(page: Page) {
+  await page.goto("/workspace");
+  await page.getByRole("button", { name: "Open sample workspace" }).click();
+  await expect(page.getByRole("heading", { name: "Financial overview" })).toBeVisible();
+}
+
+async function backend(path: string, body?: unknown) {
+  const url = new URL(path, apiURL);
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) throw new Error("Browser tests require a loopback synthetic backend.");
+  return fetch(url, {
+    method: body === undefined ? "GET" : "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+async function readWallet() {
+  const response = await backend("/v1/wallet");
+  expect(response.ok).toBeTruthy();
+  return response.json() as Promise<Wallet>;
+}
+
+async function remoteChange(draft: Draft) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { version } = await readWallet();
+    const response = await backend("/v1/wallet/mutations", { id: randomUUID(), expectedVersion: version, ...draft });
+    if (response.ok) return;
+    if (response.status !== 409) throw new Error(await response.text());
+  }
+  throw new Error("Sample wallet stayed busy.");
+}
+
+test("renders and navigates on desktop, tablet, and a narrow dark mobile viewport", async ({ page }, info) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Money meets time." })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("landing.png"), fullPage: true, animations: "disabled" });
+  await openSample(page);
+  await expect(page.getByText("Everyday Chequing").first()).toBeVisible();
+  const axe = () => new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect((await axe()).violations).toEqual([]);
+  await page.screenshot({ path: info.outputPath("overview-desktop.png"), fullPage: true, animations: "disabled" });
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("dialog", { name: "Find in Barya" })).toBeVisible();
+  await page.getByRole("button", { name: "Chronos" }).click();
+  await expect(page.getByRole("heading", { name: "Financial history" })).toBeVisible();
+  await page.getByRole("slider", { name: "Explore cash balance by date" }).press("Home");
+  await expect(page.getByRole("slider")).toHaveValue("0");
+  await page.getByRole("link", { name: "Barya overview" }).click();
+  await expect(page.getByRole("heading", { name: "Financial overview" })).toBeVisible();
+  await expect(page).toHaveURL(/\/workspace#?$/);
+
+  for (const [name, width, height] of [["tablet", 820, 1180], ["mobile", 390, 844]] as const) {
+    await page.setViewportSize({ width, height });
+    if (name === "mobile") await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    expect((await axe()).violations).toEqual([]);
+    await page.screenshot({ path: info.outputPath(`overview-${name}.png`), fullPage: true, animations: "disabled" });
+  }
+});
+
+test("persists offline, detects another client's write, and posts an explicit reversal", async ({ page, context }) => {
+  await openSample(page);
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await expect.poll(() => page.evaluate(async () => !!await (await caches.open("barya-workspace-v1")).match("/workspace"))).toBe(true);
+  const account = (await readWallet()).accounts.find(({ name }) => name === "Everyday Chequing")!;
+  const tag = randomUUID().slice(0, 8);
+  const description = `Offline bakery ${tag}`;
+  await context.setOffline(true);
+  await expect(page.getByText("Offline", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Add transaction" }).click();
+  await page.getByLabel("Description").fill(description);
+  await page.getByRole("combobox", { name: "Account", exact: true }).selectOption(account.id);
+  await page.getByLabel("Amount (CAD)").fill("12.34");
+  await page.getByRole("button", { name: "Save transaction" }).click();
+  await expect(page.getByText("1 pending change.")).toBeVisible();
+  const second = `Offline flowers ${tag}`;
+  await page.getByRole("button", { name: "Add transaction" }).click();
+  await page.getByLabel("Description").fill(second);
+  await page.getByRole("combobox", { name: "Account", exact: true }).selectOption(account.id);
+  await page.getByLabel("Amount (CAD)").fill("8.25");
+  await page.getByRole("button", { name: "Save transaction" }).click();
+  await expect(page.getByText("2 pending changes.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Financial overview" })).toBeVisible();
+  await expect(page.getByText("2 pending changes.")).toBeVisible();
+  expect((await readWallet()).entries.some((entry) => entry.description === description)).toBe(false);
+
+  await remoteChange({ kind: "income", accountId: account.id, amount: "1.00", date: dayKey(), description: `Other client ${tag}` });
+  await context.setOffline(false);
+  await expect(page.getByText("Review a pending change")).toBeVisible();
+  await page.getByRole("button", { name: "Apply to latest ledger" }).click();
+  await expect.poll(async () => (await readWallet()).entries.filter((entry) => entry.description === description).length).toBe(1);
+  await expect(page.getByRole("alert").getByText(second, { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Discard change" }).click();
+  await expect(page.getByText("Queued change discarded.")).toBeVisible();
+  expect((await readWallet()).entries.some((entry) => entry.description === second)).toBe(false);
+
+  await page.getByRole("link", { name: "Wallet", exact: true }).click();
+  await page.getByRole("searchbox", { name: "Search transactions" }).fill(description);
+  await page.getByRole("button", { name: new RegExp(description) }).click();
+  await page.getByRole("button", { name: "Reverse entry" }).click();
+  await page.getByRole("button", { name: "Confirm reversal" }).click();
+  await expect.poll(async () => {
+    const { entries } = await readWallet();
+    const original = entries.find((entry) => entry.description === description);
+    return entries.filter((entry) => entry.reversalOf === original?.id).length;
+  }).toBe(1);
+});
+
+test("rejects cross-origin mutations and unscoped wallet reads", async ({ page, request }) => {
+  await openSample(page);
+  const crossOrigin = await request.post("/api/wallet/mutations", { headers: { Origin: "https://elsewhere.example" }, data: {} });
+  expect(crossOrigin.status()).toBe(403);
+  const missingOwner = await page.request.get("/api/wallet");
+  expect(missingOwner.status()).toBe(401);
+});
+
+test("previews scenarios and statement reconciliation without changing the shared wallet", async ({ page }, info) => {
+  await openSample(page);
+  const before = await readWallet();
+  const account = before.accounts.find(({ name }) => name === "Everyday Chequing")!;
+  await page.getByRole("link", { name: "Multiverse", exact: true }).click();
+  await page.getByRole("textbox", { name: "Scenario name" }).fill("Laptop replacement");
+  await page.getByRole("textbox", { name: "Amount (CAD)" }).fill("799.00");
+  await page.getByRole("button", { name: "Compare outcomes" }).click();
+  await expect(page.getByText("Laptop replacement", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Calculation cash-scenario-v1/)).toBeVisible();
+  await page.screenshot({ path: info.outputPath("multiverse-desktop.png"), fullPage: true, animations: "disabled" });
+
+  await page.getByRole("link", { name: "Wallet", exact: true }).click();
+  await page.getByRole("button", { name: account.name, exact: true }).click();
+  await page.getByRole("textbox", { name: "Statement balance (CAD)" }).fill(account.balance);
+  await page.getByRole("button", { name: "Compare statement" }).click();
+  await expect(page.getByText("Balances match")).toBeVisible();
+  expect(await readWallet()).toEqual(before);
+});

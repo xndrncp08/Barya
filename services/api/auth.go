@@ -24,6 +24,7 @@ var (
 type user struct {
 	ID    string `json:"id"`
 	Email string `json:"email,omitempty"`
+	Demo  bool   `json:"demo,omitempty"`
 }
 
 type upstreamUser struct {
@@ -96,7 +97,7 @@ func (a authenticator) authenticate(ctx context.Context, header string) (user, e
 	}
 	if a.demoKey != "" {
 		if subtle.ConstantTimeCompare([]byte(token), []byte(a.demoKey)) == 1 {
-			return user{ID: demoID}, nil
+			return user{ID: demoID, Demo: true}, nil
 		}
 		return user{}, errUnauthorized
 	}

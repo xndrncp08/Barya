@@ -1,0 +1,159 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import type { components } from "../../../../../packages/generated-clients/typescript/schema";
+
+type Session = components["schemas"]["Session"];
+type User = components["schemas"]["User"];
+const accessCookie = "barya-access";
+const refreshCookie = "barya-refresh";
+const ownerCookie = "barya-owner";
+const options = { httpOnly: true, sameSite: "lax", path: "/" } as const;
+const login = z.object({ email: z.email().max(254), password: z.string().min(1).max(1024) });
+const tokenLifetime = 60 * 60 * 24 * 14;
+
+function result(data: unknown, status = 200) {
+  return NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
+}
+
+function error(code: string, message: string, status: number) {
+  return result({ code, message }, status);
+}
+
+function endpoint(path: string, token?: string, body?: string) {
+  const base = process.env.BARYA_API_URL;
+  if (!base) throw new Error("BARYA_API_URL is required");
+  return fetch(new URL(path, base), {
+    method: body === undefined ? "GET" : "POST",
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
+    body,
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(8000),
+  });
+}
+
+function cookies(response: NextResponse, session: Session, secure: boolean) {
+  response.cookies.set(accessCookie, session.accessToken, { ...options, secure, maxAge: session.expiresIn });
+  response.cookies.set(refreshCookie, session.refreshToken, { ...options, secure, maxAge: tokenLifetime });
+  response.cookies.set(ownerCookie, session.user.id, { ...options, secure, maxAge: tokenLifetime });
+}
+
+async function translate(upstream: Response) {
+  return result(await upstream.json(), upstream.status);
+}
+
+async function requestBody(request: NextRequest) {
+  if (!request.headers.get("content-type")?.startsWith("application/json")) return null;
+  if (Number(request.headers.get("content-length")) > 8192) return null;
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+  const decoder = new TextDecoder();
+  let text = "";
+  let bytes = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > 8192) {
+        await reader.cancel();
+        return null;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    return text + decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function handle(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
+  const path = (await context.params).path.join("/");
+  const write = request.method === "POST";
+  if (write) {
+    const origin = request.headers.get("origin");
+    const host = request.headers.get("host");
+    if (!origin || (origin !== request.nextUrl.origin && origin !== `https://${host}` && origin !== `http://${host}`)) {
+      return error("origin_rejected", "This request must come from Barya.", 403);
+    }
+  }
+
+  try {
+    const secure = request.nextUrl.protocol === "https:" ||
+      process.env.VERCEL === "1" || request.headers.get("x-forwarded-proto") === "https";
+    if (path === "session/logout" && write) {
+      const response = result({ signedOut: true });
+      for (const name of [accessCookie, refreshCookie, ownerCookie]) {
+        response.cookies.set(name, "", { ...options, secure, maxAge: 0 });
+      }
+      return response;
+    }
+    if (path === "session" && write) {
+      const body = await requestBody(request);
+      let parsed: unknown;
+      try { parsed = JSON.parse(body ?? ""); } catch { return error("invalid_request", "Enter your email and password.", 400); }
+      const credentials = login.safeParse(parsed);
+      if (!credentials.success) return error("invalid_request", "Enter your email and password.", 400);
+      const upstream = await endpoint("/v1/session", undefined, JSON.stringify(credentials.data));
+      if (!upstream.ok) return await translate(upstream);
+      const session = await upstream.json() as Session;
+      const response = result(session.user);
+      cookies(response, session, secure);
+      return response;
+    }
+    if (path === "session/sample" && write) {
+      const token = process.env.BARYA_DEMO_TOKEN;
+      const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(request.nextUrl.hostname);
+      if (!loopback || !token || process.env.BARYA_ENABLE_DEMO !== "1" || process.env.VERCEL === "1") {
+        return error("not_found", "This route is unavailable.", 404);
+      }
+      const upstream = await endpoint("/v1/me", token);
+      if (!upstream.ok) return await translate(upstream);
+      const user = await upstream.json() as User;
+      const response = result(user);
+      response.cookies.set(accessCookie, token, { ...options, secure, maxAge: 86400 });
+      response.cookies.set(refreshCookie, "", { ...options, secure, maxAge: 0 });
+      response.cookies.set(ownerCookie, user.id, { ...options, secure, maxAge: 86400 });
+      return response;
+    }
+
+    if (!((path === "me" || path === "wallet" || path === "wallet/changes") && !write) &&
+        !((path === "wallet/mutations" || path === "scenarios/preview" || path === "wallet/reconciliation/preview") && write)) {
+      return error("not_found", "This route is unavailable.", 404);
+    }
+    const owner = request.cookies.get(ownerCookie)?.value;
+    const intendedOwner = request.headers.get("x-barya-user");
+    if (path !== "me" && (!owner || intendedOwner !== owner)) {
+      return error("account_changed", "Sign in to sync this workspace.", 401);
+    }
+
+    const suffix = path === "wallet/changes" ? request.nextUrl.search : "";
+    const body = write ? await requestBody(request) : undefined;
+    if (body === null) return error("invalid_request", "The request must contain a small JSON body.", 400);
+    const access = request.cookies.get(accessCookie)?.value;
+    const upstream = access ? await endpoint(`/v1/${path}${suffix}`, access, body) : undefined;
+    if (upstream && upstream.status !== 401) return await translate(upstream);
+
+    const refreshToken = request.cookies.get(refreshCookie)?.value;
+    if (!refreshToken) return error("unauthorized", "Sign in to access your workspace.", 401);
+    const refreshed = await endpoint("/v1/session", undefined, JSON.stringify({ refreshToken }));
+    if (!refreshed.ok) {
+      if (refreshed.status === 429 || refreshed.status >= 500) return await translate(refreshed);
+      return error("unauthorized", "Your session has expired. Sign in again to sync.", 401);
+    }
+    const session = await refreshed.json() as Session;
+    if (session.user.id !== owner) return error("account_changed", "Sign in again to access your workspace.", 401);
+    const response = path === "me" ? result(session.user) :
+      await translate(await endpoint(`/v1/${path}${suffix}`, session.accessToken, body));
+    cookies(response, session, secure);
+    return response;
+  } catch {
+    return error("service_unavailable", "Barya could not reach the financial service.", 503);
+  }
+}
+
+export const GET = handle;
+export const POST = handle;
