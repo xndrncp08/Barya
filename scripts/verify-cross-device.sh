@@ -63,11 +63,19 @@ try {
   await page.goto(url);
   await page.getByRole("button", { name: "Open sample workspace" }).click();
   await page.getByRole("heading", { name: "Financial overview" }).waitFor({ state: "visible" });
+  let feedRequests = 0;
+  let snapshotRequests = 0;
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path === "/api/wallet/feed") feedRequests++;
+    if (path === "/api/wallet") snapshotRequests++;
+  });
   const row = page.getByRole("button", { name: /^Native QA [A-F0-9]{8}$/ });
   if (await row.count()) throw new Error("The shared database must start from a fresh sample.");
   await writeFile(report + "/browser-ready", "ready\n");
   await row.waitFor({ state: "visible", timeout: 180_000 });
-  console.log("The open browser received the native account without a reload.");
+  if (!feedRequests || snapshotRequests) throw new Error("Browser catch-up must use the feed after the initial snapshot.");
+  console.log("The open browser received the native account through the incremental feed without a reload or full snapshot.");
   await page.screenshot({ path: report + "/browser-synced.png", fullPage: true });
 } finally {
   await browser.close();

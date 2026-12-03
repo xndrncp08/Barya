@@ -120,7 +120,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
       return response;
     }
 
-    if (!((path === "me" || path === "wallet" || path === "wallet/changes") && !write) &&
+    if (!((path === "me" || path === "wallet" || path === "wallet/changes" || path === "wallet/feed") && !write) &&
         !((path === "wallet/mutations" || path === "scenarios/preview" || path === "wallet/reconciliation/preview") && write)) {
       return error("not_found", "This route is unavailable.", 404);
     }
@@ -130,7 +130,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
       return error("account_changed", "Sign in to sync this workspace.", 401);
     }
 
-    const suffix = path === "wallet/changes" ? request.nextUrl.search : "";
+    const suffix = path === "wallet/changes" || path === "wallet/feed" ? request.nextUrl.search : "";
     const body = write ? await requestBody(request) : undefined;
     if (body === null) return error("invalid_request", "The request must contain a small JSON body.", 400);
     const access = request.cookies.get(accessCookie)?.value;

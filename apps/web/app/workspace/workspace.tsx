@@ -9,9 +9,9 @@ import {
   ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarRange, CircleAlert, Command, GitBranch, LayoutDashboard,
   LogOut, Plus, Search, Wallet as WalletIcon,
 } from "lucide-react";
-import { ApiError, api, currencies, entryNames, type Account, type Changes, type Currency, type Draft, type Entry, type User, type Wallet } from "@/lib/model";
+import { ApiError, api, currencies, entryNames, type Account, type Currency, type Draft, type Entry, type User, type Wallet } from "@/lib/model";
 import { dateLabel, dayKey, history, money, monthActivity } from "@/lib/money";
-import { enqueue, getRecord, getSession, replay, resolveQueue, saveWallet, setSession } from "@/lib/offline";
+import { enqueue, getRecord, getSession, replay, resolveQueue, setSession, synchronizeWallet } from "@/lib/offline";
 import { AccountRows, BalanceHistory, EntryAmount, EntryRows } from "./figures";
 import { AddForm, Dialog } from "./forms";
 import { Scenario } from "./scenario";
@@ -172,18 +172,9 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
 
   const sync = useQuery({
     queryKey: walletKey,
-    // shortcut: revision polling, add Realtime wakeups and row deltas before large ledgers.
+    // shortcut: foreground polling, add Realtime wakeups after hosted verification.
     refetchInterval: offline ? false : 4000,
-    queryFn: async ({ signal }) => {
-      const local = await getRecord(user.id);
-      if (local.wallet) {
-        const changes = await api<Changes>(`wallet/changes?after=${local.wallet.version}`, { owner: user.id, signal });
-        if (!changes.changed && changes.version === local.wallet.version) return changes.version;
-      }
-      const latest = await api<Wallet>("wallet", { owner: user.id, signal });
-      await saveWallet(user.id, latest);
-      return latest.version;
-    },
+    queryFn: ({ signal }) => synchronizeWallet(user.id, signal),
   });
 
   const head = record?.queue[0];
@@ -191,14 +182,15 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
   const headBlocked = !!head?.issue;
   const pending = record?.queue.length ?? 0;
   const authExpired = sync.error instanceof ApiError && sync.error.status === 401;
+  const cursorAhead = sync.error instanceof ApiError && sync.error.code === "cursor_ahead";
   const connected = !offline && !sync.isError && sync.isSuccess;
   useEffect(() => {
-    if (!headID || headBlocked || offline || authExpired) return;
+    if (!headID || headBlocked || offline || authExpired || cursorAhead) return;
     const controller = new AbortController();
     const flush = async () => {
       try { await replay(user.id, controller.signal); }
       catch (error) {
-        if (!controller.signal.aborted && error instanceof ApiError && error.status === 401) {
+        if (!controller.signal.aborted && error instanceof ApiError && (error.status === 401 || error.code === "cursor_ahead")) {
           void client.invalidateQueries({ queryKey: walletKey });
         }
       }
@@ -206,7 +198,7 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
     void flush();
     const timer = window.setInterval(() => void flush(), 4000);
     return () => { controller.abort(); window.clearInterval(timer); };
-  }, [authExpired, client, headID, headBlocked, offline, user.id, walletKey]);
+  }, [authExpired, client, cursorAhead, headID, headBlocked, offline, user.id, walletKey]);
 
   function go(next: Page) {
     window.location.hash = next === "overview" ? "" : next;
@@ -221,7 +213,7 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
   }
 
   async function review(decision: "retry" | "discard") {
-    if (!headID) return;
+    if (!headID || cursorAhead) return;
     setMessage("");
     try {
       const latest = await api<Wallet>("wallet", { owner: user.id });
@@ -279,13 +271,17 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
         <button className="button button-primary top-add" disabled={!wallet} onClick={() => wallet && setModal(accounts.length ? "expense" : "account")}><Plus size={18} /><span>{accounts.length ? "Add transaction" : "Add account"}</span></button>
       </header>
       <div className="workspace-body">
+        {cursorAhead && <div className="notice" role="alert">
+          <CircleAlert size={18} /><span>This device has a newer ledger revision than the server. Your saved records and drafts are still here. Retry once the server recovers.</span>
+          <button className="text-button" onClick={() => void sync.refetch()}>Retry sync</button>
+        </div>}
         {authExpired && <div className="notice" role="alert"><CircleAlert size={18} /><span>Sign in again to sync. Pending changes are saved on this device.</span><button className="text-button" onClick={signInAgain}>Sign in</button></div>}
         {cacheError && <div className="notice" role="alert"><CircleAlert size={18} /><span>Barya needs local storage to save changes on this device.</span></div>}
         {head?.issue && <div className="notice issue" role="alert"><CircleAlert size={18} /><div><strong>Review a pending change</strong>
           <p>{head.mutation.description ?? head.mutation.name ?? "Transaction reversal"} · {head.issue.message}</p></div>
           <div className="issue-actions">
-            {head.issue.code === "version_conflict" && <button className="text-button" onClick={() => void review("retry")}>Apply to latest ledger</button>}
-            <button className="text-button" onClick={() => void review("discard")}>Discard change</button>
+            {head.issue.code === "version_conflict" && <button className="text-button" onClick={() => void review("retry")} disabled={cursorAhead}>Apply to latest ledger</button>}
+            <button className="text-button" onClick={() => void review("discard")} disabled={cursorAhead}>Discard change</button>
           </div>
         </div>}
         <div className="sync-message" role="status">{pending > 0 || !message.startsWith("Change queued") ? message : ""}{pending > 0 && <span> {pending} pending {pending === 1 ? "change" : "changes"}.</span>}</div>

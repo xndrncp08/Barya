@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from "dexie";
-import { ApiError, api, type Draft, type Mutation, type User, type Wallet } from "./model";
+import { ApiError, api, type Draft, type Mutation, type User, type Wallet, type WalletFeedPage } from "./model";
+import { mergeWalletFeed, parseWalletFeed } from "./wallet-feed";
 
 type Pending = {
   mutation: Mutation;
@@ -36,6 +37,33 @@ export async function saveWallet(id: string, wallet: Wallet) {
   }));
 }
 
+async function persistFeedPage(id: string, page: WalletFeedPage) {
+  return updateRecord(id, (record) => {
+    if (!record.wallet || record.wallet.version !== page.fromVersion) return record;
+    const wallet = mergeWalletFeed(record.wallet, page);
+    return { ...record, wallet };
+  });
+}
+
+export async function synchronizeWallet(id: string, signal: AbortSignal) {
+  let { wallet } = await getRecord(id);
+  const options = { owner: id, signal };
+  if (!wallet) {
+    const latest = await api<Wallet>("wallet", options);
+    return (await saveWallet(id, latest)).wallet?.version ?? latest.version;
+  }
+
+  while (true) {
+    signal.throwIfAborted();
+    const page = parseWalletFeed(await api<unknown>(`wallet/feed?after=${wallet.version}`, options), wallet.version);
+    if (page.version === wallet.version) return wallet.version;
+    const persisted = await persistFeedPage(id, page);
+    if (!persisted.wallet) return page.fromVersion;
+    wallet = persisted.wallet;
+    if (!page.hasMore || wallet.version > page.version) return wallet.version;
+  }
+}
+
 export async function enqueue(id: string, draft: Draft) {
   await updateRecord(id, (record) => {
     if (!record.wallet) throw new Error("Connect once to initialize this wallet.");
@@ -47,7 +75,13 @@ export async function enqueue(id: string, draft: Draft) {
 
 export async function replay(id: string, signal: AbortSignal) {
   const flush = async () => {
-    while (!signal.aborted && (await getSession())?.user?.id === id) {
+    const active = () => getSession().then((session) => !signal.aborted && session?.user?.id === id);
+    if (!await active()) return;
+    const queued = (await getRecord(id)).queue[0];
+    if (!queued || queued.issue) return;
+    // Detect a server rollback before a queued revision can be delivered.
+    await synchronizeWallet(id, signal);
+    while (await active()) {
       const head = (await getRecord(id)).queue[0];
       if (!head || head.issue) break;
       const mutation = head.mutation;

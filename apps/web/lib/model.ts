@@ -1,4 +1,4 @@
-import type { components, operations } from "../../../packages/generated-clients/typescript/schema";
+import type { components } from "../../../packages/generated-clients/typescript/schema";
 
 export type Wallet = components["schemas"]["Wallet"];
 export type Entry = components["schemas"]["Entry"];
@@ -7,7 +7,7 @@ export type AccountKind = components["schemas"]["AccountKind"];
 export type Currency = components["schemas"]["Currency"];
 export type Mutation = components["schemas"]["Mutation"];
 export type User = components["schemas"]["User"];
-export type Changes = operations["changes"]["responses"][200]["content"]["application/json"];
+export type WalletFeedPage = components["schemas"]["WalletFeedPage"];
 export type ReconciliationPreview = components["schemas"]["ReconciliationPreview"];
 export type ScenarioRequest = components["schemas"]["ScenarioRequest"];
 export type ScenarioPreview = components["schemas"]["ScenarioPreview"];

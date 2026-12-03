@@ -84,6 +84,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/wallet/feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["walletFeed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/wallet/mutations": {
         parameters: {
             query?: never;
@@ -187,6 +203,18 @@ export interface components {
         Wallet: {
             version: number;
             accounts: components["schemas"]["Account"][];
+            entries: components["schemas"]["Entry"][];
+        };
+        WalletFeedPage: {
+            /** @description The exclusive lower bound requested by the client. */
+            fromVersion: number;
+            /** @description The inclusive version through which all returned records are complete. */
+            version: number;
+            /** @description Additional revisions existed in the same server snapshot. */
+            hasMore: boolean;
+            /** @description User-visible accounts affected by this page, in creation order, with balances as of version. */
+            accounts: components["schemas"]["Account"][];
+            /** @description New immutable journal entries within the page range, ordered by effective date and then version descending. */
             entries: components["schemas"]["Entry"][];
         };
         /** @description New mutation increments version once. Retries reuse the identical ID and payload. */
@@ -412,6 +440,40 @@ export interface operations {
                         version: number;
                         changed: boolean;
                     };
+                };
+            };
+            default: components["responses"]["ApiError"];
+        };
+    };
+    walletFeed: {
+        parameters: {
+            query: {
+                after: number;
+                /** @description Maximum number of accepted wallet mutations per page. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A contiguous page of committed wallet changes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletFeedPage"];
+                };
+            };
+            /** @description The requested cursor is newer than the server wallet. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             default: components["responses"]["ApiError"];
