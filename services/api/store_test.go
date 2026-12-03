@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -54,6 +55,8 @@ func TestWalletWithPostgres(t *testing.T) {
 			fmt.Fprintf(w, `{"id":%q}`, testID(1))
 		case "Bearer second-person":
 			fmt.Fprintf(w, `{"id":%q}`, testID(2))
+		case "Bearer missing-revisions":
+			fmt.Fprintf(w, `{"id":%q}`, testID(3))
 		default:
 			w.WriteHeader(http.StatusUnauthorized)
 		}
@@ -91,7 +94,7 @@ func TestWalletWithPostgres(t *testing.T) {
 		}
 		return got
 	}
-	problem := func(response *httptest.ResponseRecorder, wantStatus int, wantCode string) {
+	problem := func(t *testing.T, response *httptest.ResponseRecorder, wantStatus int, wantCode string) {
 		t.Helper()
 		var body struct{ Code string }
 		if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
@@ -112,27 +115,27 @@ func TestWalletWithPostgres(t *testing.T) {
 	transfer := fmt.Sprintf(`"kind":"transfer","accountId":%q,"counterpartyId":%q,"description":"Card payment","amount":"20.20","date":"2026-03-08"`,
 		testID(31), testID(32))
 	invalidTransfer := strings.Replace(transfer, testID(32), testID(33), 1)
-	problem(submit(tenant, 41, 3, invalidTransfer), http.StatusBadRequest, "invalid_request")
+	problem(t, submit(tenant, 41, 3, invalidTransfer), http.StatusBadRequest, "invalid_request")
 	check(snapshot(), 3, "100.10", "-30.00", "0.00")
 	check(submit(tenant, 41, 3, transfer), 4, "79.90", "-9.80", "0.00")
 
 	expense := fmt.Sprintf(`"kind":"expense","accountId":%q,"description":"Groceries","amount":"0.10","date":"2026-11-01"`, testID(32))
 	check(submit(tenant, 42, 4, expense), 5, "79.90", "-9.90", "0.00")
 	check(submit(tenant, 42, 4, expense), 5, "79.90", "-9.90", "0.00")
-	problem(submit(tenant, 42, 4, strings.Replace(expense, "Groceries", "Altered", 1)),
+	problem(t, submit(tenant, 42, 4, strings.Replace(expense, "Groceries", "Altered", 1)),
 		http.StatusConflict, "idempotency_conflict")
-	problem(submit(tenant, 43, 4, expense), http.StatusConflict, "version_conflict")
+	problem(t, submit(tenant, 43, 4, expense), http.StatusConflict, "version_conflict")
 
 	reversal := fmt.Sprintf(`"kind":"reverse","entryId":%q,"date":"2026-11-01"`, testID(42))
-	problem(submit(tenant, 43, 5, strings.Replace(reversal, "2026-11-01", "2026-10-31", 1)),
+	problem(t, submit(tenant, 43, 5, strings.Replace(reversal, "2026-11-01", "2026-10-31", 1)),
 		http.StatusBadRequest, "invalid_request")
 	reversed := check(submit(tenant, 43, 5, reversal), 6, "79.90", "-9.80", "0.00")
 	if len(reversed.Entries) != 5 || reversed.Entries[0].ReversalOf != testID(42) {
 		t.Fatal("missing reversal provenance", reversed.Entries)
 	}
-	problem(submit(tenant, 44, 6, reversal), http.StatusConflict, "already_reversed")
+	problem(t, submit(tenant, 44, 6, reversal), http.StatusConflict, "already_reversed")
 	check(perform(h, http.MethodGet, "/v1/wallet", "second-person", ""), 0)
-	problem(submit("second-person", 42, 0, expense), http.StatusNotFound, "not_found")
+	problem(t, submit("second-person", 42, 0, expense), http.StatusNotFound, "not_found")
 	check(submit("second-person", 31, 0, firstAccount), 1, "100.10")
 	check(snapshot(), 6, "79.90", "-9.80", "0.00")
 
@@ -153,7 +156,7 @@ func TestWalletWithPostgres(t *testing.T) {
 			if response.Code == http.StatusOK {
 				successes++
 			} else {
-				problem(response, http.StatusConflict, "version_conflict")
+				problem(t, response, http.StatusConflict, "version_conflict")
 			}
 		}
 		return successes
@@ -210,8 +213,8 @@ func TestWalletWithPostgres(t *testing.T) {
 		}
 		return result
 	}
-	problem(perform(h, http.MethodPost, scenarioPath, "", preview), http.StatusUnauthorized, "unauthorized")
-	problem(perform(h, http.MethodPost, scenarioPath, tenant, strings.Replace(preview, `"days":7`, `"days":6`, 1)),
+	problem(t, perform(h, http.MethodPost, scenarioPath, "", preview), http.StatusUnauthorized, "unauthorized")
+	problem(t, perform(h, http.MethodPost, scenarioPath, tenant, strings.Replace(preview, `"days":7`, `"days":6`, 1)),
 		http.StatusBadRequest, "invalid_request")
 
 	expected := requestPreview(tenant, preview)
@@ -266,17 +269,119 @@ func TestWalletWithPostgres(t *testing.T) {
 			t.Fatalf("incorrect statement comparison: %+v for %+v", preview, fixture)
 		}
 	}
-	problem(perform(h, http.MethodPost, reconciliationPath, "", reconcileBody(31, "2026-03-08", "80.00")),
+	problem(t, perform(h, http.MethodPost, reconciliationPath, "", reconcileBody(31, "2026-03-08", "80.00")),
 		http.StatusUnauthorized, "unauthorized")
-	problem(perform(h, http.MethodPost, reconciliationPath, "second-person", reconcileBody(32, "2026-03-08", "0.00")),
+	problem(t, perform(h, http.MethodPost, reconciliationPath, "second-person", reconcileBody(32, "2026-03-08", "0.00")),
 		http.StatusNotFound, "not_found")
 	for _, body := range []string{
 		reconcileBody(31, "2026-02-29", "0.00"),
 		reconcileBody(31, futureDate, "0.00"),
 		reconcileBody(31, "2026-03-08", "0.001"),
 	} {
-		problem(perform(h, http.MethodPost, reconciliationPath, tenant, body), http.StatusBadRequest, "invalid_request")
+		problem(t, perform(h, http.MethodPost, reconciliationPath, tenant, body), http.StatusBadRequest, "invalid_request")
 	}
-	check(snapshot(), 12, "102.30", "-0.20", "0.00")
+	expectedWallet := check(snapshot(), 12, "102.30", "-0.20", "0.00")
+	t.Run("incremental feed", func(t *testing.T) {
+		const feedPath = "/v1/wallet/feed"
+		feed := func(token, suffix string) walletFeed {
+			t.Helper()
+			response := perform(h, http.MethodGet, feedPath+suffix, token, "")
+			if response.Code != http.StatusOK {
+				t.Fatalf("feed %d: %s", response.Code, response.Body.String())
+			}
+			var page walletFeed
+			if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil {
+				t.Fatal(err)
+			}
+			if page.Accounts == nil || page.Entries == nil {
+				t.Fatal("feed returned null arrays", page)
+			}
+			return page
+		}
 
+		problem(t, perform(h, http.MethodGet, feedPath+"?after=0", "", ""), http.StatusUnauthorized, "unauthorized")
+		for _, query := range []string{"", "?after=-1", "?after=9007199254740992", "?after=1&after=2",
+			"?after=0&limit=0", "?after=0&limit=101", "?after=0&limit=", "?after=0&limit=1&limit=2"} {
+			problem(t, perform(h, http.MethodGet, feedPath+query, tenant, ""), http.StatusBadRequest, "invalid_request")
+		}
+		problem(t, perform(h, http.MethodGet, feedPath+"?after=13", tenant, ""), http.StatusConflict, "cursor_ahead")
+		problem(t, perform(h, http.MethodGet, feedPath+"?after=2", "second-person", ""), http.StatusConflict, "cursor_ahead")
+		if other := feed("second-person", "?after=0"); other.Version != 1 || other.FromVersion != 0 ||
+			other.HasMore || len(other.Accounts) != 1 || other.Accounts[0].Balance != "100.10" ||
+			len(other.Entries) != 1 || other.Entries[0].ID != testID(31) {
+			t.Fatal("feed mixed tenant histories with matching account IDs", other)
+		}
+
+		if first := feed(tenant, "?after=0&limit=1"); !first.HasMore || first.FromVersion != 0 || first.Version != 1 ||
+			len(first.Accounts) != 1 || first.Accounts[0].Balance != "100.10" || len(first.Entries) != 1 {
+			t.Fatal("first page included changes committed later", first)
+		}
+		if emptyAccount := feed(tenant, "?after=2&limit=1"); emptyAccount.Version != 3 ||
+			len(emptyAccount.Accounts) != 1 || emptyAccount.Accounts[0].Balance != "0.00" || len(emptyAccount.Entries) != 0 {
+			t.Fatal("feed omitted the account without a journal entry", emptyAccount)
+		}
+		if transfer := feed(tenant, "?after=3&limit=1"); transfer.Version != 4 ||
+			len(transfer.Accounts) != 2 || transfer.Accounts[0].Balance != "79.90" ||
+			transfer.Accounts[1].Balance != "-9.80" || len(transfer.Entries) != 1 {
+			t.Fatal("feed failed to update both transfer balances", transfer)
+		}
+
+		for _, limit := range []int{1, 2, 5, maxFeedPage} {
+			var merged wallet
+			positions := map[string]int{}
+			seenEntries := map[string]bool{}
+			for merged.Version < expectedWallet.Version {
+				page := feed(tenant, fmt.Sprintf("?after=%d&limit=%d", merged.Version, limit))
+				end := min(expectedWallet.Version, merged.Version+int64(limit))
+				if page.FromVersion != merged.Version || page.Version != end || page.HasMore != (end < expectedWallet.Version) {
+					t.Fatal("feed cursor skipped or repeated a revision", page)
+				}
+				seenAccounts := map[string]bool{}
+				for _, account := range page.Accounts {
+					if seenAccounts[account.ID] {
+						t.Fatal("feed repeated an account within the page", account)
+					}
+					seenAccounts[account.ID] = true
+					if i, ok := positions[account.ID]; ok {
+						merged.Accounts[i] = account
+					} else {
+						positions[account.ID] = len(merged.Accounts)
+						merged.Accounts = append(merged.Accounts, account)
+					}
+				}
+				for _, entry := range page.Entries {
+					if seenEntries[entry.ID] {
+						t.Fatal("feed repeated an entry across revisions", entry)
+					}
+					seenEntries[entry.ID] = true
+				}
+				merged.Entries = append(page.Entries, merged.Entries...)
+				slices.SortStableFunc(merged.Entries, func(a, b entry) int { return strings.Compare(b.Date, a.Date) })
+				merged.Version = page.Version
+			}
+			if !slices.Equal(merged.Accounts, expectedWallet.Accounts) || !slices.Equal(merged.Entries, expectedWallet.Entries) {
+				t.Fatalf("merging pages of %d did not reproduce the snapshot: merged=%+v snapshot=%+v", limit, merged, expectedWallet)
+			}
+		}
+		if empty := feed(tenant, "?after=12"); empty.Version != 12 || empty.FromVersion != 12 ||
+			empty.HasMore || len(empty.Accounts) != 0 || len(empty.Entries) != 0 {
+			t.Fatal("up-to-date feed returned data", empty)
+		}
+
+		tx, err := (walletStore{pool: pool}).begin(ctx, testID(3), pgx.TxOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx)
+		if _, err = tx.Exec(ctx, "insert into barya.wallet_state (user_id) values ($1)", testID(3)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = tx.Exec(ctx, "update barya.wallet_state set version = 1 where user_id = $1", testID(3)); err != nil {
+			t.Fatal(err)
+		}
+		if err = tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		problem(t, perform(h, http.MethodGet, feedPath+"?after=0", "missing-revisions", ""), http.StatusServiceUnavailable, "unavailable")
+	})
 }

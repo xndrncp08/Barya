@@ -15,6 +15,7 @@ import (
 
 type storage interface {
 	version(context.Context, string) (int64, error)
+	feed(context.Context, string, int64, int64) (walletFeed, error)
 	snapshot(context.Context, string) (wallet, error)
 	apply(context.Context, string, mutation, int64) (wallet, error)
 	cashOpening(context.Context, string, string, string) (int64, int64, error)
@@ -35,6 +36,7 @@ func (s server) handler() http.Handler {
 	}))
 	mux.HandleFunc("GET /v1/wallet", s.authorized(s.snapshot))
 	mux.HandleFunc("GET /v1/wallet/changes", s.authorized(s.changes))
+	mux.HandleFunc("GET /v1/wallet/feed", s.authorized(s.walletFeed))
 	mux.HandleFunc("POST /v1/wallet/mutations", s.authorized(s.mutate))
 	mux.HandleFunc("POST /v1/scenarios/preview", s.authorized(s.scenarios))
 	mux.HandleFunc("POST /v1/wallet/reconciliation/preview", s.authorized(s.reconcile))

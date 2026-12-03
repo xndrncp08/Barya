@@ -65,44 +65,51 @@ func (s walletStore) snapshot(ctx context.Context, userID string) (wallet, error
 		return wallet{}, err
 	}
 	defer tx.Rollback(ctx)
-	result, err := readWallet(ctx, tx)
+	result, err := readWallet(ctx, tx, userID)
 	if err != nil {
 		return wallet{}, err
 	}
 	return result, tx.Commit(ctx)
 }
 
-func readWallet(ctx context.Context, tx pgx.Tx) (wallet, error) {
+func readWallet(ctx context.Context, tx pgx.Tx, userID string) (wallet, error) {
 	var result wallet
 	var err error
 	if result.Version, err = readVersion(ctx, tx); err != nil {
 		return wallet{}, err
 	}
-	// shortcut: snapshots include all entries, add paginated history and incremental records as ledgers grow.
+	// shortcut: full snapshots include all entries, offer paginated initial history as ledgers grow.
 	accounts, err := tx.Query(ctx, `
 		with postings as (
-			select debit_id as account_id, abs(amount_minor) as delta from barya.journal
+			select debit_id as account_id, abs(amount_minor) as delta from barya.journal where user_id = $1
 			union all
-			select credit_id, -abs(amount_minor) from barya.journal
+			select credit_id, -abs(amount_minor) from barya.journal where user_id = $1
 		), balances as (
 			select account_id, sum(delta) as balance from postings group by account_id
 		)
 		select a.id::text, a.name, a.kind, a.currency, (coalesce(b.balance, 0) * 0.01)::text
 		from barya.accounts a left join balances b on b.account_id = a.id
-		where a.kind in ('cash', 'chequing', 'savings', 'credit')
-		order by a.created_at, a.id`)
+		left join barya.mutations created on created.user_id = a.user_id and created.id = a.id
+		where a.user_id = $1 and a.kind in ('cash', 'chequing', 'savings', 'credit')
+		order by created.version nulls first, a.created_at, a.id`, userID)
 	if err != nil {
 		return wallet{}, err
 	}
-	result.Accounts, err = pgx.CollectRows(accounts, func(row pgx.CollectableRow) (account, error) {
-		var item account
-		err := row.Scan(&item.ID, &item.Name, &item.Kind, &item.Currency, &item.Balance)
-		return item, err
-	})
+	result.Accounts, err = pgx.CollectRows(accounts, scanAccount)
 	if err != nil {
 		return wallet{}, err
 	}
+	result.Entries, err = readEntries(ctx, tx, userID, 0, result.Version)
+	return result, err
+}
 
+func scanAccount(row pgx.CollectableRow) (account, error) {
+	var item account
+	err := row.Scan(&item.ID, &item.Name, &item.Kind, &item.Currency, &item.Balance)
+	return item, err
+}
+
+func readEntries(ctx context.Context, tx pgx.Tx, userID string, after, end int64) ([]entry, error) {
 	entries, err := tx.Query(ctx, `
 		select j.id::text, j.kind, j.description, to_char(j.effective_on, 'YYYY-MM-DD'), j.currency,
 			(j.amount_minor * 0.01)::text, j.display_account_id::text,
@@ -112,17 +119,17 @@ func readWallet(ctx context.Context, tx pgx.Tx) (wallet, error) {
 		join barya.mutations m on m.user_id = j.user_id and m.id = j.id
 		join barya.accounts a on a.user_id = j.user_id and a.id =
 			case when j.display_account_id = j.debit_id then j.credit_id else j.debit_id end
-		order by j.effective_on desc, m.version desc`)
+		where m.user_id = $1 and m.version > $2 and m.version <= $3
+		order by j.effective_on desc, m.version desc`, userID, after, end)
 	if err != nil {
-		return wallet{}, err
+		return nil, err
 	}
-	result.Entries, err = pgx.CollectRows(entries, func(row pgx.CollectableRow) (entry, error) {
+	return pgx.CollectRows(entries, func(row pgx.CollectableRow) (entry, error) {
 		var item entry
 		err := row.Scan(&item.ID, &item.Kind, &item.Description, &item.Date, &item.Currency,
 			&item.Amount, &item.AccountID, &item.CounterpartyID, &item.ReversalOf)
 		return item, err
 	})
-	return result, err
 }
 
 func (s walletStore) apply(ctx context.Context, userID string, request mutation, amount int64) (wallet, error) {
@@ -174,7 +181,7 @@ func (s walletStore) apply(ctx context.Context, userID string, request mutation,
 		}
 	}
 
-	result, err := readWallet(ctx, tx)
+	result, err := readWallet(ctx, tx, userID)
 	if err != nil {
 		return wallet{}, err
 	}
