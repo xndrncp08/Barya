@@ -25,6 +25,7 @@ struct ReconciliationView: View {
     @State private var result: ReconciliationPreview?
     @State private var problem: String?
     @State private var busy = false
+    @FocusState private var editing: Bool
 
     var body: some View {
         Form {
@@ -33,8 +34,12 @@ struct ReconciliationView: View {
                 TextField("Statement balance (\(account.currency.rawValue))", text: $amount)
                     .keyboardType(.numbersAndPunctuation)
                     .monospacedDigit()
+                    .focused($editing)
                     .accessibilityIdentifier("statement-amount")
-                Button(busy ? "Comparing" : "Compare statement") { Task { await compare() } }
+                Button(busy ? "Comparing" : "Compare statement") {
+                    editing = false
+                    Task { await compare() }
+                }
                     .disabled(busy || Money.wire(amount, allowNegative: true) == nil || store.connection == .expired)
             } header: {
                 Text("Compare statement")

@@ -70,12 +70,11 @@ struct BaryaApp: App {
 
 struct OrbitLockup: View {
     var body: some View {
-        HStack(spacing: 7) {
-            Image("Orbit").resizable().scaledToFit().frame(width: 35, height: 35)
-            Text("barya").font(.system(.title2, design: .default, weight: .black)).tracking(-1.5)
-        }
-        .foregroundStyle(BaryaTokens.text)
-        .accessibilityHidden(true)
+        Image("Wordmark")
+            .resizable()
+            .scaledToFit()
+            .frame(width: 95, height: 31, alignment: .leading)
+            .accessibilityHidden(true)
     }
 }
 

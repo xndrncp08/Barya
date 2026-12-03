@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const device = process.env.BARYA_BROWSER === "webkit" ? "Desktop Safari" : "Desktop Chrome";
 const port = Number(process.env.BARYA_BROWSER_PORT ?? "3317");
 export default defineConfig({
   testDir: "./tests",
@@ -7,7 +8,7 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   use: {
-    ...devices["Desktop Chrome"],
+    ...devices[device],
     baseURL: `http://127.0.0.1:${port}`,
     trace: "retain-on-failure",
   },

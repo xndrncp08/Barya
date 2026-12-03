@@ -21,7 +21,7 @@ Use the horizontal lockup on navigation and brand surfaces. Use the standalone s
 
 Use the animated asset in the launch or first-use experience. The two ribbons reveal in opposing directions and the star appears after the overlap forms. The reveal runs for 780 ms without delaying interaction. Reduced-motion preferences show the complete static mark immediately. Keep everyday navigation marks static.
 
-The Apple asset is universal, 1024 × 1024 and opaque. Platform corner masks apply to the full forest canvas. Use the adaptive `Orbit` image in SwiftUI when displaying the mark on application surfaces. Authenticated logo links target the dashboard.
+The Apple asset is universal, 1024 × 1024 and opaque. Platform corner masks apply to the full forest canvas. Use `Orbit` for the standalone native symbol and `Wordmark` for the adaptive horizontal lockup. Authenticated logo links target the dashboard.
 
 ## Color and type
 

@@ -221,14 +221,21 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
   }
 
   async function review(decision: "retry" | "discard") {
+    if (!headID) return;
     setMessage("");
     try {
       const latest = await api<Wallet>("wallet", { owner: user.id });
-      await resolveQueue(user.id, decision, latest);
+      const reviewed = await resolveQueue(user.id, headID, decision, latest);
+      if (!reviewed) return;
       setMessage(decision === "discard" ? "Queued change discarded." : "Queued change resubmitted against the latest ledger.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Barya could not refresh the ledger.");
     }
+  }
+
+  function chooseEntry(entry: Entry) {
+    setReversing(false);
+    setModal(entry);
   }
 
   const wallet = record?.wallet;
@@ -305,7 +312,7 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
               <div className="overview-grid">
                 <section className="panel">
                   <header className="panel-header"><h2>Recent activity</h2><button className="text-button" onClick={() => { setFilter(""); go("wallet"); }}>View ledger <ArrowRight size={16} /></button></header>
-                  <EntryRows entries={entries.slice(0, 5)} accounts={accounts} choose={setModal} />
+                  <EntryRows entries={entries.slice(0, 5)} accounts={accounts} choose={chooseEntry} />
                 </section>
                 <section className="panel">
                   <header className="panel-header"><h2>Accounts</h2><button className="icon-button" aria-label="Add another account" onClick={() => setModal("account")}><Plus size={19} /></button></header>
@@ -322,7 +329,7 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
                   <select value={entryFilter} onChange={(event) => setEntryFilter(event.target.value)} aria-label="Filter transaction type"><option value="">All types</option>
                     {Object.entries(entryNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
                 </div>
-                <EntryRows accounts={accounts} entries={visible} choose={setModal} />
+                <EntryRows accounts={accounts} entries={visible} choose={chooseEntry} />
               </section>
             </div>}
             {page === "multiverse" && <Scenario owner={user.id} currency={currency} walletVersion={wallet.version} />}

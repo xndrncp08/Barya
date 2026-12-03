@@ -9,6 +9,9 @@ struct ScenarioView: View {
     @State private var selectedDay: String?
     @State private var calculating = false
     @State private var problem: String?
+    @FocusState private var field: Field?
+
+    private enum Field { case name, amount }
 
     private struct Input: Equatable {
         var currency = Currency.CAD
@@ -47,9 +50,10 @@ struct ScenarioView: View {
                 Picker("Type", selection: $input.direction) {
                     ForEach(ScenarioRequest.Direction.allCases) { direction in Text(direction.title).tag(direction) }
                 }
-                TextField("Description", text: $input.name).accessibilityIdentifier("scenario-name")
+                TextField("Description", text: $input.name).focused($field, equals: .name)
+                    .accessibilityIdentifier("scenario-name")
                 TextField("Amount", text: $input.amount).keyboardType(.decimalPad).monospacedDigit()
-                    .accessibilityIdentifier("scenario-amount")
+                    .focused($field, equals: .amount).accessibilityIdentifier("scenario-amount")
                 Stepper(value: $input.daysFromToday, in: 1...input.horizon) {
                     Text("\(input.daysFromToday) days from today")
                 }
@@ -59,7 +63,10 @@ struct ScenarioView: View {
                 .onChange(of: input.horizon) { _, horizon in
                     input.daysFromToday = min(input.daysFromToday, horizon)
                 }
-                Button(calculating ? "Calculating" : "Compare scenarios") { Task { await calculate() } }
+                Button(calculating ? "Calculating" : "Compare scenarios") {
+                    field = nil
+                    Task { await calculate() }
+                }
                     .disabled(calculating || input.request() == nil || store.connection == .expired)
             } header: {
                 Text("Proposed change")
@@ -106,18 +113,19 @@ struct ScenarioView: View {
             Chart(result.branches) { branch in
                 ForEach(branch.points) { point in
                     LineMark(x: .value("Date", point.date), y: .value("Projected balance", chartValue(point.balance)))
-                        .foregroundStyle(by: .value("Scenario", branch.name))
+                        .foregroundStyle(by: .value("Scenario", branch.id))
                         .lineStyle(StrokeStyle(lineWidth: 2, dash: branch.id == "baseline" ? [4, 3] : []))
                         .accessibilityLabel(Text("\(branch.name) on \(point.date)"))
                         .accessibilityValue(Text(Money.label(point.balance, currency: result.currency)))
                 }
                 if let selectedDay, let point = branch.points.first(where: { $0.date == selectedDay }) {
                     PointMark(x: .value("Date", point.date), y: .value("Projected balance", chartValue(point.balance)))
-                        .foregroundStyle(by: .value("Scenario", branch.name))
+                        .foregroundStyle(by: .value("Scenario", branch.id))
                         .accessibilityHidden(true)
                 }
             }
-            .chartForegroundStyleScale(domain: result.branches.map(\.name), range: [BaryaTokens.chartIncome, BaryaTokens.chartProjection])
+            .chartForegroundStyleScale(domain: result.branches.map(\.id), range: [BaryaTokens.chartIncome, BaryaTokens.chartProjection])
+            .chartLegend(.hidden)
             .chartXSelection(value: $selectedDay)
             .chartXAxis {
                 AxisMarks(values: [result.branches.first?.points.first?.date, result.branches.first?.points.last?.date].compactMap { $0 }) { tick in

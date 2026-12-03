@@ -140,15 +140,21 @@ struct Dashboard: View {
                         .accessibilityValue(Text(Money.label(item.spending, currency: selectedCurrency)))
                 }
                 .chartForegroundStyleScale(["Income": BaryaTokens.chartIncome, "Spending": BaryaTokens.chartExpense])
-                .chartXAxis {
-                    AxisMarks(values: [days.first?.date, days.last?.date].compactMap { $0 }.uniqued()) { tick in
-                        AxisValueLabel {
-                            if let label = tick.as(String.self) { Text(String(label.suffix(5))) }
-                        }
-                    }
-                }
+                .chartXAxis(.hidden)
                 .frame(height: 160)
                 .accessibilityLabel("Confirmed cash flow in \(selectedCurrency.rawValue)")
+                if let first = days.first?.date, let last = days.last?.date {
+                    HStack {
+                        Text(first)
+                        if first != last {
+                            Spacer()
+                            Text(last)
+                        }
+                    }
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(BaryaTokens.muted)
+                    .accessibilityHidden(true)
+                }
                 Text("Latest \(days.count) dates with activity · \(selectedCurrency.rawValue)")
                     .font(.caption).foregroundStyle(BaryaTokens.muted)
             }
@@ -183,10 +189,6 @@ struct Dashboard: View {
     private func chartValue(_ amount: Decimal) -> Double {
         NSDecimalNumber(decimal: amount).doubleValue
     }
-}
-
-private extension Array where Element == String {
-    func uniqued() -> [String] { count == 2 && first == last ? Array(prefix(1)) : self }
 }
 
 struct WalletUnavailable: View {

@@ -76,10 +76,12 @@ export async function replay(id: string, signal: AbortSignal) {
   else await flush();
 }
 
-export async function resolveQueue(id: string, decision: "retry" | "discard", wallet: Wallet) {
+export async function resolveQueue(id: string, pendingId: string, decision: "retry" | "discard", wallet: Wallet) {
+  let reviewed = false;
   await updateRecord(id, (record) => {
     const head = record.queue[0];
-    if (!head?.issue) return record;
+    if (!head?.issue || head.mutation.id !== pendingId) return record;
+    reviewed = true;
     const latest = record.wallet && record.wallet.version > wallet.version ? record.wallet : wallet;
     const next = record.queue.slice(1);
     if (decision === "discard") {
@@ -95,4 +97,5 @@ export async function resolveQueue(id: string, decision: "retry" | "discard", wa
       queue: [{ mutation: { ...head.mutation, id: crypto.randomUUID(), expectedVersion: latest.version } }, ...next],
     };
   });
+  return reviewed;
 }

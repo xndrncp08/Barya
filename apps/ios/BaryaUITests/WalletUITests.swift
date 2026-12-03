@@ -47,6 +47,7 @@ final class WalletUITests: XCTestCase {
         let account = app.staticTexts[accountName]
         if !account.exists { app.swipeUp() }
         XCTAssertTrue(account.waitForExistence(timeout: 5), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Wallet")
     }
 
     @MainActor func testChronosAndReadOnlyComparisons() throws {
@@ -77,9 +78,12 @@ final class WalletUITests: XCTestCase {
         let projection = app.staticTexts["Projected balances"]
         if !projection.exists { app.swipeUp() }
         XCTAssertTrue(projection.waitForExistence(timeout: 8), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Multiverse")
 
         app.tabBars.buttons["Wallet"].tap()
-        app.staticTexts["Everyday Chequing"].tap()
+        let account = app.staticTexts["Everyday Chequing"]
+        XCTAssertTrue(account.waitForExistence(timeout: 8), app.debugDescription)
+        account.tap()
         let statement = app.textFields["statement-amount"]
         XCTAssertTrue(statement.waitForExistence(timeout: 5))
         statement.tap()
@@ -88,6 +92,14 @@ final class WalletUITests: XCTestCase {
         let mismatch = app.staticTexts["Balances differ"]
         if !mismatch.exists { app.swipeUp() }
         XCTAssertTrue(mismatch.waitForExistence(timeout: 8), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Statement Comparison")
+    }
+
+    @MainActor private func keepScreenshot(of app: XCUIApplication, named name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     private struct WalletRecords: Decodable { let accounts: [AccountRecord] }

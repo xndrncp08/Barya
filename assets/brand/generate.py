@@ -137,19 +137,20 @@ def catalog():
         "info": info,
     }, indent=2) + "\n")
 
-    symbol_directory = NATIVE / "Orbit.imageset"
-    symbol_directory.mkdir(parents=True, exist_ok=True)
-    for name in ("symbol", "symbol-dark"):
-        shutil.copyfile(BRAND / f"{name}.svg", symbol_directory / f"{name}.svg")
-    (symbol_directory / "Contents.json").write_text(json.dumps({
-        "images": [
-            {"filename": "symbol.svg", "idiom": "universal"},
-            {"appearances": [{"appearance": "luminosity", "value": "dark"}],
-             "filename": "symbol-dark.svg", "idiom": "universal"},
-        ],
-        "info": info,
-        "properties": {"preserves-vector-representation": True, "template-rendering-intent": "original"},
-    }, indent=2) + "\n")
+    for asset, stem in (("Orbit", "symbol"), ("Wordmark", "wordmark")):
+        directory = NATIVE / f"{asset}.imageset"
+        directory.mkdir(parents=True, exist_ok=True)
+        for name in (stem, stem + "-dark"):
+            shutil.copyfile(BRAND / f"{name}.svg", directory / f"{name}.svg")
+        (directory / "Contents.json").write_text(json.dumps({
+            "images": [
+                {"filename": f"{stem}.svg", "idiom": "universal"},
+                {"appearances": [{"appearance": "luminosity", "value": "dark"}],
+                 "filename": f"{stem}-dark.svg", "idiom": "universal"},
+            ],
+            "info": info,
+            "properties": {"preserves-vector-representation": True, "template-rendering-intent": "original"},
+        }, indent=2) + "\n")
 
 
 def main():
