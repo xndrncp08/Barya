@@ -1,0 +1,31 @@
+services:
+  postgres:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_DB: barya
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "${BARYA_DB_ADMIN_PASSWORD:?Set a local database admin password}"
+      BARYA_DB_PASSWORD: "${BARYA_DB_PASSWORD:?Set a local runtime database password}"
+    volumes:
+      - wallet-db:/var/lib/postgresql/data
+      - ./supabase/migrations/20261202050000_wallet.sql:/docker-entrypoint-initdb.d/10-wallet.sql:ro
+      - ./infrastructure/bootstrap-local-db.sh:/docker-entrypoint-initdb.d/99-runtime.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d barya"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  api:
+    build: ./services/api
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      PORT: "8080"
+      BARYA_LISTEN_HOST: "0.0.0.0"
+      DATABASE_URL: "postgresql://barya_runtime:${BARYA_DB_PASSWORD:?Set a local runtime database password}@postgres/barya?sslmode=disable"
+      BARYA_DEMO_TOKEN: "${BARYA_DEMO_TOKEN:?Set a local demo token}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+volumes:
+  wallet-db:

@@ -1,0 +1,89 @@
+#!/bin/sh
+set -eu
+
+if [ "$#" -ne 1 ]; then
+    echo "Usage: scripts/with-local-wallet.sh $0 simulator-udid" >&2
+    exit 2
+fi
+: "${BARYA_API_URL:?Use scripts/with-local-wallet.sh}"
+: "${BARYA_DEMO_TOKEN:?Use scripts/with-local-wallet.sh}"
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root"
+mkdir -p .barya-local
+report=$(mktemp -d "$root/.barya-local/cross-device.XXXXXX")
+sandbox=$(mktemp -d /tmp/barya-ios.XXXXXX)
+web_pid=
+observer_pid=
+cleanup() {
+    if [ -n "$observer_pid" ]; then kill "$observer_pid" 2>/dev/null || true; fi
+    if [ -n "$web_pid" ]; then kill "$web_pid" 2>/dev/null || true; fi
+    rm -rf -- "$sandbox"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+destination="platform=iOS Simulator,id=$1"
+xcodebuild -project apps/ios/Barya.xcodeproj -scheme Barya -destination "$destination" \
+    -derivedDataPath "$sandbox/build" -parallel-testing-enabled NO -quiet build-for-testing
+run_file=$(find "$sandbox/build/Build/Products" -name '*.xctestrun' -print -quit)
+python3 - "$run_file" <<'PY'
+import os
+import plistlib
+import sys
+
+path = sys.argv[1]
+with open(path, "rb") as source:
+    tests = plistlib.load(source)
+target = tests.get("BaryaUITests")
+if target is None:
+    target = next(t for c in tests["TestConfigurations"] for t in c["TestTargets"] if t["BlueprintName"] == "BaryaUITests")
+environment = target.setdefault("EnvironmentVariables", {})
+environment["BARYA_TEST_API_URL"] = os.environ["BARYA_API_URL"]
+environment["BARYA_TEST_DEMO_TOKEN"] = os.environ["BARYA_DEMO_TOKEN"]
+with open(path, "wb") as destination:
+    plistlib.dump(tests, destination)
+PY
+port="${BARYA_PAIR_WEB_PORT:-3318}"
+node_modules/.bin/next start apps/web -H 127.0.0.1 -p "$port" >"$report/web.log" 2>&1 &
+web_pid=$!
+url="http://127.0.0.1:$port/workspace"
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    if curl --max-time 1 -fsS "$url" >/dev/null 2>&1; then break; fi
+    if ! kill -0 "$web_pid" 2>/dev/null; then cat "$report/web.log" >&2; exit 1; fi
+    sleep 1
+done
+node --input-type=module - "$url" "$report" >"$report/browser.log" 2>&1 <<'JS' &
+import { chromium } from "@playwright/test";
+import { writeFile } from "node:fs/promises";
+
+const [url, report] = process.argv.slice(2);
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage();
+  await page.goto(url);
+  await page.getByRole("button", { name: "Open sample workspace" }).click();
+  await page.getByRole("heading", { name: "Financial overview" }).waitFor({ state: "visible" });
+  const row = page.getByRole("button", { name: /^Native QA [A-F0-9]{8}$/ });
+  if (await row.count()) throw new Error("The shared database must start from a fresh sample.");
+  await writeFile(report + "/browser-ready", "ready\n");
+  await row.waitFor({ state: "visible", timeout: 180_000 });
+  console.log("The open browser received the native account without a reload.");
+  await page.screenshot({ path: report + "/browser-synced.png", fullPage: true });
+} finally {
+  await browser.close();
+}
+JS
+observer_pid=$!
+for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+    if [ -f "$report/browser-ready" ]; then break; fi
+    if ! kill -0 "$observer_pid" 2>/dev/null; then cat "$report/browser.log" >&2; exit 1; fi
+    sleep 1
+done
+test -f "$report/browser-ready"
+xcodebuild -xctestrun "$run_file" -destination "$destination" -parallel-testing-enabled NO \
+    -resultBundlePath "$report/Simulator.xcresult" -quiet test-without-building
+wait "$observer_pid"
+observer_pid=
+cat "$report/browser.log"
+xcrun xcresulttool export attachments --path "$report/Simulator.xcresult" --output-path "$report/native-screenshots" --filter '*.png'
+echo "Cross-device artifacts: $report"

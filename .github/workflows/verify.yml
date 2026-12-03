@@ -1,0 +1,43 @@
+name: Verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  wallet:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: services/api/go.mod
+          cache-dependency-path: services/api/go.sum
+      - name: Install PostgreSQL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+      - run: npm ci
+      - run: npm run generate:api && git diff --exit-code -- packages/generated-clients
+      - run: npm run check && npm test && npm run build
+      - run: go vet ./...
+        working-directory: services/api
+      - run: supabase/tests/local-postgres.sh
+      - run: npx playwright install --with-deps chromium
+      - run: scripts/with-local-wallet.sh npm run test:e2e
+  ios:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v6
+      - name: Select an available iOS simulator
+        run: |
+          simulator="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for name, devices in json.load(sys.stdin)["devices"].items() if ".iOS-" in name for d in devices if d["name"].startswith("iPhone")))')"
+          echo "BARYA_IOS_SIMULATOR=$simulator" >> "$GITHUB_ENV"
+      - name: Run native unit tests
+        run: |
+          xcodebuild -project apps/ios/Barya.xcodeproj -scheme Barya \
+            -destination "platform=iOS Simulator,id=$BARYA_IOS_SIMULATOR" \
+            -parallel-testing-enabled NO -only-testing:BaryaTests test

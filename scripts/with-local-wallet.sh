@@ -1,0 +1,57 @@
+#!/bin/sh
+set -eu
+
+if [ "$#" -eq 0 ]; then
+    echo "Usage: $0 command [arguments...]" >&2
+    exit 2
+fi
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+sandbox=$(mktemp -d /tmp/barya-wallet.XXXXXX)
+api_pid=
+cleanup() {
+    if [ -n "$api_pid" ]; then
+        kill "$api_pid" 2>/dev/null || true
+        wait "$api_pid" 2>/dev/null || true
+    fi
+    if [ -f "$sandbox/db/postmaster.pid" ]; then
+        pg_ctl -D "$sandbox/db" -m fast -w stop >/dev/null || return
+    fi
+    rm -rf -- "$sandbox"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+export PORT="${BARYA_LOCAL_PORT:-8841}"
+if ! node -e '
+    const port = Number(process.argv[1]);
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) process.exit(1);
+    require("node:net").createServer().once("error", () => process.exit(1))
+        .listen(port, "127.0.0.1", function () { this.close(); });
+' "$PORT"; then
+    echo "Choose a free loopback port with BARYA_LOCAL_PORT (current: $PORT)." >&2
+    exit 1
+fi
+export BARYA_API_URL="http://127.0.0.1:$PORT"
+export BARYA_DEMO_TOKEN="${BARYA_DEMO_TOKEN:-$(openssl rand -hex 32)}"
+export BARYA_ENABLE_DEMO=1
+export BARYA_LISTEN_HOST=127.0.0.1
+unset SUPABASE_URL SUPABASE_PUBLISHABLE_KEY
+initdb -D "$sandbox/db" -U postgres -A trust --no-locale --encoding=UTF8 >/dev/null
+pg_ctl -D "$sandbox/db" -l "$sandbox/postgres.log" -o "-k $sandbox -p 5432 -c listen_addresses=''" -w start >/dev/null
+admin="postgresql://postgres@/postgres?host=$sandbox"
+for migration in "$root"/supabase/migrations/*.sql; do
+    psql -X "$admin" -v ON_ERROR_STOP=1 -f "$migration" >/dev/null
+done
+psql -X "$admin" -v ON_ERROR_STOP=1 -c 'create role barya_local login noinherit; grant barya_api to barya_local;' >/dev/null
+(cd "$root/services/api" && go build -o "$sandbox/barya-api" .)
+DATABASE_URL="postgresql://barya_local@/postgres?host=$sandbox" "$sandbox/barya-api" >"$sandbox/api.log" 2>&1 &
+api_pid=$!
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    if ! kill -0 "$api_pid" 2>/dev/null; then cat "$sandbox/api.log" >&2; exit 1; fi
+    if curl --max-time 1 -fsS "$BARYA_API_URL/healthz" >/dev/null 2>&1; then break; fi
+    sleep 1
+done
+curl --max-time 2 -fsS "$BARYA_API_URL/healthz" >/dev/null
+node "$root/packages/test-fixtures/seed-wallet.mjs"
+"$@"
