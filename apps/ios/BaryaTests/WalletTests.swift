@@ -67,6 +67,69 @@ struct WalletTests {
         #expect(bytes.range(of: Data(marker.utf8)) == nil)
     }
 
+    @Test func walletFeedMergesBalancesAndLateEntriesAcrossPages() throws {
+        let chequing = UUID()
+        let credit = UUID()
+        let savings = UUID()
+        let original = Entry(id: UUID(), kind: .expense, description: "Coffee", date: "2026-12-02",
+                             currency: .CAD, amount: "5.00", accountId: chequing, counterpartyId: nil, reversalOf: nil)
+        let reversal = Entry(id: UUID(), kind: .reversal, description: "Correction", date: original.date,
+                             currency: .CAD, amount: "5.00", accountId: chequing, counterpartyId: nil, reversalOf: original.id)
+        let transfer = Entry(id: UUID(), kind: .transfer, description: "Card payment", date: "2026-12-01",
+                             currency: .CAD, amount: "10.00", accountId: chequing, counterpartyId: credit, reversalOf: nil)
+        let wallet = Wallet(version: 4, accounts: [
+            Account(id: chequing, name: "Chequing", kind: .chequing, currency: .CAD, balance: "95.00"),
+            Account(id: credit, name: "Card", kind: .credit, currency: .CAD, balance: "-20.00")
+        ], entries: [original])
+        var local = LocalWallet(wallet: wallet)
+        let enqueued = local.enqueue(Mutation(kind: .expense, amount: "3.15"))
+        #expect(enqueued)
+        let originalQueue = local.queue
+        let first = WalletFeedPage(fromVersion: 4, version: 6, hasMore: true, accounts: [
+            Account(id: chequing, name: "Chequing", kind: .chequing, currency: .CAD, balance: "100.00"),
+            Account(id: savings, name: "Savings", kind: .savings, currency: .CAD, balance: "0.00")
+        ], entries: [reversal])
+        let second = WalletFeedPage(fromVersion: 6, version: 7, hasMore: false, accounts: [
+            Account(id: chequing, name: "Chequing", kind: .chequing, currency: .CAD, balance: "90.00"),
+            Account(id: credit, name: "Card", kind: .credit, currency: .CAD, balance: "-10.00")
+        ], entries: [transfer])
+
+        let firstWallet = try wallet.applying(first)
+        local.wallet = firstWallet
+        #expect(firstWallet.entries == [reversal, original])
+        local.wallet = try firstWallet.applying(second)
+        let result = try #require(local.wallet)
+        #expect(result.version == 7)
+        #expect(result.accounts.map(\.id) == [chequing, credit, savings])
+        #expect(result.accounts.map(\.balance) == ["90.00", "-10.00", "0.00"])
+        #expect(result.entries == [reversal, original, transfer])
+        #expect(local.queue == originalQueue)
+
+        let empty = WalletFeedPage(fromVersion: 7, version: 7, hasMore: false, accounts: [], entries: [])
+        #expect(try result.applying(empty) == result)
+    }
+
+    @Test func walletFeedRejectsMismatchedCursorsAndDuplicateRows() throws {
+        let account = Account(id: UUID(), name: "Chequing", kind: .chequing, currency: .CAD, balance: "5.00")
+        let entry = Entry(id: UUID(), kind: .expense, description: "Coffee", date: "2026-12-02",
+                          currency: .CAD, amount: "5.00", accountId: account.id, counterpartyId: nil, reversalOf: nil)
+        let wallet = Wallet(version: 5, accounts: [account], entries: [entry])
+        let missingAccount = Entry(id: UUID(), kind: .expense, description: "Lunch", date: "2026-12-02",
+                                   currency: .CAD, amount: "7.00", accountId: account.id, counterpartyId: nil, reversalOf: nil)
+        let rejected = [
+            WalletFeedPage(fromVersion: 4, version: 5, hasMore: false, accounts: [account], entries: []),
+            WalletFeedPage(fromVersion: 5, version: 4, hasMore: false, accounts: [], entries: []),
+            WalletFeedPage(fromVersion: 5, version: 5, hasMore: true, accounts: [], entries: []),
+            WalletFeedPage(fromVersion: 5, version: 6, hasMore: false, accounts: [account, account], entries: []),
+            WalletFeedPage(fromVersion: 5, version: 6, hasMore: false, accounts: [account], entries: [entry]),
+            WalletFeedPage(fromVersion: 5, version: 6, hasMore: false, accounts: [], entries: [missingAccount]),
+            WalletFeedPage(fromVersion: 5, version: 6, hasMore: false, accounts: [], entries: [])
+        ]
+        for page in rejected {
+            #expect(throws: WalletSyncProblem.invalidPage) { try wallet.applying(page) }
+        }
+    }
+
     @Test func urlRejectsCredentialsAndInsecureRemoteHosts() {
         #expect(API.validatedBase("https://API.BARYA.test:443/")?.absoluteString == "https://api.barya.test")
         #expect(API.validatedBase("https://name:secret@barya.test") == nil)

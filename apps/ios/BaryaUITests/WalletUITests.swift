@@ -40,6 +40,22 @@ final class WalletUITests: XCTestCase {
         }
         XCTAssertEqual(observed?.balance, "42.13")
 
+        let (confirmedData, confirmedResponse) = try await URLSession.shared.data(for: request)
+        XCTAssertEqual((confirmedResponse as? HTTPURLResponse)?.statusCode, 200)
+        let confirmed = try JSONDecoder().decode(WalletRecords.self, from: confirmedData)
+        let remoteName = "Remote QA " + UUID().uuidString.prefix(8)
+        var remote = URLRequest(url: try XCTUnwrap(URL(string: address + "/v1/wallet/mutations")))
+        remote.httpMethod = "POST"
+        remote.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        remote.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        remote.httpBody = try JSONEncoder().encode(
+            RemoteAccount(id: UUID(), expectedVersion: confirmed.version, name: remoteName)
+        )
+        let (_, remoteResponse) = try await URLSession.shared.data(for: remote)
+        XCTAssertEqual((remoteResponse as? HTTPURLResponse)?.statusCode, 200)
+        let remoteAccount = app.staticTexts[remoteName]
+        XCTAssertTrue(remoteAccount.waitForExistence(timeout: 12), app.debugDescription)
+
         app.terminate()
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
@@ -102,7 +118,15 @@ final class WalletUITests: XCTestCase {
         add(attachment)
     }
 
-    private struct WalletRecords: Decodable { let accounts: [AccountRecord] }
+    private struct WalletRecords: Decodable { let version: Int; let accounts: [AccountRecord] }
+    private struct RemoteAccount: Encodable {
+        let id: UUID
+        let expectedVersion: Int
+        let name: String
+        let kind = "account"
+        let accountKind = "savings"
+        let currency = "CAD"
+    }
     private struct AccountRecord: Decodable { let name: String; let balance: String }
 }
 

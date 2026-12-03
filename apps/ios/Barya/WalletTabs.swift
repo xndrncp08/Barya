@@ -53,6 +53,7 @@ struct SyncStatus: View {
     let action: () -> Void
 
     private var label: (text: String, icon: String, color: Color) {
+        if case .blocked = store.connection { return ("Wallet needs review", "exclamationmark.circle", BaryaTokens.pending) }
         let queue = store.local.queue
         if queue.first?.problem != nil { return ("Review required", "exclamationmark.circle", BaryaTokens.pending) }
         if store.connection == .expired { return ("Sign in to sync", "lock", BaryaTokens.pending) }
@@ -64,6 +65,7 @@ struct SyncStatus: View {
         case .current: return ("Synced", "checkmark.circle", BaryaTokens.positive)
         case .offline: return ("Offline", "wifi.slash", BaryaTokens.pending)
         case .expired: return ("Sign in to sync", "lock", BaryaTokens.pending)
+        case .blocked: return ("Wallet needs review", "exclamationmark.circle", BaryaTokens.pending)
         }
     }
 

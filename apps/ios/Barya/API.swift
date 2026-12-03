@@ -21,11 +21,6 @@ struct APIError: Decodable, LocalizedError {
     var errorDescription: String? { message }
 }
 
-struct WalletChanges: Codable {
-    let version: Int
-    let changed: Bool
-}
-
 final class NoRedirects: NSObject, URLSessionTaskDelegate {
     nonisolated func urlSession(
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
@@ -95,8 +90,8 @@ struct API {
         try await call("v1/wallet", token: token)
     }
 
-    func changes(after: Int, token: String) async throws -> WalletChanges {
-        try await call("v1/wallet/changes", token: token, query: [URLQueryItem(name: "after", value: String(after))])
+    func walletFeed(after: Int, token: String) async throws -> WalletFeedPage {
+        try await call("v1/wallet/feed", token: token, query: [URLQueryItem(name: "after", value: String(after))])
     }
 
     func commit(_ mutation: Mutation, token: String) async throws -> Wallet {

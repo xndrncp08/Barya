@@ -5,6 +5,59 @@ struct Wallet: Codable, Equatable {
     var accounts: [Account]
     var entries: [Entry]
 
+    func applying(_ page: WalletFeedPage) throws -> Wallet {
+        guard page.fromVersion == version, page.version >= version,
+              page.version <= 9_007_199_254_740_991, version >= 0,
+              page.version - version <= 100 else { throw WalletSyncProblem.invalidPage }
+
+        if page.version == version {
+            guard !page.hasMore, page.accounts.isEmpty, page.entries.isEmpty else {
+                throw WalletSyncProblem.invalidPage
+            }
+            return self
+        }
+
+        let accountIDs = Set(page.accounts.map(\.id))
+        let entryIDs = Set(page.entries.map(\.id))
+        let revisions = page.version - version
+        guard accountIDs.count == page.accounts.count, entryIDs.count == page.entries.count,
+              page.accounts.count <= revisions * 2, page.entries.count <= revisions,
+              !entries.contains(where: { entryIDs.contains($0.id) }),
+              zip(page.entries, page.entries.dropFirst()).allSatisfy({ pair in pair.0.date >= pair.1.date }) else {
+            throw WalletSyncProblem.invalidPage
+        }
+
+        var touched = Dictionary(uniqueKeysWithValues: page.accounts.map { ($0.id, $0) })
+        guard page.accounts.allSatisfy({ Money.decimal($0.balance) != nil }),
+              page.entries.allSatisfy({ entry in
+                  guard touched[entry.accountId]?.currency == entry.currency,
+                        Money.decimal(entry.amount) != nil,
+                        entry.date.wholeMatch(of: /[0-9]{4}-[0-9]{2}-[0-9]{2}/) != nil else { return false }
+                  if let counterparty = entry.counterpartyId { return touched[counterparty]?.currency == entry.currency }
+                  return true
+              }) else { throw WalletSyncProblem.invalidPage }
+
+        let updated = accounts.map { account in touched.removeValue(forKey: account.id) ?? account }
+        let created = page.accounts.filter { touched[$0.id] != nil }
+        guard entryIDs.union(created.map(\.id)).count == revisions else {
+            throw WalletSyncProblem.invalidPage
+        }
+
+        // Newer commits go first on the same effective day.
+        var merged: [Entry] = []
+        merged.reserveCapacity(entries.count + page.entries.count)
+        var existing = entries[...]
+        for entry in page.entries {
+            while let previous = existing.first, previous.date > entry.date {
+                merged.append(previous)
+                existing.removeFirst()
+            }
+            merged.append(entry)
+        }
+        merged.append(contentsOf: existing)
+        return Wallet(version: page.version, accounts: updated + created, entries: merged)
+    }
+
     func cashHistory(in currency: Currency, days: Int, through end: Date = .now) -> [CashPoint] {
         let calendar = Calendar(identifier: .gregorian)
         let dates = (0..<days).reversed().compactMap { offset in
@@ -52,6 +105,25 @@ struct Wallet: Codable, Equatable {
             byDay[entry.date] = day
         }
         return Array(byDay.values.sorted { $0.date < $1.date }.suffix(14))
+    }
+}
+
+struct WalletFeedPage: Decodable {
+    let fromVersion: Int
+    let version: Int
+    let hasMore: Bool
+    let accounts: [Account]
+    let entries: [Entry]
+}
+
+enum WalletSyncProblem: LocalizedError, Equatable {
+    case olderServer, invalidPage
+
+    var errorDescription: String? {
+        switch self {
+        case .olderServer: "The server is behind this device. Saved records and drafts stay here. Check again after the server is restored."
+        case .invalidPage: "Barya received inconsistent wallet changes. Saved records and drafts stay here. Check again before syncing."
+        }
     }
 }
 

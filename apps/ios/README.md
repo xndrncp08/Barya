@@ -19,7 +19,7 @@ SIMCTL_CHILD_BARYA_DEMO_TOKEN="$BARYA_DEMO_TOKEN" \
 
 Confirmed balances come from the API and display by currency. Drafts are stored in a device-key-encrypted SQLite row before sending. Requests retain their IDs and expected revisions through retries. When the server rejects a conflicted draft, review the current wallet before applying it under a fresh ID and revision. Later dependent drafts also require review after an earlier draft is discarded. Entries can be reversed without erasing their history.
 
-The app polls the wallet revision every two seconds while active and unlocked and offers pull-to-refresh. The device lock uses Face ID, Touch ID or device passcode. Device-only Keychain protects credentials and the per-user encryption key, and cached wallet files are excluded from backups. App sign-out removes local credentials. The encrypted queue resumes on the same device when the same account signs in.
+The app checks the incremental wallet feed every two seconds while active and unlocked and offers pull-to-refresh. It saves each accepted page with the current draft queue, so catch-up can resume after an interruption. A server revision behind the device pauses replay and shows a review status while preserving cached records and drafts. The device lock uses Face ID, Touch ID or device passcode. Device-only Keychain protects credentials and the per-user encryption key, and cached wallet files are excluded from backups. App sign-out removes local credentials. The encrypted queue resumes on the same device when the same account signs in.
 
 ## Build and test
 

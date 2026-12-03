@@ -69,6 +69,7 @@ struct QueueView: View {
         case .current: Label("Connected", systemImage: "checkmark.circle")
         case .offline: Label("Unable to sync. Your drafts stay on this device.", systemImage: "wifi.slash")
         case .expired: Label("Sign in again from Settings to continue syncing.", systemImage: "lock")
+        case .blocked(let problem): Label(problem.localizedDescription, systemImage: "exclamationmark.circle")
         }
     }
 }

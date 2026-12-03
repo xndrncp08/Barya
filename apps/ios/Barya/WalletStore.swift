@@ -5,6 +5,7 @@ import Observation
 final class WalletStore {
     enum Connection: Equatable {
         case connecting, current, offline, expired
+        case blocked(WalletSyncProblem)
     }
 
     private(set) var local = LocalWallet()
@@ -155,8 +156,12 @@ final class WalletStore {
             connection = .current
         } catch let error as APIError where error.status == 401 || error.status == 403 {
             connection = .expired
+        } catch let error as APIError where error.status == 409 && error.code == "cursor_ahead" {
+            connection = .blocked(.olderServer)
         } catch is CancellationError {
             return
+        } catch let problem as WalletSyncProblem {
+            connection = .blocked(problem)
         } catch let error as StorageError {
             connection = .offline
             message = error.localizedDescription
@@ -190,6 +195,7 @@ final class WalletStore {
     }
 
     private func synchronize(api: API, token: String) async throws {
+        try await catchUp(api: api, token: token)
         while let draft = local.queue.first, draft.problem == nil {
             try Task.checkCancellation()
             let posted: Wallet
@@ -201,21 +207,42 @@ final class WalletStore {
                     message: error.message, canReview: error.code == "version_conflict", requiresFreshVersion: true
                 )
                 try persist(next)
-                break
+                try await catchUp(api: api, token: token)
+                return
+            }
+            try Task.checkCancellation()
+            guard posted.version >= (wallet?.version ?? 0), posted.version > draft.mutation.expectedVersion else {
+                throw WalletSyncProblem.invalidPage
             }
             var next = local
             next.wallet = posted
             next.queue.removeFirst()
             try persist(next)
         }
-        if let wallet {
-            let change = try await api.changes(after: wallet.version, token: token)
-            if !change.changed && change.version == wallet.version { return }
+    }
+
+    private func catchUp(api: API, token: String) async throws {
+        guard wallet != nil else {
+            let current = try await api.wallet(token: token)
+            try Task.checkCancellation()
+            var next = local
+            next.wallet = current
+            try persist(next)
+            return
         }
-        let current = try await api.wallet(token: token)
-        var next = local
-        next.wallet = current
-        try persist(next)
+        while let confirmed = wallet {
+            try Task.checkCancellation()
+            let page = try await api.walletFeed(after: confirmed.version, token: token)
+            try Task.checkCancellation()
+            let nextWallet = try confirmed.applying(page)
+
+            if nextWallet.version != confirmed.version {
+                var next = local
+                next.wallet = nextWallet
+                try persist(next)
+            }
+            if !page.hasMore { return }
+        }
     }
 
     private func activate(_ result: Session, demo: Bool) throws {
