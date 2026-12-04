@@ -6,6 +6,7 @@ struct Dashboard: View {
     let showWallet: () -> Void
     let showQueue: () -> Void
     let edit: (Mutation.Kind) -> Void
+    let settings: SettingsView
     @State private var selectedCurrency = Currency.CAD
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -13,8 +14,8 @@ struct Dashboard: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 27) {
                 ViewThatFits(in: .horizontal) {
-                    HStack { header; Spacer(minLength: 16); SyncStatus(store: store, action: showQueue) }
-                    VStack(alignment: .leading, spacing: 8) { header; SyncStatus(store: store, action: showQueue) }
+                    HStack { header; Spacer(minLength: 16); SyncStatus(store: store, action: showQueue); settingsLink }
+                    VStack(alignment: .leading, spacing: 8) { header; HStack { SyncStatus(store: store, action: showQueue); settingsLink } }
                 }
                 if let wallet = store.wallet {
                     glance(wallet)
@@ -73,6 +74,13 @@ struct Dashboard: View {
         .padding(20)
         .foregroundStyle(BaryaTokens.parchment)
         .background(BaryaTokens.forest, in: RoundedRectangle(cornerRadius: 17))
+    }
+
+    private var settingsLink: some View {
+        NavigationLink { settings } label: {
+            Image(systemName: "gearshape").font(.title3).frame(minWidth: 44, minHeight: 44)
+        }
+        .accessibilityLabel("Settings")
     }
 
     private var balanceLabel: some View {

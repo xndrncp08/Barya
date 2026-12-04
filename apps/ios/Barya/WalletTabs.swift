@@ -9,26 +9,25 @@ struct WalletTabs: View {
     @State private var showQueue = false
     @State private var feedback = 0
 
-    private enum Tab { case home, wallet, chronos, scenario, settings }
+    private enum Tab { case home, wallet, work, chronos, scenario }
 
     var body: some View {
         TabView(selection: $selection) {
             NavigationStack {
-                Dashboard(store: store, showWallet: { selection = .wallet }, showQueue: { showQueue = true }, edit: open)
+                Dashboard(store: store, showWallet: { selection = .wallet }, showQueue: { showQueue = true }, edit: open,
+                          settings: SettingsView(store: store, deviceLockEnabled: $deviceLockEnabled, showQueue: { showQueue = true }))
             }
             .tabItem { Label("Home", systemImage: "house") }.tag(Tab.home)
             NavigationStack {
                 LedgerView(store: store, showQueue: { showQueue = true }, edit: open)
             }
             .tabItem { Label("Wallet", systemImage: "wallet.pass") }.tag(Tab.wallet)
+            NavigationStack { WorkView(store: store) }
+                .tabItem { Label("Work", systemImage: "briefcase") }.tag(Tab.work)
             NavigationStack { ChronosView(store: store) }
                 .tabItem { Label("Chronos", systemImage: "calendar") }.tag(Tab.chronos)
             NavigationStack { ScenarioView(store: store) }
                 .tabItem { Label("Multiverse", systemImage: "point.3.connected.trianglepath.dotted") }.tag(Tab.scenario)
-            NavigationStack {
-                SettingsView(store: store, deviceLockEnabled: $deviceLockEnabled, showQueue: { showQueue = true })
-            }
-            .tabItem { Label("Settings", systemImage: "gearshape") }.tag(Tab.settings)
         }
         .sheet(item: $edit) { kind in
             MutationForm(kind: kind, wallet: store.wallet, currency: .CAD) { mutation in

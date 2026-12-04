@@ -4,6 +4,7 @@ struct Wallet: Codable, Equatable {
     var version: Int
     var accounts: [Account]
     var entries: [Entry]
+    var plans = Plans()
 
     func applying(_ page: WalletFeedPage) throws -> Wallet {
         guard page.fromVersion == version, page.version >= version,
@@ -11,7 +12,7 @@ struct Wallet: Codable, Equatable {
               page.version - version <= 100 else { throw WalletSyncProblem.invalidPage }
 
         if page.version == version {
-            guard !page.hasMore, page.accounts.isEmpty, page.entries.isEmpty else {
+            guard !page.hasMore, page.accounts.isEmpty, page.entries.isEmpty, page.planChanges == 0, page.plans == nil else {
                 throw WalletSyncProblem.invalidPage
             }
             return self
@@ -20,7 +21,8 @@ struct Wallet: Codable, Equatable {
         let accountIDs = Set(page.accounts.map(\.id))
         let entryIDs = Set(page.entries.map(\.id))
         let revisions = page.version - version
-        guard accountIDs.count == page.accounts.count, entryIDs.count == page.entries.count,
+        guard page.planChanges >= 0, page.planChanges <= revisions, (page.planChanges > 0) == (page.plans != nil),
+              accountIDs.count == page.accounts.count, entryIDs.count == page.entries.count,
               page.accounts.count <= revisions * 2, page.entries.count <= revisions,
               !entries.contains(where: { entryIDs.contains($0.id) }),
               zip(page.entries, page.entries.dropFirst()).allSatisfy({ pair in pair.0.date >= pair.1.date }) else {
@@ -39,7 +41,7 @@ struct Wallet: Codable, Equatable {
 
         let updated = accounts.map { account in touched.removeValue(forKey: account.id) ?? account }
         let created = page.accounts.filter { touched[$0.id] != nil }
-        guard entryIDs.union(created.map(\.id)).count == revisions else {
+        guard entryIDs.union(created.map(\.id)).count + page.planChanges == revisions else {
             throw WalletSyncProblem.invalidPage
         }
 
@@ -55,7 +57,7 @@ struct Wallet: Codable, Equatable {
             merged.append(entry)
         }
         merged.append(contentsOf: existing)
-        return Wallet(version: page.version, accounts: updated + created, entries: merged)
+        return Wallet(version: page.version, accounts: updated + created, entries: merged, plans: page.plans ?? plans)
     }
 
     func cashHistory(in currency: Currency, days: Int, through end: Date = .now) -> [CashPoint] {
@@ -108,12 +110,77 @@ struct Wallet: Codable, Equatable {
     }
 }
 
+extension Wallet {
+    // Encrypted caches written before plans existed lack the key.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        version = try container.decode(Int.self, forKey: .version)
+        accounts = try container.decode([Account].self, forKey: .accounts)
+        entries = try container.decode([Entry].self, forKey: .entries)
+        plans = try container.decodeIfPresent(Plans.self, forKey: .plans) ?? Plans()
+    }
+}
+
 struct WalletFeedPage: Decodable {
     let fromVersion: Int
     let version: Int
     let hasMore: Bool
     let accounts: [Account]
     let entries: [Entry]
+    var planChanges = 0
+    var plans: Plans?
+}
+
+struct Plans: Codable, Equatable {
+    var employments: [Employment] = []
+    var shifts: [Shift] = []
+    var obligations: [Obligation] = []
+}
+
+struct Employment: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var name: String
+    var accountId: UUID
+    var hourlyRate: String
+    var frequency: Frequency
+    var periodEnd: String
+    var payDelayDays: Int
+    var vacationPayPercent = "0"
+    var province = "AB"
+    var timezone = "America/Edmonton"
+
+    enum Frequency: String, Codable, CaseIterable, Identifiable {
+        case weekly, biweekly, semimonthly, monthly
+        var id: Self { self }
+        var title: String { self == .semimonthly ? "Twice a month" : rawValue.capitalized }
+    }
+}
+
+struct Shift: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var employmentId: UUID
+    var date: String
+    var start: String
+    var end: String
+    var breakMinutes: Int
+    var source = "manual"
+    var sourceUid: String?
+}
+
+struct Obligation: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var name: String
+    var accountId: UUID
+    var amount: String
+    var cadence: Cadence
+    var firstDue: String
+    var endsOn: String?
+
+    enum Cadence: String, Codable, CaseIterable, Identifiable {
+        case weekly, biweekly, monthly
+        var id: Self { self }
+        var title: String { rawValue.capitalized }
+    }
 }
 
 enum WalletSyncProblem: LocalizedError, Equatable {
@@ -224,11 +291,17 @@ enum Money {
         guard let exact = decimal(value) else { return value + " " + currency.rawValue }
         return label(exact, currency: currency)
     }
+
+    /// A signed difference, such as +$12.00 or -$3.50.
+    static func change(_ value: String, currency: Currency) -> String {
+        guard let exact = decimal(value) else { return value + " " + currency.rawValue }
+        return exact.formatted(.currency(code: currency.rawValue).sign(strategy: .always(showZero: false)))
+    }
 }
 
 struct Mutation: Codable, Equatable, Identifiable {
     enum Kind: String, Codable, CaseIterable, Identifiable {
-        case account, expense, income, transfer, reverse
+        case account, expense, income, transfer, reverse, employment, shift, obligation, retire
         var id: Self { self }
         var title: String {
             switch self {
@@ -237,6 +310,10 @@ struct Mutation: Codable, Equatable, Identifiable {
             case .income: "Log income"
             case .transfer: "Transfer funds"
             case .reverse: "Reverse entry"
+            case .employment: "Set up employment"
+            case .shift: "Add shifts"
+            case .obligation: "Add bill"
+            case .retire: "Remove plan"
             }
         }
         var icon: String {
@@ -246,6 +323,10 @@ struct Mutation: Codable, Equatable, Identifiable {
             case .income: Entry.Kind.income.icon
             case .transfer: Entry.Kind.transfer.icon
             case .reverse: Entry.Kind.reversal.icon
+            case .employment: "briefcase"
+            case .shift: "clock"
+            case .obligation: "calendar.badge.clock"
+            case .retire: "trash"
             }
         }
     }
@@ -262,8 +343,18 @@ struct Mutation: Codable, Equatable, Identifiable {
     var accountId: UUID?
     var counterpartyId: UUID?
     var entryId: UUID?
+    var employment: Employment?
+    var shifts: [Shift]?
+    var obligation: Obligation?
+    var retire: Retirement?
 
-    var title: String { name ?? description ?? kind.title }
+    var title: String { name ?? description ?? employment?.name ?? obligation?.name ?? kind.title }
+
+    struct Retirement: Codable, Equatable {
+        enum Kind: String, Codable { case employment, shift, obligation }
+        let kind: Kind
+        let id: UUID
+    }
 }
 
 struct QueueItem: Codable, Equatable, Identifiable {
@@ -313,4 +404,25 @@ func ledgerDay(_ date: Date) -> String {
         format: "\(year: .padded(4))-\(month: .twoDigits)-\(day: .twoDigits)",
         locale: Money.wireLocale, timeZone: .current, calendar: Calendar(identifier: .gregorian)
     ))
+}
+
+func clockTime(_ date: Date) -> String {
+    date.formatted(Date.VerbatimFormatStyle(
+        format: "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)",
+        locale: Money.wireLocale, timeZone: .current, calendar: Calendar(identifier: .gregorian)
+    ))
+}
+
+func isSafeLabel(_ value: String, limit: Int) -> Bool {
+    !value.isEmpty && value.unicodeScalars.count <= limit &&
+        !value.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
+}
+
+/// Wire form of a vacation pay percentage from 0 to 20 with up to two decimal places.
+func vacationPercent(_ value: String, locale: Locale = .current) -> String? {
+    let cleaned = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        .replacingOccurrences(of: locale.decimalSeparator ?? ".", with: ".")
+    guard cleaned.wholeMatch(of: /[0-9]{1,2}(?:\.[0-9]{1,2})?/) != nil,
+          let parsed = Decimal(string: cleaned, locale: Money.wireLocale), parsed <= 20 else { return nil }
+    return cleaned
 }

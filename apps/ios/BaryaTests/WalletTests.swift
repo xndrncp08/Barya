@@ -130,6 +130,128 @@ struct WalletTests {
         }
     }
 
+    private static let account = UUID(uuidString: "6F1C8F7A-3B7E-4F4B-9D0A-2D7C5E4B9A10")!
+    private static let planJSON = """
+        {"employments":[{"id":"0B9A2C4D-1E3F-4A5B-8C7D-6E5F4A3B2C1D","name":"Synthetic Grocer",
+        "accountId":"6F1C8F7A-3B7E-4F4B-9D0A-2D7C5E4B9A10","hourlyRate":"18.50","frequency":"biweekly",
+        "periodEnd":"2026-11-28","payDelayDays":6,"vacationPayPercent":"4","province":"AB","timezone":"America/Edmonton"}],
+        "shifts":[{"id":"1C2D3E4F-5A6B-4C7D-8E9F-0A1B2C3D4E5F","employmentId":"0B9A2C4D-1E3F-4A5B-8C7D-6E5F4A3B2C1D",
+        "date":"2026-12-05","start":"22:00","end":"06:00","breakMinutes":30,"source":"manual"}],
+        "obligations":[{"id":"2D3E4F5A-6B7C-4D8E-9F0A-1B2C3D4E5F6A","name":"Rent",
+        "accountId":"6F1C8F7A-3B7E-4F4B-9D0A-2D7C5E4B9A10","amount":"1200.00","cadence":"monthly","firstDue":"2026-12-01"}]}
+        """
+
+    private func page(_ fields: String) throws -> WalletFeedPage {
+        try JSONDecoder().decode(WalletFeedPage.self, from: Data("""
+            {"fromVersion":1,"hasMore":false,"accounts":[],"entries":[],\(fields)}
+            """.utf8))
+    }
+
+    @Test func planOnlyFeedPageReplacesCachedPlans() throws {
+        let bank = Account(id: Self.account, name: "Chequing", kind: .chequing, currency: .CAD, balance: "40.00")
+        let current = Wallet(version: 1, accounts: [bank], entries: [])
+        let merged = try current.applying(page(#""version":2,"planChanges":1,"plans":"# + Self.planJSON))
+        #expect(merged.version == 2)
+        #expect(merged.accounts == current.accounts && merged.entries == current.entries)
+        #expect(merged.plans.employments.map(\.hourlyRate) == ["18.50"])
+        #expect(merged.plans.shifts.map(\.end) == ["06:00"])
+        #expect(merged.plans.obligations.map(\.amount) == ["1200.00"])
+
+        let account = Account(id: UUID(), name: "Savings", kind: .savings, currency: .CAD, balance: "0.00")
+        let accountPage = WalletFeedPage(fromVersion: 2, version: 3, hasMore: false, accounts: [account], entries: [])
+        #expect(try merged.applying(accountPage).plans == merged.plans)
+    }
+
+    @Test func planPageWithoutPlansIsRejected() throws {
+        let current = Wallet(version: 1, accounts: [], entries: [])
+        #expect(throws: WalletSyncProblem.invalidPage) { try current.applying(page(#""version":2,"planChanges":1"#)) }
+        #expect(throws: WalletSyncProblem.invalidPage) {
+            try current.applying(page(#""version":2,"planChanges":0,"plans":"# + Self.planJSON))
+        }
+    }
+
+    @Test func planRevisionMismatchIsRejected() throws {
+        let current = Wallet(version: 1, accounts: [], entries: [])
+        for fields in [#""version":2,"planChanges":2,"plans":"#, #""version":3,"planChanges":1,"plans":"#,
+                       #""version":1,"planChanges":1,"plans":"#] {
+            #expect(throws: WalletSyncProblem.invalidPage) { try current.applying(page(fields + Self.planJSON)) }
+        }
+        #expect(throws: (any Error).self) { try page(#""version":2"#) }
+    }
+
+    @Test func legacySnapshotWithoutPlansDecodes() throws {
+        let legacy = Data(#"{"wallet":{"version":3,"accounts":[],"entries":[]},"queue":[]}"#.utf8)
+        let local = try JSONDecoder().decode(LocalWallet.self, from: legacy)
+        #expect(local.wallet?.version == 3)
+        #expect(local.wallet?.plans == Plans())
+        let roundTrip = try JSONDecoder().decode(Wallet.self, from: JSONEncoder().encode(Wallet(version: 4, accounts: [], entries: [],
+            plans: JSONDecoder().decode(Plans.self, from: Data(Self.planJSON.utf8)))))
+        #expect(roundTrip.plans.employments.count == 1)
+    }
+
+    @Test func planDraftsShareTheDurableQueueAndEncodeOnlyTheirRecord() throws {
+        var local = LocalWallet(wallet: Wallet(version: 9, accounts: [], entries: []))
+        let plans = try JSONDecoder().decode(Plans.self, from: Data(Self.planJSON.utf8))
+        let drafts = [
+            Mutation(kind: .employment, employment: plans.employments[0]),
+            Mutation(kind: .shift, shifts: plans.shifts),
+            Mutation(kind: .obligation, obligation: plans.obligations[0]),
+            Mutation(kind: .retire, retire: .init(kind: .shift, id: plans.shifts[0].id))
+        ]
+        for draft in drafts {
+            let enqueued = local.enqueue(draft)
+            #expect(enqueued)
+        }
+        #expect(local.queue.map(\.mutation.expectedVersion) == [9, 10, 11, 12])
+        #expect(local.queue.map(\.id) == drafts.map(\.id))
+
+        let wire = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(local.queue[1].mutation)) as? [String: Any])
+        #expect(Set(wire.keys) == ["id", "expectedVersion", "kind", "shifts"])
+        let shift = try #require((wire["shifts"] as? [[String: Any]])?.first)
+        #expect(shift["end"] as? String == "06:00" && shift["breakMinutes"] as? Int == 30 && shift["sourceUid"] == nil)
+        let retire = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(drafts[3])) as? [String: Any])
+        #expect((retire["retire"] as? [String: String])?["kind"] == "shift")
+        #expect(try JSONDecoder().decode(LocalWallet.self, from: JSONEncoder().encode(local)) == local)
+    }
+
+    @Test func forecastDecodesServerPaychequesAndComparisonsExactly() throws {
+        let json = """
+            {"walletVersion":12,"calculationVersion":"cash-forecast-v1","currency":"CAD","anchorDate":"2026-12-04",
+            "openingBalance":"100.00","endingBalance":"-200.10","lowestBalance":"-200.10","firstShortfall":"2026-12-10",
+            "points":[{"date":"2026-12-05","balance":"100.00","change":"0.00"}],
+            "events":[{"date":"2026-12-10","kind":"paycheck","basis":"estimated","description":"Synthetic Grocer paycheque",
+            "amount":"512.34","sourceId":"0b9a2c4d-1e3f-4a5b-8c7d-6e5f4a3b2c1d","paycheck":{"employmentId":"0b9a2c4d-1e3f-4a5b-8c7d-6e5f4a3b2c1d",
+            "periodStart":"2026-11-15","periodEnd":"2026-11-28","payDate":"2026-12-04","regularMinutes":4500,"overtimeMinutes":30,
+            "shiftCount":9,"gross":"600.00","vacationPay":"23.08","cpp":"31.06","cpp2":"0.00","ei":"9.84","federalTax":"35.21",
+            "provincialTax":"11.55","net":"512.34","rules":"ab-2026-01"}},
+            {"date":"2026-12-10","kind":"obligation","basis":"planned","description":"Rent","amount":"-1200.00",
+            "sourceId":"2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a"}],
+            "assumptions":["Synthetic"],"comparison":{"fromVersion":9,"endingBalance":"999.90","endingChange":"-1200.00",
+            "openingChange":"0.00","changes":[{"date":"2026-12-10","kind":"obligation","description":"Rent","before":"0.00",
+            "after":"-1200.00","change":"-1200.00"}],"causes":[{"version":12,"kind":"obligation","summary":"Rent"}]}}
+            """
+        let forecast = try JSONDecoder().decode(Forecast.self, from: Data(json.utf8))
+        let check = try #require(forecast.events.first?.paycheck)
+        #expect(check.net == "512.34" && check.cpp2 == "0.00" && check.rules == "ab-2026-01")
+        #expect(forecast.events.map(\.basis) == [.estimated, .planned])
+        #expect(forecast.comparison?.changes.first?.change == "-1200.00")
+        #expect(Mutation.Kind(rawValue: try #require(forecast.comparison?.causes.first?.kind)) == .obligation)
+        let request = try JSONEncoder().encode(ForecastRequest(currency: .CAD, anchorDate: "2026-12-04", days: 60))
+        #expect(String(decoding: request, as: UTF8.self).contains("compareVersion") == false)
+    }
+
+    @Test func planInputsStayExact() {
+        let locale = Locale(identifier: "en_CA")
+        #expect(Money.change("-1200.00", currency: .CAD).hasPrefix("-"))
+        #expect(Money.change("12.50", currency: .CAD).hasPrefix("+"))
+        #expect(vacationPercent("4", locale: locale) == "4")
+        #expect(vacationPercent("4,5", locale: Locale(identifier: "fr_CA")) == "4.5")
+        #expect(vacationPercent("20.01", locale: locale) == nil)
+        #expect(vacationPercent("4.555", locale: locale) == nil)
+        let night = Calendar.current.date(bySettingHour: 22, minute: 5, second: 0, of: .now)!
+        #expect(clockTime(night) == "22:05")
+    }
+
     @Test func urlRejectsCredentialsAndInsecureRemoteHosts() {
         #expect(API.validatedBase("https://API.BARYA.test:443/")?.absoluteString == "https://api.barya.test")
         #expect(API.validatedBase("https://name:secret@barya.test") == nil)

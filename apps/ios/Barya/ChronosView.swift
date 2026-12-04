@@ -6,16 +6,27 @@ struct ChronosView: View {
     @State private var currency = Currency.CAD
     @State private var days = 30
     @State private var offset = 0.0
+    @State private var showFuture = false
 
     var body: some View {
         Group {
             if let wallet = store.wallet {
-                history(wallet)
+                if showFuture { FutureView(store: store) } else { history(wallet) }
             } else {
                 WalletUnavailable(store: store)
             }
         }
         .navigationTitle("Chronos")
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("Timeline", selection: $showFuture) {
+                    Text("History").tag(false)
+                    Text("Future").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+            }
+        }
     }
 
     private func history(_ wallet: Wallet) -> some View {
