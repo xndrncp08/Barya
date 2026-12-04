@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Wallet } from "./model";
+import { emptyPlans, type Wallet } from "./model";
 import { cents, history, money, monthActivity } from "./money";
 
 test("formats exact amounts and rejects sub-cent input", () => {
@@ -13,6 +13,7 @@ test("formats exact amounts and rejects sub-cent input", () => {
 test("historical cash excludes credit, includes transfers and reversals on their own dates", () => {
   const wallet: Wallet = {
     version: 3,
+    plans: emptyPlans,
     accounts: [
       { id: "cash", name: "Cash", kind: "cash", currency: "CAD", balance: "90.00" },
       { id: "credit", name: "Card", kind: "credit", currency: "CAD", balance: "10.00" },

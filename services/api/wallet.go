@@ -21,6 +21,7 @@ type wallet struct {
 	Version  int64     `json:"version"`
 	Accounts []account `json:"accounts"`
 	Entries  []entry   `json:"entries"`
+	Plans    plans     `json:"plans"`
 }
 
 type account struct {
@@ -44,18 +45,22 @@ type entry struct {
 }
 
 type mutation struct {
-	ID              string `json:"id"`
-	ExpectedVersion *int64 `json:"expectedVersion"`
-	Kind            string `json:"kind"`
-	Name            string `json:"name,omitempty"`
-	AccountKind     string `json:"accountKind,omitempty"`
-	Currency        string `json:"currency,omitempty"`
-	Amount          string `json:"amount,omitempty"`
-	Description     string `json:"description,omitempty"`
-	Date            string `json:"date,omitempty"`
-	AccountID       string `json:"accountId,omitempty"`
-	CounterpartyID  string `json:"counterpartyId,omitempty"`
-	EntryID         string `json:"entryId,omitempty"`
+	ID              string      `json:"id"`
+	ExpectedVersion *int64      `json:"expectedVersion"`
+	Kind            string      `json:"kind"`
+	Name            string      `json:"name,omitempty"`
+	AccountKind     string      `json:"accountKind,omitempty"`
+	Currency        string      `json:"currency,omitempty"`
+	Amount          string      `json:"amount,omitempty"`
+	Description     string      `json:"description,omitempty"`
+	Date            string      `json:"date,omitempty"`
+	AccountID       string      `json:"accountId,omitempty"`
+	CounterpartyID  string      `json:"counterpartyId,omitempty"`
+	EntryID         string      `json:"entryId,omitempty"`
+	Employment      *employment `json:"employment,omitempty"`
+	Shifts          []shift     `json:"shifts,omitempty"`
+	Obligation      *obligation `json:"obligation,omitempty"`
+	Retire          *retirement `json:"retire,omitempty"`
 }
 
 func moneyMinor(value string) (int64, error) {
@@ -92,6 +97,12 @@ func civilDate(value string) (time.Time, error) {
 		return time.Time{}, errors.New("use a valid date in YYYY-MM-DD format")
 	}
 	return date, nil
+}
+
+// latestCivilDate is today in the furthest-ahead zone (UTC+14), so a client's local "today" is never
+// rejected as future-dated.
+func latestCivilDate() string {
+	return time.Now().UTC().Add(14 * time.Hour).Format(time.DateOnly)
 }
 
 func isCurrency(currency string) bool {
@@ -137,6 +148,17 @@ func (m *mutation) validate() (int64, error) {
 		return 0, errors.New("currency must be CAD, USD, EUR, GBP, or PHP")
 	}
 
+	nested := 0
+	for _, present := range []bool{m.Employment != nil, m.Shifts != nil, m.Obligation != nil, m.Retire != nil} {
+		if present {
+			nested++
+		}
+	}
+	plan := m.Kind == "employment" || m.Kind == "shift" || m.Kind == "obligation" || m.Kind == "retire"
+	if plan != (nested == 1) || nested > 1 {
+		return 0, errors.New("send exactly the record that matches the operation")
+	}
+
 	var amount int64
 	if m.Amount != "" {
 		var err error
@@ -169,6 +191,35 @@ func (m *mutation) validate() (int64, error) {
 		if !uuidPattern.MatchString(m.EntryID) || (m.Description != "" && !safeLabel(m.Description, 160)) {
 			return 0, errors.New("choose a journal entry and use a valid description")
 		}
+	case "employment":
+		if m.Employment == nil {
+			return 0, errors.New("send the employment details")
+		}
+		return 0, m.Employment.validate()
+	case "shift":
+		if len(m.Shifts) < 1 || len(m.Shifts) > 100 {
+			return 0, errors.New("send between 1 and 100 shifts")
+		}
+		seen := map[string]bool{}
+		for i := range m.Shifts {
+			if err := m.Shifts[i].validate(); err != nil {
+				return 0, err
+			}
+			if seen[m.Shifts[i].ID] {
+				return 0, errors.New("each shift in a batch needs its own ID")
+			}
+			seen[m.Shifts[i].ID] = true
+		}
+	case "obligation":
+		if m.Obligation == nil {
+			return 0, errors.New("send the obligation details")
+		}
+		return 0, m.Obligation.validate()
+	case "retire":
+		if m.Retire == nil {
+			return 0, errors.New("choose a record to remove")
+		}
+		return 0, m.Retire.validate()
 	default:
 		return 0, errors.New("unknown wallet operation")
 	}

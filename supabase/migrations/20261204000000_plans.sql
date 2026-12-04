@@ -1,0 +1,98 @@
+-- Employment, shifts and obligations are versioned with the wallet revision, so any forecast can be
+-- recomputed exactly as it was at an earlier revision. Rows are never deleted: a change closes the
+-- current row by setting valid_to and inserts its replacement at the same revision.
+
+alter table barya.mutations drop constraint mutations_kind_check;
+alter table barya.mutations add constraint mutations_kind_check check (
+    kind in ('account', 'expense', 'income', 'transfer', 'reverse', 'employment', 'shift', 'obligation', 'retire')
+);
+
+create function barya.close_once() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+    if old.valid_to is not null or new.valid_to is null then
+        raise exception 'plan history is append-only' using errcode = '55000';
+    end if;
+    return new;
+end;
+$$;
+
+create table barya.employments (
+    user_id uuid not null,
+    id uuid not null,
+    valid_from bigint not null,
+    valid_to bigint check (valid_to > valid_from),
+    name text not null check (char_length(name) between 1 and 80),
+    account_id uuid not null,
+    hourly_rate_minor bigint not null check (hourly_rate_minor between 1 and 1000000),
+    frequency text not null check (frequency in ('weekly', 'biweekly', 'semimonthly', 'monthly')),
+    period_end date not null,
+    pay_delay_days smallint not null check (pay_delay_days between 0 and 31),
+    vacation_pay_percent numeric(4, 2) not null check (vacation_pay_percent between 0 and 20),
+    province text not null check (province = 'AB'),
+    timezone text not null check (char_length(timezone) between 3 and 64),
+    primary key (user_id, id, valid_from),
+    foreign key (user_id, valid_from) references barya.mutations (user_id, version),
+    foreign key (user_id, valid_to) references barya.mutations (user_id, version),
+    foreign key (user_id, account_id) references barya.accounts (user_id, id)
+);
+
+create table barya.shifts (
+    user_id uuid not null,
+    id uuid not null,
+    valid_from bigint not null,
+    valid_to bigint check (valid_to > valid_from),
+    employment_id uuid not null,
+    work_date date not null,
+    starts_at time not null,
+    ends_at time not null check (ends_at <> starts_at),
+    break_minutes smallint not null check (break_minutes between 0 and 720),
+    source text not null check (source in ('manual', 'calendar', 'ics')),
+    source_uid text check (char_length(source_uid) between 1 and 255),
+    primary key (user_id, id, valid_from),
+    foreign key (user_id, valid_from) references barya.mutations (user_id, version),
+    foreign key (user_id, valid_to) references barya.mutations (user_id, version),
+    check ((source = 'manual') = (source_uid is null))
+);
+
+create table barya.obligations (
+    user_id uuid not null,
+    id uuid not null,
+    valid_from bigint not null,
+    valid_to bigint check (valid_to > valid_from),
+    name text not null check (char_length(name) between 1 and 80),
+    account_id uuid not null,
+    amount_minor bigint not null check (amount_minor between 1 and 99999999999999),
+    cadence text not null check (cadence in ('weekly', 'biweekly', 'monthly')),
+    first_due date not null,
+    ends_on date check (ends_on >= first_due),
+    primary key (user_id, id, valid_from),
+    foreign key (user_id, valid_from) references barya.mutations (user_id, version),
+    foreign key (user_id, valid_to) references barya.mutations (user_id, version),
+    foreign key (user_id, account_id) references barya.accounts (user_id, id)
+);
+
+do $$
+declare
+    relation text;
+begin
+    foreach relation in array array['employments', 'shifts', 'obligations']
+    loop
+        execute format('create unique index %I on barya.%I (user_id, id) where valid_to is null',
+            relation || '_current', relation);
+        execute format('create index %I on barya.%I (user_id, valid_to)', relation || '_closed', relation);
+        execute format('alter table barya.%I enable row level security', relation);
+        execute format('alter table barya.%I force row level security', relation);
+        execute format(
+            'create policy tenant_scope on barya.%I to barya_api
+             using (user_id = (select nullif(current_setting(%L, true), %L)::uuid))
+             with check (user_id = (select nullif(current_setting(%L, true), %L)::uuid))',
+            relation, 'barya.user_id', '', 'barya.user_id', ''
+        );
+        execute format('create trigger close_once before update on barya.%I
+            for each row execute function barya.close_once()', relation);
+        execute format('grant select, insert on barya.%I to barya_api', relation);
+        execute format('grant update (valid_to) on barya.%I to barya_api', relation);
+    end loop;
+end;
+$$;

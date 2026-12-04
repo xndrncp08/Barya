@@ -187,7 +187,7 @@ func (s server) scenarios(w http.ResponseWriter, r *http.Request, identity user)
 		writeProblem(w, http.StatusBadRequest, "invalid_request", err.Error())
 		return
 	}
-	cutoff := min(input.AnchorDate, time.Now().UTC().Format(time.DateOnly))
+	cutoff := min(input.AnchorDate, latestCivilDate())
 	opening, version, err := s.store.cashOpening(r.Context(), identity.ID, input.Currency, cutoff)
 	if err != nil {
 		if errors.Is(err, errScenarioOverflow) {

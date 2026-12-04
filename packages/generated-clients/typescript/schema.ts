@@ -148,6 +148,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/forecast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Projects cash from posted entries, estimated paycheques and planned obligations as they existed at the current wallet version. With compareVersion, the same projection is recomputed at that earlier version and the response explains every event that changed. */
+        post: operations["forecastCash"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -204,6 +221,84 @@ export interface components {
             version: number;
             accounts: components["schemas"]["Account"][];
             entries: components["schemas"]["Entry"][];
+            plans: components["schemas"]["Plans"];
+        };
+        /** @description Employment, shift and obligation records in effect at the wallet version. */
+        Plans: {
+            employments: components["schemas"]["Employment"][];
+            shifts: components["schemas"]["Shift"][];
+            obligations: components["schemas"]["Obligation"][];
+        };
+        /** @enum {string} */
+        PayFrequency: "weekly" | "biweekly" | "semimonthly" | "monthly";
+        Employment: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /**
+             * Format: uuid
+             * @description CAD cash
+             */
+            accountId: string;
+            hourlyRate: components["schemas"]["Amount"];
+            frequency: components["schemas"]["PayFrequency"];
+            /**
+             * Format: date
+             * @description The last day of any one pay period
+             */
+            periodEnd: string;
+            /** @description Days from period end to pay date */
+            payDelayDays: number;
+            /** @default 0 */
+            vacationPayPercent: string;
+            /**
+             * @default AB
+             * @enum {string}
+             */
+            province: "AB";
+            /**
+             * @description IANA zone used to measure shift length
+             * @default America/Edmonton
+             */
+            timezone: string;
+        };
+        Shift: {
+            /**
+             * Format: uuid
+             * @description Stable identity; imports derive it from the calendar UID
+             */
+            id: string;
+            /** Format: uuid */
+            employmentId: string;
+            /**
+             * Format: date
+             * @description Local start date; the whole shift belongs to it
+             */
+            date: string;
+            start: string;
+            /** @description At or before start crosses midnight */
+            end: string;
+            breakMinutes: number;
+            /**
+             * @default manual
+             * @enum {string}
+             */
+            source: "manual" | "calendar" | "ics";
+            sourceUid?: string;
+        };
+        Obligation: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            accountId: string;
+            amount: components["schemas"]["Amount"];
+            /** @enum {string} */
+            cadence: "weekly" | "biweekly" | "monthly";
+            /** Format: date */
+            firstDue: string;
+            /** Format: date */
+            endsOn?: string;
         };
         WalletFeedPage: {
             /** @description The exclusive lower bound requested by the client. */
@@ -216,6 +311,10 @@ export interface components {
             accounts: components["schemas"]["Account"][];
             /** @description New immutable journal entries within the page range, ordered by effective date and then version descending. */
             entries: components["schemas"]["Entry"][];
+            /** @description Employment, shift, obligation and retirement mutations within the page range. */
+            planChanges: number;
+            /** @description Complete plan state at version. Present only when the page changed plans; replace the cached plans. */
+            plans?: components["schemas"]["Plans"];
         };
         /** @description New mutation increments version once. Retries reuse the identical ID and payload. */
         Mutation: {
@@ -223,7 +322,7 @@ export interface components {
             id: string;
             expectedVersion: number;
             /** @enum {string} */
-            kind: "account" | "expense" | "income" | "transfer" | "reverse";
+            kind: "account" | "expense" | "income" | "transfer" | "reverse" | "employment" | "shift" | "obligation" | "retire";
             name?: string;
             accountKind?: components["schemas"]["AccountKind"];
             currency?: components["schemas"]["Currency"];
@@ -237,6 +336,107 @@ export interface components {
             counterpartyId?: string;
             /** Format: uuid */
             entryId?: string;
+            employment?: components["schemas"]["Employment"];
+            /** @description Upserted by ID; unchanged imported shifts keep their existing version. */
+            shifts?: components["schemas"]["Shift"][];
+            obligation?: components["schemas"]["Obligation"];
+            retire?: {
+                /** @enum {string} */
+                kind: "employment" | "shift" | "obligation";
+                /** Format: uuid */
+                id: string;
+            };
+        };
+        ForecastRequest: {
+            currency: components["schemas"]["Currency"];
+            /**
+             * Format: date
+             * @description The client's local today
+             */
+            anchorDate: string;
+            days: number;
+            /** @description Explain changes since this wallet version */
+            compareVersion?: number;
+        };
+        Paycheck: {
+            /** Format: uuid */
+            employmentId: string;
+            /** Format: date */
+            periodStart: string;
+            /** Format: date */
+            periodEnd: string;
+            /** Format: date */
+            payDate: string;
+            regularMinutes: number;
+            /** @description Alberta greater-of daily over 8 or weekly over 44 hours */
+            overtimeMinutes: number;
+            shiftCount: number;
+            gross: components["schemas"]["Amount"];
+            vacationPay: components["schemas"]["Amount"];
+            cpp: components["schemas"]["Amount"];
+            cpp2: components["schemas"]["Amount"];
+            ei: components["schemas"]["Amount"];
+            federalTax: components["schemas"]["Amount"];
+            provincialTax: components["schemas"]["Amount"];
+            net: components["schemas"]["Amount"];
+            /** @description Payroll rule version */
+            rules: string;
+        };
+        ForecastEvent: {
+            /** Format: date */
+            date: string;
+            /** @enum {string} */
+            kind: "scheduled" | "paycheck" | "obligation";
+            /** @enum {string} */
+            basis: "confirmed" | "estimated" | "planned";
+            description: string;
+            amount: components["schemas"]["Amount"];
+            /** Format: uuid */
+            sourceId: string;
+            paycheck?: components["schemas"]["Paycheck"];
+        };
+        Forecast: {
+            walletVersion: number;
+            /** @constant */
+            calculationVersion: "cash-forecast-v1";
+            currency: components["schemas"]["Currency"];
+            /** Format: date */
+            anchorDate: string;
+            openingBalance: components["schemas"]["Amount"];
+            endingBalance: components["schemas"]["Amount"];
+            lowestBalance: components["schemas"]["Amount"];
+            /** Format: date */
+            firstShortfall?: string;
+            points: {
+                /** Format: date */
+                date: string;
+                balance: components["schemas"]["Amount"];
+                change: components["schemas"]["Amount"];
+            }[];
+            events: components["schemas"]["ForecastEvent"][];
+            assumptions: string[];
+            comparison?: {
+                fromVersion: number;
+                endingBalance: components["schemas"]["Amount"];
+                endingChange: components["schemas"]["Amount"];
+                openingChange: components["schemas"]["Amount"];
+                changes: {
+                    /** Format: date */
+                    date: string;
+                    /** @enum {string} */
+                    kind: "scheduled" | "paycheck" | "obligation";
+                    description: string;
+                    before: components["schemas"]["Amount"];
+                    after: components["schemas"]["Amount"];
+                    change: components["schemas"]["Amount"];
+                }[];
+                /** @description Mutations between the two versions, newest first, at most 50. */
+                causes: {
+                    version: number;
+                    kind: string;
+                    summary: string;
+                }[];
+            };
         };
         ScenarioRequest: {
             currency: components["schemas"]["Currency"];
@@ -544,6 +744,32 @@ export interface operations {
                     "application/json": components["schemas"]["ScenarioPreview"];
                 };
             };
+            default: components["responses"]["ApiError"];
+        };
+    };
+    forecastCash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForecastRequest"];
+            };
+        };
+        responses: {
+            /** @description Read-only, reproducible cash forecast */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Forecast"];
+                };
+            };
+            409: components["responses"]["ApiError"];
             default: components["responses"]["ApiError"];
         };
     };

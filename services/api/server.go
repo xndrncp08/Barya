@@ -20,6 +20,7 @@ type storage interface {
 	apply(context.Context, string, mutation, int64) (wallet, error)
 	cashOpening(context.Context, string, string, string) (int64, int64, error)
 	accountBalanceAsOf(context.Context, string, string, string) (string, int64, int64, error)
+	forecast(context.Context, string, forecastRequest) (forecastResult, error)
 }
 
 type server struct {
@@ -40,6 +41,7 @@ func (s server) handler() http.Handler {
 	mux.HandleFunc("POST /v1/wallet/mutations", s.authorized(s.mutate))
 	mux.HandleFunc("POST /v1/scenarios/preview", s.authorized(s.scenarios))
 	mux.HandleFunc("POST /v1/wallet/reconciliation/preview", s.authorized(s.reconcile))
+	mux.HandleFunc("POST /v1/forecast", s.authorized(s.forecast))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -158,7 +160,7 @@ func (s server) changes(w http.ResponseWriter, r *http.Request, identity user) {
 
 func (s server) mutate(w http.ResponseWriter, r *http.Request, identity user) {
 	var input mutation
-	if !readJSON(w, r, &input, 16<<10) {
+	if !readJSON(w, r, &input, 64<<10) {
 		return
 	}
 	amount, err := input.validate()
@@ -175,7 +177,10 @@ func (s server) mutate(w http.ResponseWriter, r *http.Request, identity user) {
 }
 
 func writeStoreError(w http.ResponseWriter, err error) {
+	var invalidPlan planError
 	switch {
+	case errors.As(err, &invalidPlan):
+		writeProblem(w, http.StatusBadRequest, "invalid_request", invalidPlan.Error())
 	case errors.Is(err, errVersionConflict):
 		writeProblem(w, http.StatusConflict, "version_conflict", "the wallet changed, review it before retrying")
 	case errors.Is(err, errKeyConflict):

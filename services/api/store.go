@@ -99,7 +99,10 @@ func readWallet(ctx context.Context, tx pgx.Tx, userID string) (wallet, error) {
 	if err != nil {
 		return wallet{}, err
 	}
-	result.Entries, err = readEntries(ctx, tx, userID, 0, result.Version)
+	if result.Entries, err = readEntries(ctx, tx, userID, 0, result.Version); err != nil {
+		return wallet{}, err
+	}
+	result.Plans, err = readPlans(ctx, tx, userID, result.Version)
 	return result, err
 }
 
@@ -173,7 +176,7 @@ func (s walletStore) apply(ctx context.Context, userID string, request mutation,
 		`, userID, request.ID, version, digest[:], request.Kind); err != nil {
 			return wallet{}, err
 		}
-		if err := postMutation(ctx, tx, userID, request, amount); err != nil {
+		if err := postMutation(ctx, tx, userID, version, request, amount); err != nil {
 			return wallet{}, err
 		}
 		if _, err := tx.Exec(ctx, "update barya.wallet_state set version = $2 where user_id = $1", userID, version); err != nil {
@@ -188,8 +191,10 @@ func (s walletStore) apply(ctx context.Context, userID string, request mutation,
 	return result, tx.Commit(ctx)
 }
 
-func postMutation(ctx context.Context, tx pgx.Tx, userID string, request mutation, amount int64) error {
+func postMutation(ctx context.Context, tx pgx.Tx, userID string, version int64, request mutation, amount int64) error {
 	switch request.Kind {
+	case "employment", "shift", "obligation", "retire":
+		return postPlan(ctx, tx, userID, version, request)
 	case "account":
 		if _, err := tx.Exec(ctx, `
 			insert into barya.accounts (user_id, id, name, kind, currency) values ($1, $2, $3, $4, $5)

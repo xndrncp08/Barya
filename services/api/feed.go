@@ -20,6 +20,9 @@ type walletFeed struct {
 	HasMore     bool      `json:"hasMore"`
 	Accounts    []account `json:"accounts"`
 	Entries     []entry   `json:"entries"`
+	// PlanChanges counts plan mutations in the page; Plans is then the complete plan state at Version.
+	PlanChanges int64  `json:"planChanges"`
+	Plans       *plans `json:"plans,omitempty"`
 }
 
 func (s server) walletFeed(w http.ResponseWriter, r *http.Request, identity user) {
@@ -89,6 +92,17 @@ func (s walletStore) feed(ctx context.Context, userID string, after, limit int64
 	result.Entries, err = readEntries(ctx, tx, userID, after, end)
 	if err != nil {
 		return walletFeed{}, err
+	}
+	if err = tx.QueryRow(ctx, `select count(*) from barya.mutations where user_id = $1 and version > $2
+		and version <= $3 and kind in ('employment', 'shift', 'obligation', 'retire')`, userID, after, end).Scan(&result.PlanChanges); err != nil {
+		return walletFeed{}, err
+	}
+	if result.PlanChanges > 0 {
+		current, err := readPlans(ctx, tx, userID, end)
+		if err != nil {
+			return walletFeed{}, err
+		}
+		result.Plans = &current
 	}
 	return result, tx.Commit(ctx)
 }

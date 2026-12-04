@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -88,7 +87,7 @@ func (s server) reconcile(w http.ResponseWriter, r *http.Request, identity user)
 		writeProblem(w, http.StatusBadRequest, "invalid_request", err.Error())
 		return
 	}
-	if input.Date > time.Now().UTC().Format(time.DateOnly) {
+	if input.Date > latestCivilDate() {
 		writeProblem(w, http.StatusBadRequest, "invalid_request", "the statement date cannot be in the future")
 		return
 	}

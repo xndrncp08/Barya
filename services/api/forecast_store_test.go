@@ -1,0 +1,141 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func TestShiftChangesPropagateToForecast(t *testing.T) {
+	databaseURL := os.Getenv("BARYA_TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("run supabase/tests/local-postgres.sh for the isolated database tests")
+	}
+	config, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		t.Fatal("invalid test database configuration")
+	}
+	config.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec
+	pool, err := pgxpool.NewWithConfig(context.Background(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Header.Get("Authorization") {
+		case "Bearer worker":
+			fmt.Fprintf(w, `{"id":%q}`, testID(701))
+		case "Bearer intruder":
+			fmt.Fprintf(w, `{"id":%q}`, testID(702))
+		default:
+			w.WriteHeader(http.StatusUnauthorized)
+		}
+	}))
+	t.Cleanup(remote.Close)
+	auth, err := newAuthenticator(remote.URL, "test-key", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := server{auth: auth, store: walletStore{pool: pool}}.handler()
+	submit := func(token string, id int, version int64, operation string) *httptest.ResponseRecorder {
+		t.Helper()
+		body := fmt.Sprintf(`{"id":%q,"expectedVersion":%d,%s}`, testID(id), version, operation)
+		return perform(h, http.MethodPost, "/v1/wallet/mutations", token, body)
+	}
+	ok := func(response *httptest.ResponseRecorder) {
+		t.Helper()
+		if response.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", response.Code, response.Body.String())
+		}
+	}
+	forecast := func(compare string) forecastResult {
+		t.Helper()
+		response := perform(h, http.MethodPost, "/v1/forecast", "worker",
+			`{"currency":"CAD","anchorDate":"2026-12-04","days":30`+compare+`}`)
+		ok(response)
+		var result forecastResult
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+
+	account, job := testID(710), testID(711)
+	ok(submit("worker", 710, 0, `"kind":"account","accountKind":"chequing","name":"Pay","amount":"500.00","date":"2026-12-01"`))
+	employment := fmt.Sprintf(`"kind":"employment","employment":{"id":%q,"name":"Synthetic Grocer","accountId":%q,
+		"hourlyRate":"20","frequency":"biweekly","periodEnd":"2026-11-28","payDelayDays":6,"vacationPayPercent":"0"}`, job, account)
+	ok(submit("worker", 711, 1, employment))
+	shift := func(id int, date string) string {
+		return fmt.Sprintf(`{"id":%q,"employmentId":%q,"date":%q,"start":"09:00","end":"17:30","breakMinutes":30}`, testID(id), job, date)
+	}
+	ok(submit("worker", 712, 2, `"kind":"shift","shifts":[`+shift(720, "2026-11-30")+","+shift(721, "2026-12-01")+","+shift(722, "2026-12-02")+`]`))
+	ok(submit("worker", 713, 3, fmt.Sprintf(`"kind":"obligation","obligation":{"id":%q,"name":"Phone","accountId":%q,
+		"amount":"65.00","cadence":"monthly","firstDue":"2026-10-15"}`, testID(730), account)))
+
+	before := forecast("")
+	if before.WalletVersion != 4 || before.OpeningBalance != "500.00" {
+		t.Fatalf("forecast header %+v", before)
+	}
+	var pay forecastEvent
+	for _, event := range before.Events {
+		if event.Kind == "paycheck" {
+			pay = event
+		}
+	}
+	if pay.Date != "2026-12-18" || pay.Paycheck == nil || pay.Paycheck.Gross != "480.00" || pay.Basis != "estimated" || pay.Paycheck.Rules != "ca-ab-2026-01" {
+		t.Fatalf("expected paycheque %+v %+v", pay, pay.Paycheck)
+	}
+	net, _ := moneyMinor(pay.Amount)
+	if want := wireMoney(50000 + net - 6500); before.EndingBalance != want {
+		t.Fatalf("ending %s, want %s", before.EndingBalance, want)
+	}
+
+	// The intruder can neither see nor remove the worker's shift.
+	if response := submit("intruder", 740, 0, fmt.Sprintf(`"kind":"retire","retire":{"kind":"shift","id":%q}`, testID(722))); response.Code != http.StatusNotFound {
+		t.Fatalf("cross-tenant removal %d %s", response.Code, response.Body.String())
+	}
+	removal := fmt.Sprintf(`"kind":"retire","retire":{"kind":"shift","id":%q}`, testID(722))
+	ok(submit("worker", 714, 4, removal))
+	ok(submit("worker", 714, 4, removal)) // an interrupted retry replays without a second version
+
+	after := forecast(`,"compareVersion":4`)
+	c := after.Comparison
+	if after.WalletVersion != 5 || c == nil || c.FromVersion != 4 || c.OpeningChange != "0.00" || len(c.Changes) != 1 || len(c.Causes) != 1 {
+		t.Fatalf("comparison %+v", c)
+	}
+	if c.Changes[0].Kind != "paycheck" || !strings.HasPrefix(c.Changes[0].Change, "-") || c.Causes[0].Summary != "Shift on 2026-12-02" || c.Causes[0].Kind != "retire" {
+		t.Fatalf("explanation %+v", c)
+	}
+	if c.EndingChange != c.Changes[0].Change {
+		t.Fatalf("ending change %s should equal the paycheque change %s", c.EndingChange, c.Changes[0].Change)
+	}
+	// Recomputing the earlier version reproduces the earlier result exactly.
+	if c.EndingBalance != before.EndingBalance {
+		t.Fatalf("reproduced %s, originally %s", c.EndingBalance, before.EndingBalance)
+	}
+
+	feed := perform(h, http.MethodGet, "/v1/wallet/feed?after=4", "worker", "")
+	var page walletFeed
+	if err := json.Unmarshal(feed.Body.Bytes(), &page); err != nil || page.Plans == nil || page.PlanChanges != 1 || len(page.Plans.Shifts) != 2 || len(page.Plans.Obligations) != 1 {
+		t.Fatalf("feed plans %d %s", feed.Code, feed.Body.String())
+	}
+	quiet := perform(h, http.MethodGet, "/v1/wallet/feed?after=0&limit=1", "worker", "")
+	if strings.Contains(quiet.Body.String(), `"plans"`) {
+		t.Fatalf("a ledger-only page should not carry plans: %s", quiet.Body.String())
+	}
+	if response := submit("worker", 715, 5, fmt.Sprintf(`"kind":"employment","employment":{"id":%q,"name":"USD job","accountId":%q,
+		"hourlyRate":"20","frequency":"weekly","periodEnd":"2026-11-28","payDelayDays":0}`, testID(716), testID(799))); response.Code != http.StatusNotFound {
+		t.Fatalf("unknown deposit account %d", response.Code)
+	}
+	if response := submit("worker", 716, 5, `"kind":"shift","shift":{}`); response.Code != http.StatusBadRequest {
+		t.Fatalf("unknown field %d", response.Code)
+	}
+}

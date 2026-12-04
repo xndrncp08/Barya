@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ApiError, currencies, type Entry, type Wallet, type WalletFeedPage } from "./model";
+import { ApiError, currencies, emptyPlans, type Entry, type Wallet, type WalletFeedPage } from "./model";
 
 const revision = z.number().int().nonnegative();
 const identifier = z.guid();
@@ -27,6 +27,23 @@ const feed = z.object({
     counterpartyId: identifier.optional(),
     reversalOf: identifier.optional(),
   })).max(100),
+  planChanges: z.number().int().nonnegative(),
+  plans: z.object({
+    employments: z.array(z.object({
+      id: identifier, name: z.string(), accountId: identifier, hourlyRate: amount,
+      frequency: z.enum(["weekly", "biweekly", "semimonthly", "monthly"]), periodEnd: z.iso.date(),
+      payDelayDays: z.number().int().min(0).max(31), vacationPayPercent: z.string(), province: z.literal("AB"), timezone: z.string(),
+    })),
+    shifts: z.array(z.object({
+      id: identifier, employmentId: identifier, date: z.iso.date(), start: z.string().regex(/^\d{2}:\d{2}$/),
+      end: z.string().regex(/^\d{2}:\d{2}$/), breakMinutes: z.number().int().min(0).max(720),
+      source: z.enum(["manual", "calendar", "ics"]), sourceUid: z.string().optional(),
+    })),
+    obligations: z.array(z.object({
+      id: identifier, name: z.string(), accountId: identifier, amount, cadence: z.enum(["weekly", "biweekly", "monthly"]),
+      firstDue: z.iso.date(), endsOn: z.iso.date().optional(),
+    })),
+  }).optional(),
 });
 
 function malformed() {
@@ -38,8 +55,9 @@ export function parseWalletFeed(input: unknown, after: number): WalletFeedPage {
   if (!result.success) throw malformed();
   const page = result.data;
   const revisions = page.version - after;
-  const hasRecords = page.accounts.length > 0 || page.entries.length > 0;
+  const hasRecords = page.accounts.length > 0 || page.entries.length > 0 || page.planChanges > 0;
   if (page.fromVersion !== after || revisions < 0 || revisions > 100 ||
+      (page.planChanges > 0) !== !!page.plans || page.planChanges > revisions ||
       (revisions === 0 && (hasRecords || page.hasMore)) || (revisions > 0 && !hasRecords) ||
       page.entries.length > revisions || page.entries.some((entry, index) => index > 0 && entry.date > page.entries[index - 1].date)) {
     throw malformed();
@@ -66,7 +84,7 @@ export function mergeWalletFeed(wallet: Wallet, page: WalletFeedPage): Wallet {
   const knownEntries = new Set(wallet.entries.map(({ id }) => id));
   const additions = new Set(page.entries.map(({ id }) => id));
   const mutations = new Set([...accountUpdates.keys(), ...additions]);
-  if (additions.size !== page.entries.length || mutations.size !== page.version - wallet.version) throw malformed();
+  if (additions.size !== page.entries.length || mutations.size + page.planChanges !== page.version - wallet.version) throw malformed();
   for (const entry of page.entries) {
     if (knownEntries.has(entry.id) || !affectedAccounts.has(entry.accountId) ||
         (entry.counterpartyId && !affectedAccounts.has(entry.counterpartyId)) ||
@@ -85,5 +103,5 @@ export function mergeWalletFeed(wallet: Wallet, page: WalletFeedPage): Wallet {
     entries.push(entry);
   }
   while (existing < wallet.entries.length) entries.push(wallet.entries[existing++]);
-  return { version: page.version, accounts, entries };
+  return { version: page.version, accounts, entries, plans: page.plans ?? wallet.plans ?? emptyPlans };
 }

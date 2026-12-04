@@ -142,6 +142,26 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ScenarioPreview'}
         default: {$ref: '#/components/responses/ApiError'}
+  /v1/forecast:
+    post:
+      operationId: forecastCash
+      description: >-
+        Projects cash from posted entries, estimated paycheques and planned obligations as they existed at the
+        current wallet version. With compareVersion, the same projection is recomputed at that earlier version and
+        the response explains every event that changed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ForecastRequest'}
+      responses:
+        '200':
+          description: Read-only, reproducible cash forecast
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Forecast'}
+        '409': {$ref: '#/components/responses/ApiError'}
+        default: {$ref: '#/components/responses/ApiError'}
 components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
@@ -208,7 +228,7 @@ components:
         reversalOf: {type: string, format: uuid}
     Wallet:
       type: object
-      required: [version, accounts, entries]
+      required: [version, accounts, entries, plans]
       properties:
         version: {type: integer, minimum: 0}
         accounts:
@@ -217,9 +237,62 @@ components:
         entries:
           type: array
           items: {$ref: '#/components/schemas/Entry'}
+        plans: {$ref: '#/components/schemas/Plans'}
+    Plans:
+      type: object
+      description: Employment, shift and obligation records in effect at the wallet version.
+      required: [employments, shifts, obligations]
+      properties:
+        employments:
+          type: array
+          items: {$ref: '#/components/schemas/Employment'}
+        shifts:
+          type: array
+          items: {$ref: '#/components/schemas/Shift'}
+        obligations:
+          type: array
+          items: {$ref: '#/components/schemas/Obligation'}
+    PayFrequency: {type: string, enum: [weekly, biweekly, semimonthly, monthly]}
+    Employment:
+      type: object
+      required: [id, name, accountId, hourlyRate, frequency, periodEnd, payDelayDays]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, maxLength: 80}
+        accountId: {type: string, format: uuid, description: CAD cash, chequing or savings account receiving pay}
+        hourlyRate: {$ref: '#/components/schemas/Amount'}
+        frequency: {$ref: '#/components/schemas/PayFrequency'}
+        periodEnd: {type: string, format: date, description: The last day of any one pay period}
+        payDelayDays: {type: integer, minimum: 0, maximum: 31, description: Days from period end to pay date}
+        vacationPayPercent: {type: string, pattern: '^[0-9]{1,2}(\.[0-9]{1,2})?$', default: '0'}
+        province: {type: string, enum: [AB], default: AB}
+        timezone: {type: string, default: America/Edmonton, description: IANA zone used to measure shift length}
+    Shift:
+      type: object
+      required: [id, employmentId, date, start, end, breakMinutes]
+      properties:
+        id: {type: string, format: uuid, description: Stable identity; imports derive it from the calendar UID}
+        employmentId: {type: string, format: uuid}
+        date: {type: string, format: date, description: Local start date; the whole shift belongs to it}
+        start: {type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'}
+        end: {type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', description: At or before start crosses midnight}
+        breakMinutes: {type: integer, minimum: 0, maximum: 720}
+        source: {type: string, enum: [manual, calendar, ics], default: manual}
+        sourceUid: {type: string, maxLength: 255}
+    Obligation:
+      type: object
+      required: [id, name, accountId, amount, cadence, firstDue]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, maxLength: 80}
+        accountId: {type: string, format: uuid}
+        amount: {$ref: '#/components/schemas/Amount'}
+        cadence: {type: string, enum: [weekly, biweekly, monthly]}
+        firstDue: {type: string, format: date}
+        endsOn: {type: string, format: date}
     WalletFeedPage:
       type: object
-      required: [fromVersion, version, hasMore, accounts, entries]
+      required: [fromVersion, version, hasMore, accounts, entries, planChanges]
       properties:
         fromVersion:
           type: integer
@@ -242,6 +315,13 @@ components:
           type: array
           description: New immutable journal entries within the page range, ordered by effective date and then version descending.
           items: {$ref: '#/components/schemas/Entry'}
+        planChanges:
+          type: integer
+          minimum: 0
+          description: Employment, shift, obligation and retirement mutations within the page range.
+        plans:
+          allOf: [{$ref: '#/components/schemas/Plans'}]
+          description: Complete plan state at version. Present only when the page changed plans; replace the cached plans.
     Mutation:
       type: object
       description: New mutation increments version once. Retries reuse the identical ID and payload.
@@ -249,7 +329,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         expectedVersion: {type: integer, minimum: 0}
-        kind: {type: string, enum: [account, expense, income, transfer, reverse]}
+        kind: {type: string, enum: [account, expense, income, transfer, reverse, employment, shift, obligation, retire]}
         name: {type: string}
         accountKind: {$ref: '#/components/schemas/AccountKind'}
         currency: {$ref: '#/components/schemas/Currency'}
@@ -259,6 +339,118 @@ components:
         accountId: {type: string, format: uuid}
         counterpartyId: {type: string, format: uuid}
         entryId: {type: string, format: uuid}
+        employment: {$ref: '#/components/schemas/Employment'}
+        shifts:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: Upserted by ID; unchanged imported shifts keep their existing version.
+          items: {$ref: '#/components/schemas/Shift'}
+        obligation: {$ref: '#/components/schemas/Obligation'}
+        retire:
+          type: object
+          required: [kind, id]
+          properties:
+            kind: {type: string, enum: [employment, shift, obligation]}
+            id: {type: string, format: uuid}
+    ForecastRequest:
+      type: object
+      required: [currency, anchorDate, days]
+      properties:
+        currency: {$ref: '#/components/schemas/Currency'}
+        anchorDate: {type: string, format: date, description: The client's local today}
+        days: {type: integer, minimum: 7, maximum: 120}
+        compareVersion: {type: integer, minimum: 0, description: Explain changes since this wallet version}
+    Paycheck:
+      type: object
+      required: [employmentId, periodStart, periodEnd, payDate, regularMinutes, overtimeMinutes, shiftCount, gross,
+        vacationPay, cpp, cpp2, ei, federalTax, provincialTax, net, rules]
+      properties:
+        employmentId: {type: string, format: uuid}
+        periodStart: {type: string, format: date}
+        periodEnd: {type: string, format: date}
+        payDate: {type: string, format: date}
+        regularMinutes: {type: integer}
+        overtimeMinutes: {type: integer, description: Alberta greater-of daily over 8 or weekly over 44 hours}
+        shiftCount: {type: integer}
+        gross: {$ref: '#/components/schemas/Amount'}
+        vacationPay: {$ref: '#/components/schemas/Amount'}
+        cpp: {$ref: '#/components/schemas/Amount'}
+        cpp2: {$ref: '#/components/schemas/Amount'}
+        ei: {$ref: '#/components/schemas/Amount'}
+        federalTax: {$ref: '#/components/schemas/Amount'}
+        provincialTax: {$ref: '#/components/schemas/Amount'}
+        net: {$ref: '#/components/schemas/Amount'}
+        rules: {type: string, description: Payroll rule version, or unsupported when no published rules cover the pay date}
+    ForecastEvent:
+      type: object
+      required: [date, kind, basis, description, amount, sourceId]
+      properties:
+        date: {type: string, format: date}
+        kind: {type: string, enum: [scheduled, paycheck, obligation]}
+        basis: {type: string, enum: [confirmed, estimated, planned]}
+        description: {type: string}
+        amount: {$ref: '#/components/schemas/Amount'}
+        sourceId: {type: string, format: uuid}
+        paycheck: {$ref: '#/components/schemas/Paycheck'}
+    Forecast:
+      type: object
+      required: [walletVersion, calculationVersion, currency, anchorDate, openingBalance, endingBalance, lowestBalance,
+        points, events, assumptions]
+      properties:
+        walletVersion: {type: integer, minimum: 0}
+        calculationVersion: {type: string, const: cash-forecast-v1}
+        currency: {$ref: '#/components/schemas/Currency'}
+        anchorDate: {type: string, format: date}
+        openingBalance: {$ref: '#/components/schemas/Amount'}
+        endingBalance: {$ref: '#/components/schemas/Amount'}
+        lowestBalance: {$ref: '#/components/schemas/Amount'}
+        firstShortfall: {type: string, format: date}
+        points:
+          type: array
+          items:
+            type: object
+            required: [date, balance, change]
+            properties:
+              date: {type: string, format: date}
+              balance: {$ref: '#/components/schemas/Amount'}
+              change: {$ref: '#/components/schemas/Amount'}
+        events:
+          type: array
+          items: {$ref: '#/components/schemas/ForecastEvent'}
+        assumptions:
+          type: array
+          items: {type: string}
+        comparison:
+          type: object
+          required: [fromVersion, endingBalance, endingChange, openingChange, changes, causes]
+          properties:
+            fromVersion: {type: integer, minimum: 0}
+            endingBalance: {$ref: '#/components/schemas/Amount'}
+            endingChange: {$ref: '#/components/schemas/Amount'}
+            openingChange: {$ref: '#/components/schemas/Amount'}
+            changes:
+              type: array
+              items:
+                type: object
+                required: [date, kind, description, before, after, change]
+                properties:
+                  date: {type: string, format: date}
+                  kind: {type: string, enum: [scheduled, paycheck, obligation]}
+                  description: {type: string}
+                  before: {$ref: '#/components/schemas/Amount'}
+                  after: {$ref: '#/components/schemas/Amount'}
+                  change: {$ref: '#/components/schemas/Amount'}
+            causes:
+              type: array
+              description: Mutations between the two versions, newest first, at most 50.
+              items:
+                type: object
+                required: [version, kind, summary]
+                properties:
+                  version: {type: integer}
+                  kind: {type: string}
+                  summary: {type: string}
     ScenarioRequest:
       type: object
       required: [currency, anchorDate, days, branches]

@@ -11,7 +11,16 @@ export type WalletFeedPage = components["schemas"]["WalletFeedPage"];
 export type ReconciliationPreview = components["schemas"]["ReconciliationPreview"];
 export type ScenarioRequest = components["schemas"]["ScenarioRequest"];
 export type ScenarioPreview = components["schemas"]["ScenarioPreview"];
+export type Plans = components["schemas"]["Plans"];
+export type Employment = components["schemas"]["Employment"];
+export type Shift = components["schemas"]["Shift"];
+export type Obligation = components["schemas"]["Obligation"];
+export type ForecastRequest = components["schemas"]["ForecastRequest"];
+export type Forecast = components["schemas"]["Forecast"];
+export type ForecastEvent = components["schemas"]["ForecastEvent"];
 export type Draft = Omit<Mutation, "id" | "expectedVersion">;
+
+export const emptyPlans: Plans = { employments: [], shifts: [], obligations: [] };
 
 export const currencies = ["CAD", "USD", "EUR", "GBP", "PHP"] as const satisfies readonly Currency[];
 export const accountNames: Record<AccountKind, string> = { cash: "Cash", chequing: "Chequing", savings: "Savings", credit: "Credit card" };

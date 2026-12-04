@@ -15,3 +15,11 @@ xcuserdata/
 *.xcuserstate
 
 apps/web/next-env.d.ts
+
+# Local development tooling and session artifacts
+.claude/
+.codex/
+.cursor/
+.agents/
+graphify-out/
+services/api/api

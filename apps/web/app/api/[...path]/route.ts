@@ -47,7 +47,7 @@ async function translate(upstream: Response) {
 
 async function requestBody(request: NextRequest) {
   if (!request.headers.get("content-type")?.startsWith("application/json")) return null;
-  if (Number(request.headers.get("content-length")) > 8192) return null;
+  if (Number(request.headers.get("content-length")) > 65536) return null;
   const reader = request.body?.getReader();
   if (!reader) return null;
   const decoder = new TextDecoder();
@@ -58,7 +58,7 @@ async function requestBody(request: NextRequest) {
       const { value, done } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > 8192) {
+      if (bytes > 65536) {
         await reader.cancel();
         return null;
       }
@@ -121,7 +121,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
     }
 
     if (!((path === "me" || path === "wallet" || path === "wallet/changes" || path === "wallet/feed") && !write) &&
-        !((path === "wallet/mutations" || path === "scenarios/preview" || path === "wallet/reconciliation/preview") && write)) {
+        !((path === "wallet/mutations" || path === "scenarios/preview" || path === "wallet/reconciliation/preview" || path === "forecast") && write)) {
       return error("not_found", "This route is unavailable.", 404);
     }
     const owner = request.cookies.get(ownerCookie)?.value;
