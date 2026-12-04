@@ -3,28 +3,39 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { liveQuery } from "dexie";
 import {
-  ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarRange, CircleAlert, Command, GitBranch, LayoutDashboard,
-  LogOut, Plus, Search, Wallet as WalletIcon,
+  ArrowDownLeft, ArrowRight, ArrowUpRight, BriefcaseBusiness, CalendarRange, CircleAlert, Command, GitBranch, Orbit,
+  LogOut, Plus, Search, Sun, TrendingUp, Wallet as WalletIcon,
 } from "lucide-react";
-import { ApiError, api, currencies, entryNames, type Account, type Currency, type Draft, type Entry, type User, type Wallet } from "@/lib/model";
-import { dateLabel, dayKey, history, money, monthActivity } from "@/lib/money";
+import { ApiError, api, currencies, emptyPlans, entryNames, type Account, type Currency, type Draft, type Entry, type Forecast, type User, type Wallet } from "@/lib/model";
+import { cents, dateLabel, dayKey, history, money, monthActivity } from "@/lib/money";
 import { enqueue, getRecord, getSession, replay, resolveQueue, setSession, synchronizeWallet } from "@/lib/offline";
 import { AccountRows, BalanceHistory, EntryAmount, EntryRows } from "./figures";
 import { AddForm, Dialog } from "./forms";
 import { Scenario } from "./scenario";
 import { Reconciliation } from "./reconciliation";
+import { Work } from "./work";
+import { ForecastView } from "./future";
 
 const sessionKey = ["session"];
 const navigation = [
-  { key: "overview", label: "Overview", icon: LayoutDashboard },
-  { key: "wallet", label: "Wallet", icon: WalletIcon },
+  { key: "overview", label: "Today", icon: Sun },
+  { key: "wallet", label: "Money", icon: WalletIcon },
+  { key: "work", label: "Work", icon: BriefcaseBusiness },
+  { key: "future", label: "Future", icon: Orbit },
+] as const;
+type Page = typeof navigation[number]["key"];
+// Future holds three views; each keeps its own deep link.
+const futureViews = [
+  { key: "future", label: "Forecast", icon: TrendingUp },
   { key: "chronos", label: "Chronos", icon: CalendarRange },
   { key: "multiverse", label: "Multiverse", icon: GitBranch },
 ] as const;
-type Page = typeof navigation[number]["key"];
+type Destination = Page | typeof futureViews[number]["key"];
+const destinations = [...navigation, ...futureViews.slice(1)];
+const pageOf = (destination: Destination): Page => destination === "chronos" || destination === "multiverse" ? "future" : destination;
 type Modal = "account" | "expense" | "command" | Entry | { account: Account };
 
 export function Workspace({ sampleAvailable }: { sampleAvailable: boolean }) {
@@ -131,7 +142,10 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
   const walletKey = useMemo(() => ["wallet", user.id], [user.id]);
   const [record, setRecord] = useState<Awaited<ReturnType<typeof getRecord>>>();
   const [cacheError, setCacheError] = useState(false);
-  const [page, setPage] = useState<Page>("overview");
+  const [destination, setDestination] = useState<Destination>("overview");
+  const page = pageOf(destination);
+  const [horizon, setHorizon] = useState(60);
+  const [reviewed, setReviewed] = useState<Record<string, number>>({});
   const [currency, setCurrency] = useState<Currency>("CAD");
   const [filter, setFilter] = useState("");
   const [entryFilter, setEntryFilter] = useState("");
@@ -145,7 +159,7 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
     const subscription = liveQuery(() => getRecord(user.id)).subscribe({ next: setRecord, error: () => setCacheError(true) });
     const fromHash = () => {
       const next = window.location.hash.slice(1);
-      setPage(navigation.find(({ key }) => key === next)?.key ?? "overview");
+      setDestination(destinations.find(({ key }) => key === next)?.key ?? "overview");
     };
     const connection = () => setOffline(!navigator.onLine);
     const keyboard = (event: KeyboardEvent) => {
@@ -200,9 +214,9 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
     return () => { controller.abort(); window.clearInterval(timer); };
   }, [authExpired, client, cursorAhead, headID, headBlocked, offline, user.id, walletKey]);
 
-  function go(next: Page) {
+  function go(next: Destination) {
     window.location.hash = next === "overview" ? "" : next;
-    setPage(next);
+    setDestination(next);
     setModal(undefined);
   }
 
@@ -231,12 +245,34 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
   }
 
   const wallet = record?.wallet;
+  const plans = wallet?.plans ?? emptyPlans;
+  const day = dayKey();
+  const seenKey = `barya-forecast-seen:${user.id}:${currency}`;
+  // The first forecast a device sees becomes its baseline; later visits explain changes since then.
+  const seen = wallet ? Math.min(reviewed[seenKey] ?? storedVersion(seenKey) ?? wallet.version, wallet.version) : undefined;
+  const compareVersion = wallet && seen !== undefined && seen < wallet.version ? seen : undefined;
+  const forecast = useQuery({
+    queryKey: ["forecast", user.id, currency, horizon, day, wallet?.version, compareVersion],
+    enabled: !!wallet && !offline,
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) => {
+      if (storedVersion(seenKey) === undefined && seen !== undefined) rememberVersion(seenKey, seen);
+      return api<Forecast>("forecast", { owner: user.id, signal, body: {
+      currency, anchorDate: day, days: horizon, ...(compareVersion === undefined ? {} : { compareVersion }),
+    } });
+    },
+  });
+  function acknowledge() {
+    const version = forecast.data?.walletVersion;
+    if (version === undefined) return;
+    rememberVersion(seenKey, version);
+    setReviewed((current) => ({ ...current, [seenKey]: version }));
+  }
   const accounts = wallet?.accounts ?? [];
   const entries = useMemo(() => [...(wallet?.entries ?? [])].sort((first, second) => second.date.localeCompare(first.date)), [wallet]);
   const visible = entries.filter((entry) =>
     (!entryFilter || entry.kind === entryFilter) &&
     `${entry.description} ${entryNames[entry.kind]} ${accounts.find(({ id }) => id === entry.accountId)?.name ?? ""}`.toLowerCase().includes(filter.trim().toLowerCase()));
-  const day = dayKey();
   const cash = wallet ? history(wallet, currency, 1, day)[0].balance : 0n;
   const activity = wallet ? monthActivity(wallet, currency, day) : { inflow: 0n, outflow: 0n };
   const selection = typeof modal === "object" ? modal : undefined;
@@ -290,10 +326,13 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
           : <>
             <div className="page-heading">
               <div><p className="heading-date">{new Intl.DateTimeFormat("en-CA", { dateStyle: "full", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`))}</p>
-                <h1>{page === "overview" ? "Financial overview" : page === "wallet" ? "Wallet" : page === "chronos" ? "Financial history" : "Multiverse"}</h1></div>
-              {(page === "overview" || page === "chronos" || page === "multiverse") && <label className="currency-picker"><span>Currency</span><select value={currency} onChange={(event) => setCurrency(event.target.value as Currency)}>{currencies.map((unit) => <option key={unit}>{unit}</option>)}</select></label>}
+                <h1>{activeNavigation.label}</h1></div>
+              {(page === "overview" || page === "future") && <label className="currency-picker"><span>Currency</span><select value={currency} onChange={(event) => setCurrency(event.target.value as Currency)}>{currencies.map((unit) => <option key={unit}>{unit}</option>)}</select></label>}
               {page === "wallet" && <button className="button button-outline" onClick={() => setModal("account")}><Plus size={17} /> Add account</button>}
             </div>
+            {page === "future" && <nav className="subnav" aria-label="Future views">{futureViews.map(({ key, label, icon: Icon }) =>
+              <a key={key} href={`/workspace#${key}`} aria-current={destination === key ? "page" : undefined}
+                onClick={(event) => { event.preventDefault(); go(key); }}><Icon size={16} />{label}</a>)}</nav>}
             {page === "overview" && <>
               <section className="balance-hero" aria-labelledby="cash-heading">
                 <div className="balance-hero-copy"><h2 id="cash-heading"><span className="hero-dot" /> Cash balance</h2>
@@ -305,6 +344,7 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
                 <Metric icon={<ArrowUpRight size={18}/>} title="Spending this month" value={money(activity.outflow, currency)} tone="out" />
                 <Metric icon={<WalletIcon size={18}/>} title="Net movement this month" value={money(activity.inflow - activity.outflow, currency)} />
               </section>
+              <Brief forecast={forecast.data?.currency === currency ? forecast.data : undefined} open={() => go("future")} />
               <div className="overview-grid">
                 <section className="panel">
                   <header className="panel-header"><h2>Recent activity</h2><button className="text-button" onClick={() => { setFilter(""); go("wallet"); }}>View ledger <ArrowRight size={16} /></button></header>
@@ -328,8 +368,13 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
                 <EntryRows accounts={accounts} entries={visible} choose={chooseEntry} />
               </section>
             </div>}
-            {page === "multiverse" && <Scenario owner={user.id} currency={currency} walletVersion={wallet.version} />}
-            {page === "chronos" && <section className="balance-hero chronos"><BalanceHistory wallet={wallet} currency={currency} expansive /></section>}
+            {page === "work" && <Work plans={plans} accounts={accounts} forecast={forecast.data?.currency === "CAD" ? forecast.data : undefined}
+              loading={forecast.isFetching} submit={submit} />}
+            {destination === "future" && <ForecastView forecast={forecast.data} currency={currency} loading={forecast.isFetching} offline={offline || forecast.isError}
+              horizon={horizon} setHorizon={setHorizon} acknowledge={acknowledge} obligations={plans.obligations}
+              accounts={accounts.filter((account) => account.kind !== "credit")} submit={submit} />}
+            {destination === "multiverse" && <Scenario owner={user.id} currency={currency} walletVersion={wallet.version} />}
+            {destination === "chronos" && <section className="balance-hero chronos"><BalanceHistory wallet={wallet} currency={currency} expansive /></section>}
           </>}
       </div>
     </main>
@@ -338,7 +383,7 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
     </Dialog>}
     {modal === "command" && <Dialog title="Find in Barya" close={() => setModal(undefined)}>
       <div className="command-list"><label className="filter-box"><Search size={17} /><input autoFocus type="search" placeholder="Search transactions or go to a view" aria-label="Command search" value={commandFilter} onChange={(event) => setCommandFilter(event.target.value)} /></label>
-        {navigation.filter(({ label }) => label.toLowerCase().includes(commandFilter.toLowerCase())).map(({ key, label, icon: Icon }) =>
+        {[...navigation, ...futureViews].filter(({ label }) => label.toLowerCase().includes(commandFilter.toLowerCase())).map(({ key, label, icon: Icon }) =>
           <button key={key} onClick={() => go(key)}><Icon size={18} />{label}<ArrowRight size={16} /></button>)}
         {wallet && commandFilter.trim() && <button onClick={() => { setFilter(commandFilter.trim()); setEntryFilter(""); go("wallet"); }}><Search size={18} />Search ledger for “{commandFilter.trim()}”<ArrowRight size={16} /></button>}
       </div>
@@ -364,4 +409,29 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
 
 function Metric({ icon, title, value, tone }: { icon: React.ReactNode; title: string; value: string; tone?: string }) {
   return <div className="metric"><span className={`metric-icon ${tone ?? ""}`}>{icon}</span><div><h2>{title}</h2><p className="figure">{value}</p></div></div>;
+}
+
+function Brief({ forecast, open }: { forecast?: Forecast; open: () => void }) {
+  if (!forecast) return null;
+  const next = forecast.events.find((event) => event.kind === "paycheck");
+  const bills = forecast.events.filter((event) => event.kind === "obligation" && event.date <= forecast.points[Math.min(13, forecast.points.length - 1)].date);
+  const owed = bills.reduce((total, event) => total - cents(event.amount), 0n);
+  const lowest = cents(forecast.lowestBalance);
+  return <section className="brief" aria-label="Coming up">
+    <div><h2>Next paycheque</h2>{next ? <p><strong className="figure positive">{money(cents(next.amount), forecast.currency)}</strong> <span>{dateLabel(next.date, true)} · estimate</span></p> : <p className="muted">Add shifts in Work</p>}</div>
+    <div><h2>Bills in 14 days</h2><p><strong className="figure">{money(owed, forecast.currency)}</strong> <span>{bills.length} due</span></p></div>
+    <div><h2>Lowest projected cash</h2><p><strong className={`figure ${lowest < 0n ? "negative" : ""}`}>{money(lowest, forecast.currency)}</strong> <span>{forecast.firstShortfall ? `short on ${dateLabel(forecast.firstShortfall, true)}` : `next ${forecast.points.length} days`}</span></p></div>
+    <button className="text-button" onClick={open}>Open forecast <ArrowRight size={16} /></button>
+  </section>;
+}
+
+function storedVersion(key: string) {
+  try {
+    const value = localStorage.getItem(key);
+    return value !== null && Number.isSafeInteger(Number(value)) ? Number(value) : undefined;
+  } catch { return undefined; }
+}
+
+function rememberVersion(key: string, version: number) {
+  try { localStorage.setItem(key, String(version)); } catch { /* Without storage the review baseline lasts this session. */ }
 }

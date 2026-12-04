@@ -63,4 +63,27 @@ for (const [description, kind, amount, offset, account = accountId, destination]
 ]) {
   await post(`${description}:${offset}`, { description, kind, amount, date: date(offset), accountId: account, ...(destination ? { counterpartyId: destination } : {}) });
 }
+// A biweekly Alberta job paid six days after each period, with shifts around today so paycheques and
+// the forecast have recorded work to estimate from.
+const job = fixtureId("Riverside Grocery");
+const anchor = new Date();
+anchor.setHours(12, 0, 0, 0);
+const periodEnd = new Date(anchor);
+periodEnd.setDate(periodEnd.getDate() - ((periodEnd.getDay() + 1) % 7) - 7); // a recent Saturday
+const local = (value) => [value.getFullYear(), String(value.getMonth() + 1).padStart(2, "0"), String(value.getDate()).padStart(2, "0")].join("-");
+await post("employment", { kind: "employment", employment: {
+  id: job, name: "Riverside Grocery", accountId, hourlyRate: "21.50", frequency: "biweekly",
+  periodEnd: local(periodEnd), payDelayDays: 6, vacationPayPercent: "4", province: "AB", timezone: "America/Edmonton",
+} });
+const shifts = [];
+for (const [offset, start, end] of [[-9, "09:00", "17:30"], [-7, "12:00", "20:30"], [-4, "09:00", "17:30"], [-2, "16:00", "00:30"],
+  [1, "09:00", "17:30"], [3, "12:00", "20:30"], [5, "09:00", "18:30"], [8, "09:00", "17:30"], [10, "12:00", "20:30"], [12, "09:00", "17:30"]]) {
+  shifts.push({ id: fixtureId(`shift:${offset}`), employmentId: job, date: date(-offset), start, end, breakMinutes: 30, source: "manual" });
+}
+await post("shifts", { kind: "shift", shifts });
+for (const [name, amount, due] of [["Rent", "820.00", 27], ["Phone plan", "47.00", 14], ["Internet", "55.00", 27]]) {
+  await post(`bill:${name}`, { kind: "obligation", obligation: {
+    id: fixtureId(`bill:${name}`), name, accountId, amount, cadence: "monthly", firstDue: date(-due),
+  } });
+}
 console.log(`Seeded synthetic wallet at version ${wallet.version}.`);

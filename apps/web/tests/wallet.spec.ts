@@ -10,7 +10,7 @@ const token = process.env.BARYA_DEMO_TOKEN!;
 async function openSample(page: Page) {
   await page.goto("/workspace");
   await page.getByRole("button", { name: "Open sample workspace" }).click();
-  await expect(page.getByRole("heading", { name: "Financial overview" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
 }
 
 async function backend(path: string, body?: unknown) {
@@ -52,11 +52,12 @@ test("renders and navigates on desktop, tablet, and a narrow dark mobile viewpor
   await page.keyboard.press("Control+k");
   await expect(page.getByRole("dialog", { name: "Find in Barya" })).toBeVisible();
   await page.getByRole("button", { name: "Chronos" }).click();
-  await expect(page.getByRole("heading", { name: "Financial history" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Future", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Future views" }).getByRole("link", { name: "Chronos" })).toHaveAttribute("aria-current", "page");
   await page.getByRole("slider", { name: "Explore cash balance by date" }).press("Home");
   await expect(page.getByRole("slider")).toHaveValue("0");
   await page.getByRole("link", { name: "Barya overview" }).click();
-  await expect(page.getByRole("heading", { name: "Financial overview" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/workspace#?$/);
 
   for (const [name, width, height] of [["tablet", 820, 1180], ["mobile", 390, 844]] as const) {
@@ -91,7 +92,7 @@ test("persists offline, detects another client's write, and posts an explicit re
   await page.getByRole("button", { name: "Save transaction" }).click();
   await expect(page.getByText("2 pending changes.")).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Financial overview" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
   await expect(page.getByText("2 pending changes.")).toBeVisible();
   expect((await readWallet()).entries.some((entry) => entry.description === description)).toBe(false);
 
@@ -105,7 +106,7 @@ test("persists offline, detects another client's write, and posts an explicit re
   await expect(page.getByText("Queued change discarded.")).toBeVisible();
   expect((await readWallet()).entries.some((entry) => entry.description === second)).toBe(false);
 
-  await page.getByRole("link", { name: "Wallet", exact: true }).click();
+  await page.getByRole("link", { name: "Money", exact: true }).click();
   await page.getByRole("searchbox", { name: "Search transactions" }).fill(description);
   await page.getByRole("button", { name: new RegExp(description) }).click();
   await page.getByRole("button", { name: "Reverse entry" }).click();
@@ -129,6 +130,7 @@ test("previews scenarios and statement reconciliation without changing the share
   await openSample(page);
   const before = await readWallet();
   const account = before.accounts.find(({ name }) => name === "Everyday Chequing")!;
+  await page.getByRole("link", { name: "Future", exact: true }).click();
   await page.getByRole("link", { name: "Multiverse", exact: true }).click();
   await page.getByRole("textbox", { name: "Scenario name" }).fill("Laptop replacement");
   await page.getByRole("textbox", { name: "Amount (CAD)" }).fill("799.00");
@@ -137,12 +139,41 @@ test("previews scenarios and statement reconciliation without changing the share
   await expect(page.getByText(/Calculation cash-scenario-v1/)).toBeVisible();
   await page.screenshot({ path: info.outputPath("multiverse-desktop.png"), fullPage: true, animations: "disabled" });
 
-  await page.getByRole("link", { name: "Wallet", exact: true }).click();
+  await page.getByRole("link", { name: "Money", exact: true }).click();
   await page.getByRole("button", { name: account.name, exact: true }).click();
   await page.getByRole("textbox", { name: "Statement balance (CAD)" }).fill(account.balance);
   await page.getByRole("button", { name: "Compare statement" }).click();
   await expect(page.getByText("Balances match")).toBeVisible();
   expect(await readWallet()).toEqual(before);
+});
+
+test("a removed shift lowers the estimated paycheque and the forecast explains why", async ({ page }, info) => {
+  await openSample(page);
+  await page.getByRole("link", { name: "Work", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Riverside Grocery" })).toBeVisible();
+  const firstPaycheque = page.locator(".paycheque-list summary").first();
+  await expect(firstPaycheque).toBeVisible();
+  await page.screenshot({ path: info.outputPath("work-desktop.png"), fullPage: true, animations: "disabled" });
+  await page.getByRole("link", { name: "Future", exact: true }).click();
+  await expect(page.getByRole("heading", { name: /^Projected cash on/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What changed" })).toHaveCount(0);
+
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const shift = (await readWallet()).plans.shifts.find(({ date }) => date === dayKey(tomorrow))!;
+  await remoteChange({ kind: "retire", retire: { kind: "shift", id: shift.id } });
+
+  const log = page.getByRole("region", { name: "What changed" });
+  await expect(log).toBeVisible({ timeout: 15_000 });
+  await expect(log.getByText(/Riverside Grocery paycheque/)).toBeVisible();
+  await expect(log.getByText(`Shift on ${shift.date}`)).toBeVisible();
+  await expect(log.getByText(/your projected balance on .* fell by/)).toBeVisible();
+  await page.screenshot({ path: info.outputPath("future-desktop.png"), fullPage: true, animations: "disabled" });
+  await log.getByRole("button", { name: "Mark reviewed" }).click();
+  await expect(log).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: /^Projected cash on/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What changed" })).toHaveCount(0);
 });
 
 test.describe("wallet feed failure recovery", () => {
