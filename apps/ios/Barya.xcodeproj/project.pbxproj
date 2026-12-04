@@ -26,6 +26,7 @@
 		DEBE6FCAAA0216EFCE9EE5E0 /* WalletUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 934A46F13A65DF6DB92CF7C8 /* WalletUITests.swift */; };
 		E254E0DC0BE12FA6B1538E68 /* ScenarioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECAE1911472CADD7D63A5974 /* ScenarioView.swift */; };
 		E96BE466FE184B636D588164 /* ChronosView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04D16BC8F65366DCD920320A /* ChronosView.swift */; };
+		E4289DEA19688D7678DD8D82 /* WorkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18EDF706329E0177D8A2D04E /* WorkView.swift */; };
 		F63BD9C828E22D6C0823325E /* LedgerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08D9CC4B51056DA375827324 /* LedgerView.swift */; };
 /* End PBXBuildFile section */
 
@@ -49,6 +50,7 @@
 /* Begin PBXFileReference section */
 		01F2991524B98B9E7537008D /* WalletTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletTabs.swift; sourceTree = "<group>"; };
 		04D16BC8F65366DCD920320A /* ChronosView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChronosView.swift; sourceTree = "<group>"; };
+		18EDF706329E0177D8A2D04E /* WorkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkView.swift; sourceTree = "<group>"; };
 		08D9CC4B51056DA375827324 /* LedgerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerView.swift; sourceTree = "<group>"; };
 		178C9973C8D0CBE08ED435CF /* MutationForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MutationForm.swift; sourceTree = "<group>"; };
 		2B7A55A6ACEF3DF3500B300E /* BaryaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaryaApp.swift; sourceTree = "<group>"; };
@@ -157,6 +159,7 @@
 				387CB616A4A7828FA8A4D12A /* Assets.xcassets */,
 				2B7A55A6ACEF3DF3500B300E /* BaryaApp.swift */,
 				04D16BC8F65366DCD920320A /* ChronosView.swift */,
+				18EDF706329E0177D8A2D04E /* WorkView.swift */,
 				4B7A30584EB8891DD32DBB61 /* Dashboard.swift */,
 				08D9CC4B51056DA375827324 /* LedgerView.swift */,
 				178C9973C8D0CBE08ED435CF /* MutationForm.swift */,
@@ -303,6 +306,7 @@
 				D75828D88BF89053EA1323E9 /* BaryaApp.swift in Sources */,
 				D14ED0D86BA472736D555D30 /* BaryaTokens.swift in Sources */,
 				E96BE466FE184B636D588164 /* ChronosView.swift in Sources */,
+				E4289DEA19688D7678DD8D82 /* WorkView.swift in Sources */,
 				7332902DD7FB14FCED86DCE9 /* Dashboard.swift in Sources */,
 				F63BD9C828E22D6C0823325E /* LedgerView.swift in Sources */,
 				567678741F46F50D175D1EDF /* MutationForm.swift in Sources */,

@@ -214,6 +214,44 @@ struct WalletTests {
         #expect(try JSONDecoder().decode(LocalWallet.self, from: JSONEncoder().encode(local)) == local)
     }
 
+    @Test func forecastDecodesServerPaychequesAndComparisonsExactly() throws {
+        let json = """
+            {"walletVersion":12,"calculationVersion":"cash-forecast-v1","currency":"CAD","anchorDate":"2026-12-04",
+            "openingBalance":"100.00","endingBalance":"-200.10","lowestBalance":"-200.10","firstShortfall":"2026-12-10",
+            "points":[{"date":"2026-12-05","balance":"100.00","change":"0.00"}],
+            "events":[{"date":"2026-12-10","kind":"paycheck","basis":"estimated","description":"Synthetic Grocer paycheque",
+            "amount":"512.34","sourceId":"0b9a2c4d-1e3f-4a5b-8c7d-6e5f4a3b2c1d","paycheck":{"employmentId":"0b9a2c4d-1e3f-4a5b-8c7d-6e5f4a3b2c1d",
+            "periodStart":"2026-11-15","periodEnd":"2026-11-28","payDate":"2026-12-04","regularMinutes":4500,"overtimeMinutes":30,
+            "shiftCount":9,"gross":"600.00","vacationPay":"23.08","cpp":"31.06","cpp2":"0.00","ei":"9.84","federalTax":"35.21",
+            "provincialTax":"11.55","net":"512.34","rules":"ab-2026-01"}},
+            {"date":"2026-12-10","kind":"obligation","basis":"planned","description":"Rent","amount":"-1200.00",
+            "sourceId":"2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a"}],
+            "assumptions":["Synthetic"],"comparison":{"fromVersion":9,"endingBalance":"999.90","endingChange":"-1200.00",
+            "openingChange":"0.00","changes":[{"date":"2026-12-10","kind":"obligation","description":"Rent","before":"0.00",
+            "after":"-1200.00","change":"-1200.00"}],"causes":[{"version":12,"kind":"obligation","summary":"Rent"}]}}
+            """
+        let forecast = try JSONDecoder().decode(Forecast.self, from: Data(json.utf8))
+        let check = try #require(forecast.events.first?.paycheck)
+        #expect(check.net == "512.34" && check.cpp2 == "0.00" && check.rules == "ab-2026-01")
+        #expect(forecast.events.map(\.basis) == [.estimated, .planned])
+        #expect(forecast.comparison?.changes.first?.change == "-1200.00")
+        #expect(Mutation.Kind(rawValue: try #require(forecast.comparison?.causes.first?.kind)) == .obligation)
+        let request = try JSONEncoder().encode(ForecastRequest(currency: .CAD, anchorDate: "2026-12-04", days: 60))
+        #expect(String(decoding: request, as: UTF8.self).contains("compareVersion") == false)
+    }
+
+    @Test func planInputsStayExact() {
+        let locale = Locale(identifier: "en_CA")
+        #expect(Money.change("-1200.00", currency: .CAD).hasPrefix("-"))
+        #expect(Money.change("12.50", currency: .CAD).hasPrefix("+"))
+        #expect(vacationPercent("4", locale: locale) == "4")
+        #expect(vacationPercent("4,5", locale: Locale(identifier: "fr_CA")) == "4.5")
+        #expect(vacationPercent("20.01", locale: locale) == nil)
+        #expect(vacationPercent("4.555", locale: locale) == nil)
+        let night = Calendar.current.date(bySettingHour: 22, minute: 5, second: 0, of: .now)!
+        #expect(clockTime(night) == "22:05")
+    }
+
     @Test func urlRejectsCredentialsAndInsecureRemoteHosts() {
         #expect(API.validatedBase("https://API.BARYA.test:443/")?.absoluteString == "https://api.barya.test")
         #expect(API.validatedBase("https://name:secret@barya.test") == nil)

@@ -174,6 +174,10 @@ final class WalletStore {
         try await authorizedPreview { api, token in try await api.previewScenario(request, token: token) }
     }
 
+    func forecast(_ request: ForecastRequest) async throws -> Forecast {
+        try await authorizedPreview { api, token in try await api.forecast(request, token: token) }
+    }
+
     func reconcile(_ request: ReconciliationRequest) async throws -> ReconciliationPreview {
         try await authorizedPreview { api, token in try await api.reconcile(request, token: token) }
     }

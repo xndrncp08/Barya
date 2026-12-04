@@ -291,6 +291,12 @@ enum Money {
         guard let exact = decimal(value) else { return value + " " + currency.rawValue }
         return label(exact, currency: currency)
     }
+
+    /// A signed difference, such as +$12.00 or -$3.50.
+    static func change(_ value: String, currency: Currency) -> String {
+        guard let exact = decimal(value) else { return value + " " + currency.rawValue }
+        return exact.formatted(.currency(code: currency.rawValue).sign(strategy: .always(showZero: false)))
+    }
 }
 
 struct Mutation: Codable, Equatable, Identifiable {
@@ -398,4 +404,25 @@ func ledgerDay(_ date: Date) -> String {
         format: "\(year: .padded(4))-\(month: .twoDigits)-\(day: .twoDigits)",
         locale: Money.wireLocale, timeZone: .current, calendar: Calendar(identifier: .gregorian)
     ))
+}
+
+func clockTime(_ date: Date) -> String {
+    date.formatted(Date.VerbatimFormatStyle(
+        format: "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)",
+        locale: Money.wireLocale, timeZone: .current, calendar: Calendar(identifier: .gregorian)
+    ))
+}
+
+func isSafeLabel(_ value: String, limit: Int) -> Bool {
+    !value.isEmpty && value.unicodeScalars.count <= limit &&
+        !value.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
+}
+
+/// Wire form of a vacation pay percentage from 0 to 20 with up to two decimal places.
+func vacationPercent(_ value: String, locale: Locale = .current) -> String? {
+    let cleaned = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        .replacingOccurrences(of: locale.decimalSeparator ?? ".", with: ".")
+    guard cleaned.wholeMatch(of: /[0-9]{1,2}(?:\.[0-9]{1,2})?/) != nil,
+          let parsed = Decimal(string: cleaned, locale: Money.wireLocale), parsed <= 20 else { return nil }
+    return cleaned
 }

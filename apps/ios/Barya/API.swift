@@ -102,6 +102,10 @@ struct API {
         try await call("v1/scenarios/preview", token: token, body: request)
     }
 
+    func forecast(_ request: ForecastRequest, token: String) async throws -> Forecast {
+        try await call("v1/forecast", token: token, body: request)
+    }
+
     func reconcile(_ request: ReconciliationRequest, token: String) async throws -> ReconciliationPreview {
         try await call("v1/wallet/reconciliation/preview", token: token, body: request)
     }
