@@ -102,3 +102,17 @@ func TestEstimatedPaychecksCarryYearToDateAndChangeWithShifts(t *testing.T) {
 		}
 	}
 }
+
+func TestDistantAnchorsStillAdvance(t *testing.T) {
+	e := testEmployment()
+	e.PeriodEnd = "1700-01-06"
+	period := e.periodContaining(civil("2026-12-04"))
+	next := e.periodContaining(period.end.AddDate(0, 0, 1))
+	if period.start.After(civil("2026-12-04")) || period.end.Before(civil("2026-12-04")) || !next.start.After(period.end) {
+		t.Fatalf("periods %v %v", period, next)
+	}
+	if err := (&employment{ID: testID(1), Name: "Job", AccountID: testID(2), HourlyRate: "20", Frequency: "weekly",
+		PeriodEnd: "0001-01-01"}).validate(); err == nil {
+		t.Fatal("an implausible period anchor must be rejected")
+	}
+}

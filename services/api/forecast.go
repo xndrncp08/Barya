@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"math"
 	"net/http"
 	"slices"
@@ -239,7 +240,7 @@ func forecastAt(ctx context.Context, tx pgx.Tx, userID string, input forecastReq
 			})
 		}
 	}
-	for version := range rules {
+	for _, version := range slices.Sorted(maps.Keys(rules)) {
 		for _, r := range albertaRules {
 			if r.version == version {
 				result.Assumptions = append(result.Assumptions, "Payroll rules "+r.version+": "+r.source+".")
@@ -370,10 +371,9 @@ func readCauses(ctx context.Context, tx pgx.Tx, userID string, from, to int64) (
 			(select a.name from barya.accounts a where a.user_id = m.user_id and a.id = m.id),
 			(select e.name from barya.employments e where e.user_id = m.user_id
 				and m.version in (e.valid_from, e.valid_to) order by e.valid_from desc limit 1),
-			(select 'Shift on ' || to_char(s.work_date, 'YYYY-MM-DD') || case when count(*) over () > 1
-				then ' and ' || (count(*) over () - 1) || ' more' else '' end
-				from barya.shifts s where s.user_id = m.user_id and m.version in (s.valid_from, s.valid_to)
-				order by s.work_date limit 1),
+			(select 'Shift on ' || to_char(min(s.work_date), 'YYYY-MM-DD') || case when count(distinct s.id) > 1
+				then ' and ' || (count(distinct s.id) - 1) || ' more' else '' end
+				from barya.shifts s where s.user_id = m.user_id and m.version in (s.valid_from, s.valid_to)),
 			(select o.name from barya.obligations o where o.user_id = m.user_id
 				and m.version in (o.valid_from, o.valid_to) order by o.valid_from desc limit 1),
 			'')

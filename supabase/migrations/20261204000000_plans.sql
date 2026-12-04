@@ -7,10 +7,18 @@ alter table barya.mutations add constraint mutations_kind_check check (
     kind in ('account', 'expense', 'income', 'transfer', 'reverse', 'employment', 'shift', 'obligation', 'retire')
 );
 
-create function barya.close_once() returns trigger
+-- Plan rows may only open or close at the revision being written, which the mutation row (inserted
+-- first in the same transaction) defines. History at earlier revisions therefore cannot change.
+create function barya.at_current_revision() returns trigger
 language plpgsql set search_path = '' as $$
+declare
+    revision bigint := (select max(version) from barya.mutations where user_id = new.user_id);
 begin
-    if old.valid_to is not null or new.valid_to is null then
+    if tg_op = 'INSERT' then
+        if new.valid_to is not null or new.valid_from is distinct from revision then
+            raise exception 'plan rows open at the current revision' using errcode = '55000';
+        end if;
+    elsif old.valid_to is not null or new.valid_to is distinct from revision then
         raise exception 'plan history is append-only' using errcode = '55000';
     end if;
     return new;
@@ -89,8 +97,8 @@ begin
              with check (user_id = (select nullif(current_setting(%L, true), %L)::uuid))',
             relation, 'barya.user_id', '', 'barya.user_id', ''
         );
-        execute format('create trigger close_once before update on barya.%I
-            for each row execute function barya.close_once()', relation);
+        execute format('create trigger at_current_revision before insert or update on barya.%I
+            for each row execute function barya.at_current_revision()', relation);
         execute format('grant select, insert on barya.%I to barya_api', relation);
         execute format('grant update (valid_to) on barya.%I to barya_api', relation);
     end loop;

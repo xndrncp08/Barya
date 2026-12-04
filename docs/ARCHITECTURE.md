@@ -6,7 +6,28 @@ The Go API is the sole financial write path. PostgreSQL stores payment entries a
 
 A wallet's version increments once per accepted mutation. The API records each client mutation ID and request hash in the same database transaction as the write. Repeating the same ID and request after an interrupted response returns the current wallet. A stale expected version or a reused ID with different content produces an explicit conflict. Actual history uses the effective civil date. Wallet account totals include posted entries, and history and statement comparisons use only entries through their selected date.
 
-Statement reconciliation compares a signed statement amount with one account's historical ledger balance. The reported difference is statement minus ledger. Multiverse runs independent what-if branches from historical cash through the anchor date, up to the current UTC date. Cash, chequing, and savings are included, with a separate calculation per currency. Only entered hypothetical events move cash during the preview. Future posted entries, bills, income, interest, tax, and market changes do not enter the projection automatically. Both previews return their calculation and wallet versions.
+Statement reconciliation compares a signed statement amount with one account's historical ledger balance. The reported difference is statement minus ledger. Multiverse runs independent what-if branches from historical cash through the anchor date. Server date checks accept the client's local date up to today in UTC+14, the furthest-ahead zone. Cash, chequing, and savings are included, with a separate calculation per currency. Only entered hypothetical events move cash during the preview. Future posted entries, bills, income, interest, tax, and market changes do not enter the projection automatically. Both previews return their calculation and wallet versions.
+
+## Work and forecasting
+
+Employment, shifts and recurring obligations are plan records, not ledger entries. Each change is a wallet mutation (`employment`, `shift` with up to 100 shifts, `obligation`, `retire`), so plans share the ledger's revision, idempotency, offline queue and conflict handling. Plan tables are versioned: a row is valid from the revision that created it until the revision that replaced or retired it. The runtime role may insert rows and set `valid_to` once, and a trigger rejects any other update. A calendar re-import that matches the current shift exactly creates no new row.
+
+**Payroll** follows CRA T4127 option 1 for periodic pay with claim code 1 and no other payroll deductions. Rule sets are versioned per edition and selected by pay date: `ca-ab-2026-01` (122nd edition) and `ca-ab-2027-01` (124th edition, which reduces the base CPP rate to 4.75%). Pay dates without published rules return gross pay with deductions marked unsupported. Arithmetic uses exact rationals and rounds each statutory amount half-up to cents. A test reconciles every published bracket constant and CPP maximum.
+
+**Schedules:**
+- A shift belongs to its local start date. Its paid time is the elapsed wall time in the employment's IANA zone, minus unpaid break; an end at or before the start crosses midnight.
+- Alberta overtime takes the greater of daily time over 8 hours and weekly time over 44 hours. Weekly excess is taken from the latest days of the week. Weeks begin the day after the configured period end.
+- Pay periods are weekly or biweekly from an anchor date, semimonthly (1–15 and 16–end), or calendar months. The pay date is the period end plus the configured delay.
+- CPP and EI year-to-date amounts accumulate from paycheques estimated earlier in the same calendar year, based on recorded shifts only.
+
+**Forecast.** `POST /v1/forecast` projects one currency's cash (cash, chequing and savings) for 7–120 days after the client's local date. It combines:
+- posted entries dated in the horizon (basis *confirmed*);
+- estimated net paycheques deposited to a cash account (*estimated*);
+- obligation due dates (*planned*). Monthly dates clamp to short month ends.
+
+Every input is read as of a wallet version in one repeatable-read transaction. With `compareVersion`, the server recomputes the same anchor and horizon at the earlier version. It returns each event whose amount changed and the mutations in between (up to 50) as causes. The ending change equals the opening change plus the event changes. Clients keep a per-device, per-currency reviewed version: the first forecast becomes the baseline, and "Mark reviewed" advances it.
+
+Known limits: holiday pay, bonuses, tips, benefits, non-Alberta provinces, multiple jobs' combined tax, prior-employer year-to-date amounts and holiday-adjusted pay dates are not modelled. Estimates name their rule version and are not a substitute for an employer's statement.
 
 ## Synchronization
 
@@ -15,6 +36,8 @@ Clients persist a confirmed wallet snapshot and pending queue scoped to the auth
 A client verifies a page before saving the updated wallet and revision together. It resumes from the last saved revision after an interruption and ignores a page whose starting revision has already been superseded by another local writer. A server cursor behind the saved revision suspends delivery and preserves both confirmed records and drafts. Retry once the server has recovered. Revision comparisons assume one ledger history. A restore followed by writes that reuse revision numbers needs a separate recovery procedure. For disposable demos, use a fresh browser profile or a new web origin and native API port when starting a fresh database.
 
 Clients send the oldest queued mutation with its saved ID and expected revision. An interrupted response can be retried with the identical request. A conflict pauses the queue for explicit review. Applying a rejected change to the latest wallet uses a new ID and version. Browser tabs coordinate replay using Web Locks where available. The browser service worker caches the public app shell and static assets for offline reopening.
+
+Plan records travel in the same feed. A page reports `planChanges`, the number of plan mutations in its range. When that is non-zero, the page carries the complete plan state at its version, which replaces the cached plans. Clients count account and entry mutations plus `planChanges` against the page's revision span, so a page cannot silently drop a revision.
 
 Foreground delivery still uses polling. Supabase Realtime wakeups, paginated historical browsing, and partial mutation acknowledgements remain open. The initial snapshot and successful mutation replies currently contain complete wallet history. Deploy the additive Go endpoint before updating clients.
 

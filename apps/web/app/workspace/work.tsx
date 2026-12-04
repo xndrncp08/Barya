@@ -195,7 +195,7 @@ function ShiftForm({ job, submit }: { job: Employment; submit: Submit }) {
 }
 
 function CalendarImport({ job, submit, done }: { job: Employment; submit: Submit; done: () => void }) {
-  const [found, setFound] = useState<{ shifts: CalendarShift[]; skipped: number }>();
+  const [found, setFound] = useState<{ shifts: CalendarShift[]; skipped: number; unreadableZones: number }>();
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [breakMinutes, setBreakMinutes] = useState(30);
   const [status, setStatus] = useState("");
@@ -208,7 +208,7 @@ function CalendarImport({ job, submit, done }: { job: Employment; submit: Submit
       if (file.size > 2_000_000) return setStatus("Choose a calendar file under 2 MB.");
       const read = readCalendar(await file.text(), job.timezone);
       const recent = read.shifts.filter((shift) => shift.date >= shiftDay(today, -42));
-      setFound({ shifts: recent, skipped: read.skipped + read.shifts.length - recent.length });
+      setFound({ shifts: recent, skipped: read.skipped + read.shifts.length - recent.length, unreadableZones: read.unreadableZones });
       setChosen(new Set(recent.map(({ uid }) => uid)));
       setStatus("");
     }} /></label>
@@ -223,6 +223,7 @@ function CalendarImport({ job, submit, done }: { job: Employment; submit: Submit
         <span><strong>{dateLabel(shift.date)}</strong> {shift.start}–{shift.end}<small>{shift.summary}</small></span>
       </label></li>)}</ul> : <p className="empty">No timed events from the last six weeks onward were found.</p>}
       {found.skipped > 0 && <p className="form-note">{found.skipped} all-day, repeating, cancelled or older events were left out.</p>}
+      {found.unreadableZones > 0 && <p className="field-error">{found.unreadableZones} events use a time zone this browser cannot read. Add them manually.</p>}
       <button className="button button-primary" disabled={!chosen.size || status === "Importing…"} onClick={async () => {
         setStatus("Importing…");
         const picked = found.shifts.filter(({ uid }) => chosen.has(uid));

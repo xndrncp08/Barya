@@ -68,10 +68,16 @@ func postPlan(ctx context.Context, tx pgx.Tx, userID string, version int64, requ
 	case "obligation":
 		o := request.Obligation
 		var currency string
-		if err := tx.QueryRow(ctx, `select currency from barya.accounts where user_id = $1 and id = $2
-			and kind in ('cash', 'chequing', 'savings', 'credit')`, userID, o.AccountID).Scan(&currency); err != nil {
+		if err := tx.QueryRow(ctx, `select currency from barya.accounts where user_id = $1 and id = $2`, userID, o.AccountID).Scan(&currency); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return errNotFound
+			}
+			return err
+		}
+		// Forecasts follow cash; card-paid bills reach cash when the card is paid.
+		if err := requireCashAccount(ctx, tx, userID, o.AccountID, currency); err != nil {
+			if errors.Is(err, errNotFound) {
+				return planError("pay bills from a cash, chequing or savings account")
 			}
 			return err
 		}

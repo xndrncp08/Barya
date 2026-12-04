@@ -88,8 +88,8 @@ func (e *employment) validate() error {
 	case e.Province != "AB":
 		return errors.New("payroll estimates currently support Alberta only")
 	}
-	if _, err := civilDate(e.PeriodEnd); err != nil {
-		return errors.New("enter the end date of any recent pay period")
+	if anchor, err := civilDate(e.PeriodEnd); err != nil || anchor.Year() < 2000 || anchor.Year() > 2100 {
+		return errors.New("enter the end date of a recent pay period")
 	}
 	if _, err := time.LoadLocation(e.Timezone); err != nil || !strings.Contains(e.Timezone, "/") {
 		return errors.New("choose a valid IANA time zone")
@@ -169,8 +169,17 @@ func civil(value string) time.Time {
 	return date
 }
 
+// dayCount works on civil dates; Unix seconds avoid time.Duration's ±292-year range.
 func dayCount(from, to time.Time) int {
-	return int(to.Sub(from).Round(time.Hour) / (24 * time.Hour))
+	return int(floorDiv64(to.Unix()-from.Unix()+43200, 86400))
+}
+
+func floorDiv64(a, b int64) int64 {
+	q := a / b
+	if a%b != 0 && (a < 0) != (b < 0) {
+		q--
+	}
+	return q
 }
 
 func floorDiv(a, b int) int {
