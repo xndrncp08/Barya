@@ -130,6 +130,65 @@ struct WalletTests {
         }
     }
 
+    private static let account = UUID(uuidString: "6F1C8F7A-3B7E-4F4B-9D0A-2D7C5E4B9A10")!
+    private static let planJSON = """
+        {"employments":[{"id":"0B9A2C4D-1E3F-4A5B-8C7D-6E5F4A3B2C1D","name":"Synthetic Grocer",
+        "accountId":"6F1C8F7A-3B7E-4F4B-9D0A-2D7C5E4B9A10","hourlyRate":"18.50","frequency":"biweekly",
+        "periodEnd":"2026-11-28","payDelayDays":6,"vacationPayPercent":"4","province":"AB","timezone":"America/Edmonton"}],
+        "shifts":[{"id":"1C2D3E4F-5A6B-4C7D-8E9F-0A1B2C3D4E5F","employmentId":"0B9A2C4D-1E3F-4A5B-8C7D-6E5F4A3B2C1D",
+        "date":"2026-12-05","start":"22:00","end":"06:00","breakMinutes":30,"source":"manual"}],
+        "obligations":[{"id":"2D3E4F5A-6B7C-4D8E-9F0A-1B2C3D4E5F6A","name":"Rent",
+        "accountId":"6F1C8F7A-3B7E-4F4B-9D0A-2D7C5E4B9A10","amount":"1200.00","cadence":"monthly","firstDue":"2026-12-01"}]}
+        """
+
+    private func page(_ fields: String) throws -> WalletFeedPage {
+        try JSONDecoder().decode(WalletFeedPage.self, from: Data("""
+            {"fromVersion":1,"hasMore":false,"accounts":[],"entries":[],\(fields)}
+            """.utf8))
+    }
+
+    @Test func planOnlyFeedPageReplacesCachedPlans() throws {
+        let bank = Account(id: Self.account, name: "Chequing", kind: .chequing, currency: .CAD, balance: "40.00")
+        let current = Wallet(version: 1, accounts: [bank], entries: [])
+        let merged = try current.applying(page(#""version":2,"planChanges":1,"plans":"# + Self.planJSON))
+        #expect(merged.version == 2)
+        #expect(merged.accounts == current.accounts && merged.entries == current.entries)
+        #expect(merged.plans.employments.map(\.hourlyRate) == ["18.50"])
+        #expect(merged.plans.shifts.map(\.end) == ["06:00"])
+        #expect(merged.plans.obligations.map(\.amount) == ["1200.00"])
+
+        let account = Account(id: UUID(), name: "Savings", kind: .savings, currency: .CAD, balance: "0.00")
+        let accountPage = WalletFeedPage(fromVersion: 2, version: 3, hasMore: false, accounts: [account], entries: [])
+        #expect(try merged.applying(accountPage).plans == merged.plans)
+    }
+
+    @Test func planPageWithoutPlansIsRejected() throws {
+        let current = Wallet(version: 1, accounts: [], entries: [])
+        #expect(throws: WalletSyncProblem.invalidPage) { try current.applying(page(#""version":2,"planChanges":1"#)) }
+        #expect(throws: WalletSyncProblem.invalidPage) {
+            try current.applying(page(#""version":2,"planChanges":0,"plans":"# + Self.planJSON))
+        }
+    }
+
+    @Test func planRevisionMismatchIsRejected() throws {
+        let current = Wallet(version: 1, accounts: [], entries: [])
+        for fields in [#""version":2,"planChanges":2,"plans":"#, #""version":3,"planChanges":1,"plans":"#,
+                       #""version":1,"planChanges":1,"plans":"#] {
+            #expect(throws: WalletSyncProblem.invalidPage) { try current.applying(page(fields + Self.planJSON)) }
+        }
+        #expect(throws: (any Error).self) { try page(#""version":2"#) }
+    }
+
+    @Test func legacySnapshotWithoutPlansDecodes() throws {
+        let legacy = Data(#"{"wallet":{"version":3,"accounts":[],"entries":[]},"queue":[]}"#.utf8)
+        let local = try JSONDecoder().decode(LocalWallet.self, from: legacy)
+        #expect(local.wallet?.version == 3)
+        #expect(local.wallet?.plans == Plans())
+        let roundTrip = try JSONDecoder().decode(Wallet.self, from: JSONEncoder().encode(Wallet(version: 4, accounts: [], entries: [],
+            plans: JSONDecoder().decode(Plans.self, from: Data(Self.planJSON.utf8)))))
+        #expect(roundTrip.plans.employments.count == 1)
+    }
+
     @Test func urlRejectsCredentialsAndInsecureRemoteHosts() {
         #expect(API.validatedBase("https://API.BARYA.test:443/")?.absoluteString == "https://api.barya.test")
         #expect(API.validatedBase("https://name:secret@barya.test") == nil)
