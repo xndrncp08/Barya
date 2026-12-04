@@ -111,6 +111,97 @@ final class WalletUITests: XCTestCase {
         keepScreenshot(of: app, named: "Barya Statement Comparison")
     }
 
+    @MainActor func testWorkShiftsEstimatePaychequesAndFutureBills() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API to run this test.")
+        let token = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = address
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
+
+        app.tabBars.buttons["Work"].tap()
+        let setup = app.buttons["Set up employment"]
+        if setup.waitForExistence(timeout: 3) {
+            setup.tap()
+            let employer = app.textFields["employer-name"]
+            XCTAssertTrue(employer.waitForExistence(timeout: 5))
+            employer.tap()
+            employer.typeText("Synthetic Grocer")
+            let rate = app.textFields["hourly-rate"]
+            rate.tap()
+            rate.typeText("21.75")
+            app.buttons["save-employment"].tap()
+        }
+        XCTAssertTrue(app.buttons["Edit employment"].waitForExistence(timeout: 12), app.debugDescription)
+        app.navigationBars.buttons["Add shift"].tap()
+        let saveShift = app.buttons["save-shift"]
+        XCTAssertTrue(saveShift.waitForExistence(timeout: 5))
+        saveShift.tap()
+
+        // A shift recorded elsewhere reaches the device through a plan-only feed page.
+        var posted = false
+        for _ in 0..<8 where !posted {
+            var read = URLRequest(url: try XCTUnwrap(URL(string: address + "/v1/wallet")))
+            read.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            let wallet = try JSONDecoder().decode(PlanRecords.self, from: try await URLSession.shared.data(for: read).0)
+            guard let employment = wallet.plans.employments.first else {
+                try await Task.sleep(for: .seconds(1))
+                continue
+            }
+            var remote = URLRequest(url: try XCTUnwrap(URL(string: address + "/v1/wallet/mutations")))
+            remote.httpMethod = "POST"
+            remote.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            remote.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            remote.httpBody = try JSONEncoder().encode(RemoteShifts(id: UUID(), expectedVersion: wallet.version, shifts: [
+                .init(id: UUID(), employmentId: employment.id, date: day(offset: 2), start: "22:00", end: "06:00", breakMinutes: 47)
+            ]))
+            let (_, response) = try await URLSession.shared.data(for: remote)
+            posted = (response as? HTTPURLResponse)?.statusCode == 200
+            if !posted { try await Task.sleep(for: .seconds(1)) }
+        }
+        XCTAssertTrue(posted)
+        XCTAssertTrue(element(app, containing: "47 min unpaid break").waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(scrolledTo(app, "Estimated paycheque"), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Work")
+
+        app.tabBars.buttons["Chronos"].tap()
+        app.buttons["Future"].tap()
+        XCTAssertTrue(app.staticTexts["Projected cash balance"].waitForExistence(timeout: 12), app.debugDescription)
+        app.buttons["Add bill"].tap()
+        let bill = app.textFields["bill-name"]
+        XCTAssertTrue(bill.waitForExistence(timeout: 5))
+        bill.tap()
+        let billName = "Synthetic Rent " + UUID().uuidString.prefix(6)
+        bill.typeText(billName)
+        let amount = app.textFields["bill-amount"]
+        amount.tap()
+        amount.typeText("950")
+        app.buttons["save-bill"].tap()
+        XCTAssertTrue(scrolledTo(app, billName), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Future")
+    }
+
+    /// Form rows load lazily, so scroll until the row exists.
+    @MainActor private func scrolledTo(_ app: XCUIApplication, _ text: String) -> Bool {
+        let target = element(app, containing: text)
+        for _ in 0..<6 {
+            if target.waitForExistence(timeout: 2) { return true }
+            app.swipeUp()
+        }
+        return target.waitForExistence(timeout: 2)
+    }
+
+    private func element(_ app: XCUIApplication, containing text: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    private func day(offset: Int) -> String {
+        let date = Calendar.current.date(byAdding: .day, value: offset, to: .now) ?? .now
+        return Date.ISO8601FormatStyle(timeZone: .current).year().month().day().format(date)
+    }
+
     @MainActor private func keepScreenshot(of app: XCUIApplication, named name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
@@ -118,6 +209,19 @@ final class WalletUITests: XCTestCase {
         add(attachment)
     }
 
+    private struct PlanRecords: Decodable {
+        struct Plans: Decodable { let employments: [Employment] }
+        struct Employment: Decodable { let id: UUID }
+        let version: Int
+        let plans: Plans
+    }
+    private struct RemoteShifts: Encodable {
+        struct Shift: Encodable { let id: UUID; let employmentId: UUID; let date, start, end: String; let breakMinutes: Int }
+        let id: UUID
+        let expectedVersion: Int
+        var kind = "shift"
+        let shifts: [Shift]
+    }
     private struct WalletRecords: Decodable { let version: Int; let accounts: [AccountRecord] }
     private struct RemoteAccount: Encodable {
         let id: UUID
