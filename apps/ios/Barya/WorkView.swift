@@ -116,7 +116,8 @@ struct WorkView: View {
         if let problem {
             Section("Upcoming paycheques") { Text(problem).foregroundStyle(BaryaTokens.negative) }
         } else if forecast == nil {
-            Section("Upcoming paycheques") { ProgressView("Estimating paycheques") }
+            // A spinner here makes SwiftUI render on its async thread, where the main-actor color tokens trap.
+            Section("Upcoming paycheques") { Text("Estimating paycheques").foregroundStyle(BaryaTokens.muted) }
         } else if checks.isEmpty {
             Section("Upcoming paycheques") {
                 Text("No paycheques in the next 60 days. Record shifts to estimate pay.").foregroundStyle(BaryaTokens.muted)
