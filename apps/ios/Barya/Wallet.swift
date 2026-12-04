@@ -295,7 +295,7 @@ enum Money {
 
 struct Mutation: Codable, Equatable, Identifiable {
     enum Kind: String, Codable, CaseIterable, Identifiable {
-        case account, expense, income, transfer, reverse
+        case account, expense, income, transfer, reverse, employment, shift, obligation, retire
         var id: Self { self }
         var title: String {
             switch self {
@@ -304,6 +304,10 @@ struct Mutation: Codable, Equatable, Identifiable {
             case .income: "Log income"
             case .transfer: "Transfer funds"
             case .reverse: "Reverse entry"
+            case .employment: "Set up employment"
+            case .shift: "Add shifts"
+            case .obligation: "Add bill"
+            case .retire: "Remove plan"
             }
         }
         var icon: String {
@@ -313,6 +317,10 @@ struct Mutation: Codable, Equatable, Identifiable {
             case .income: Entry.Kind.income.icon
             case .transfer: Entry.Kind.transfer.icon
             case .reverse: Entry.Kind.reversal.icon
+            case .employment: "briefcase"
+            case .shift: "clock"
+            case .obligation: "calendar.badge.clock"
+            case .retire: "trash"
             }
         }
     }
@@ -329,8 +337,18 @@ struct Mutation: Codable, Equatable, Identifiable {
     var accountId: UUID?
     var counterpartyId: UUID?
     var entryId: UUID?
+    var employment: Employment?
+    var shifts: [Shift]?
+    var obligation: Obligation?
+    var retire: Retirement?
 
-    var title: String { name ?? description ?? kind.title }
+    var title: String { name ?? description ?? employment?.name ?? obligation?.name ?? kind.title }
+
+    struct Retirement: Codable, Equatable {
+        enum Kind: String, Codable { case employment, shift, obligation }
+        let kind: Kind
+        let id: UUID
+    }
 }
 
 struct QueueItem: Codable, Equatable, Identifiable {

@@ -189,6 +189,31 @@ struct WalletTests {
         #expect(roundTrip.plans.employments.count == 1)
     }
 
+    @Test func planDraftsShareTheDurableQueueAndEncodeOnlyTheirRecord() throws {
+        var local = LocalWallet(wallet: Wallet(version: 9, accounts: [], entries: []))
+        let plans = try JSONDecoder().decode(Plans.self, from: Data(Self.planJSON.utf8))
+        let drafts = [
+            Mutation(kind: .employment, employment: plans.employments[0]),
+            Mutation(kind: .shift, shifts: plans.shifts),
+            Mutation(kind: .obligation, obligation: plans.obligations[0]),
+            Mutation(kind: .retire, retire: .init(kind: .shift, id: plans.shifts[0].id))
+        ]
+        for draft in drafts {
+            let enqueued = local.enqueue(draft)
+            #expect(enqueued)
+        }
+        #expect(local.queue.map(\.mutation.expectedVersion) == [9, 10, 11, 12])
+        #expect(local.queue.map(\.id) == drafts.map(\.id))
+
+        let wire = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(local.queue[1].mutation)) as? [String: Any])
+        #expect(Set(wire.keys) == ["id", "expectedVersion", "kind", "shifts"])
+        let shift = try #require((wire["shifts"] as? [[String: Any]])?.first)
+        #expect(shift["end"] as? String == "06:00" && shift["breakMinutes"] as? Int == 30 && shift["sourceUid"] == nil)
+        let retire = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(drafts[3])) as? [String: Any])
+        #expect((retire["retire"] as? [String: String])?["kind"] == "shift")
+        #expect(try JSONDecoder().decode(LocalWallet.self, from: JSONEncoder().encode(local)) == local)
+    }
+
     @Test func urlRejectsCredentialsAndInsecureRemoteHosts() {
         #expect(API.validatedBase("https://API.BARYA.test:443/")?.absoluteString == "https://api.barya.test")
         #expect(API.validatedBase("https://name:secret@barya.test") == nil)
