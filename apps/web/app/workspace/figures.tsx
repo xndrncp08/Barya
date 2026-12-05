@@ -1,9 +1,28 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowDownLeft, ArrowRightLeft, ArrowUpRight, CircleDollarSign, CreditCard, Landmark, RotateCcw, Wallet as WalletIcon } from "lucide-react";
-import { accountNames, entryNames, type Account, type Currency, type Entry, type Wallet } from "@/lib/model";
+import { useEffect, useRef, useState } from "react";
+import { ArrowDownLeft, ArrowRight, ArrowRightLeft, ArrowUpRight, CircleDollarSign, CreditCard, Landmark, RotateCcw, Wallet as WalletIcon } from "lucide-react";
+import { accountNames, entryNames, type Account, type Currency, type Entry, type ForecastEvent, type Wallet } from "@/lib/model";
 import { cents, dateLabel, dayKey, history, money } from "@/lib/money";
+
+export const basisNames: Record<ForecastEvent["basis"], string> = { confirmed: "Posted", estimated: "Estimate", planned: "Planned", hypothetical: "What-if" };
+export const eventNames: Record<ForecastEvent["kind"], string> = { scheduled: "Posted entry", paycheck: "Paycheque", obligation: "Bill", hypothetical: "Scenario" };
+
+/** Projected events as source records; each opens its entry, paycheque breakdown or bill. */
+export function EventRows({ events, currency, open }: { events: ForecastEvent[]; currency: Currency; open?: (event: ForecastEvent) => void }) {
+  if (!events.length) return <p className="empty">No scheduled changes.</p>;
+  return <ol className="event-rows">{events.map((event, index) => {
+    const amount = cents(event.amount);
+    const content = <>
+      <time dateTime={event.date}>{dateLabel(event.date, true)}</time>
+      <span><strong>{event.description}</strong><small>{eventNames[event.kind]} · <span className={`basis basis-${event.basis}`}>{basisNames[event.basis]}</span></small></span>
+      <span className={`figure ${amount > 0n ? "positive" : ""}`}>{amount > 0n ? "+" : ""}{money(amount, currency)}</span>
+    </>;
+    return <li key={`${event.sourceId}-${event.date}-${index}`} className={`event-${event.kind}`}>
+      {open ? <button className="event-row" onClick={() => open(event)}>{content}<ArrowRight size={14} aria-hidden="true" /></button> : <div className="event-row">{content}</div>}
+    </li>;
+  })}</ol>;
+}
 
 export function AccountIcon({ kind }: { kind: Account["kind"] }) {
   const Icon = kind === "credit" ? CreditCard : kind === "cash" ? WalletIcon : Landmark;
@@ -96,4 +115,18 @@ export function BalanceHistory({ wallet, currency, expansive = false }: { wallet
       <output>{dateLabel(selected.date, true)} · <span className="figure">{money(selected.balance, currency)}</span></output><span>{dateLabel(end, true)}</span></div>
     {expansive && <p className="chart-note">Posted activity through the selected day. Cash, chequing and savings are included. Credit balances are shown in Wallet.</p>}
   </div>;
+}
+
+/** The rendered width of an element, so charts draw at device pixels with crisp text. */
+export function useWidth<T extends HTMLElement>(fallback = 720) {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState(fallback);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(280, Math.round(entry.contentRect.width))));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width] as const;
 }
