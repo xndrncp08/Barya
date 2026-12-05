@@ -26,7 +26,7 @@ def verify_contrast(palette):
             raise ValueError(f"{first} on {second} contrast {ratio:.2f}:1 is below {minimum}:1")
 
     for surface in ["canvas", "surface", "surface-raised"]:
-        for role in ["text", "muted", "positive", "negative", "pending"]:
+        for role in ["text", "muted", "instrument", "positive", "negative", "pending", "warning", "hypothetical"]:
             check(role, surface, 4.5)
         for role in ["focus", "chart-income", "chart-expense", "chart-projection"]:
             check(role, surface, 3)
