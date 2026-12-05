@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import {
-  AlarmClock, ArrowRight, BellRing, CalendarClock, CircleAlert, CloudUpload, FileText, Landmark, ReceiptText, SlidersHorizontal, Workflow,
+  AlarmClock, ArrowRight, Info, TriangleAlert, BellRing, CalendarClock, CircleAlert, CloudUpload, FileText, Landmark, ReceiptText, SlidersHorizontal, Workflow,
 } from "lucide-react";
 import type { Draft, Entry, Finding, Inbox, SentinelPreferences, Wallet } from "@/lib/model";
 import type { Pending } from "@/lib/offline";
-import { cents, dateLabel, dayKey, money } from "@/lib/money";
+import { cents, dateLabel, dayKey, money, proseDates } from "@/lib/money";
 import { addDays } from "@/lib/intelligence";
+import { Provenance } from "../ui/figure";
 import { Dialog } from "./forms";
 import { ReviewRow } from "./paycheques";
 
@@ -18,6 +19,8 @@ const severities = [
   { key: "warning", title: "Worth checking" },
   { key: "info", title: "For your information" },
 ] as const;
+const severityIcons = { critical: CircleAlert, warning: TriangleAlert, info: Info } as const;
+const severityLabels = { critical: "Action", warning: "Check", info: "Note" } as const;
 const confidenceNames: Record<Finding["confidence"], string> = { certain: "Certain", likely: "Likely", possible: "Possible" };
 const ruleNames: Record<SentinelPreferences["disabled"][number], string> = {
   missing_paycheque: "Missing paycheques", payroll_discrepancy: "Pay that differs from the estimate", cash_shortfall: "Low or negative cash ahead",
@@ -54,7 +57,10 @@ export function InboxView({ inbox, loading, failed, wallet, queue, labels, submi
   });
   const open = findings.filter((finding) => finding.status === "open");
   const closed = findings.filter((finding) => finding.status !== "open");
-  const [expanded, setExpanded] = useState<string | undefined>(() => open[0]?.fingerprint);
+  // Until the person chooses, the first open finding is expanded, including when the inbox loads after the view.
+  const [picked, setExpanded] = useState<string | null>();
+  if (picked === undefined && open.length) setExpanded(open[0].fingerprint);
+  const expanded = picked ?? undefined;
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [settings, setSettings] = useState(false);
   const [sent, setSent] = useState<Set<string>>(new Set());
@@ -114,7 +120,7 @@ export function InboxView({ inbox, loading, failed, wallet, queue, labels, submi
             }}>Dismiss {chosen.length || ""} selected</button>
           </div>}
           <ol className="finding-list">{group.map((finding) => <FindingRow key={finding.fingerprint} finding={finding} entries={entries}
-            open={expanded === finding.fingerprint} toggle={() => setExpanded(expanded === finding.fingerprint ? undefined : finding.fingerprint)}
+            open={expanded === finding.fingerprint} toggle={() => setExpanded(expanded === finding.fingerprint ? null : finding.fingerprint)}
             selectable={key === "info"} selected={selected.has(finding.fingerprint)} select={(on) => {
               const next = new Set(selected);
               if (on) next.add(finding.fingerprint); else next.delete(finding.fingerprint);
@@ -160,11 +166,11 @@ export function InboxView({ inbox, loading, failed, wallet, queue, labels, submi
         <summary>Dismissed and snoozed <span className="figure muted">{closed.length}</span></summary>
         <ul className="record-list">{closed.map((finding) => <li key={finding.fingerprint} className="message">
           {finding.status === "snoozed" ? <AlarmClock size={16} aria-hidden="true" /> : <CircleAlert size={16} aria-hidden="true" />}
-          <span><strong>{finding.title}</strong><small>{finding.status === "snoozed" ? `Snoozed until ${dateLabel(finding.snoozedUntil ?? today)}` : finding.status === "resolved" ? "Resolved" : "Dismissed"}</small></span>
+          <span><strong>{proseDates(finding.title)}</strong><small>{finding.status === "snoozed" ? `Snoozed until ${dateLabel(finding.snoozedUntil ?? today)}` : finding.status === "resolved" ? "Resolved" : "Dismissed"}</small></span>
           <button className="text-button" onClick={() => void decide(finding, "open")}>Reopen</button>
         </li>)}</ul>
       </details>}
-      {inbox && <p className="form-note">Sentinel {inbox.calculationVersion} reads posted entries, plans, a 60-day forecast and paycheque review at one ledger version. It reports observations; it never changes your ledger.</p>}
+      {inbox && <p className="form-note">Sentinel reads posted entries, plans, a 60-day forecast and paycheque review at one ledger version. It reports observations; it never changes your ledger. <Provenance items={[["Ledger version", `v${inbox.walletVersion}`], ["Calculation", inbox.calculationVersion]]} /></p>}
     </div>
 
     {settings && inbox && <Dialog title="Sentinel settings" close={() => setSettings(false)}>
@@ -194,26 +200,28 @@ function FindingRow({ finding, entries, open, toggle, selectable, selected, sele
   const actions = [...finding.actions];
   if (!actions.some(({ kind }) => kind === "snooze")) actions.push({ kind: "snooze", label: "Snooze 7 days" });
   if (!actions.some(({ kind }) => kind === "dismiss")) actions.push({ kind: "dismiss", label: "Dismiss" });
-  return <li className="finding">
+  const Severity = severityIcons[finding.severity];
+  return <li className={`finding severity-${finding.severity}`}>
     <div className="finding-line">
-      {selectable && <input type="checkbox" className="finding-select" checked={selected} onChange={(event) => select(event.target.checked)} aria-label={`Select “${finding.title}”`} />}
+      <span className="finding-status"><Severity size={14} strokeWidth={1.5} aria-hidden="true" />{severityLabels[finding.severity]}</span>
+      {selectable && <input type="checkbox" className="finding-select" checked={selected} onChange={(event) => select(event.target.checked)} aria-label={`Select “${proseDates(finding.title)}”`} />}
       <button className="finding-toggle" aria-expanded={open} aria-controls={body} onClick={toggle}>
-        <span className="finding-title">{finding.title}</span>
+        <span className="finding-title">{proseDates(finding.title)}</span>
         <span className="finding-meta">{confidenceNames[finding.confidence]}{finding.impact && <> · <span className={`figure ${cents(finding.impact) < 0n ? "negative" : ""}`}>{signed(finding.impact)}</span></>}</span>
       </button>
     </div>
     {open && <div className="finding-body" id={body}>
       <dl className="finding-facts">
-        <div><dt>What happened</dt><dd>{finding.title}</dd></div>
-        <div><dt>Why it matters</dt><dd>{finding.why}</dd></div>
+        <div><dt>What happened</dt><dd>{proseDates(finding.title)}</dd></div>
+        <div><dt>Why it matters</dt><dd>{proseDates(finding.why)}</dd></div>
         {finding.impact && <div><dt>Impact</dt><dd className="figure">{signed(finding.impact)}</dd></div>}
-        <div><dt>Confidence</dt><dd>{confidenceNames[finding.confidence]}. {finding.limitations}</dd></div>
+        <div><dt>Confidence</dt><dd>{confidenceNames[finding.confidence]}. {proseDates(finding.limitations)}</dd></div>
       </dl>
       {finding.records.length > 0 && <ul className="record-previews" aria-label="Records">{finding.records.map((record, index) => {
         const linked = record.id ? entries.get(record.id) : undefined;
         const open = linked ? () => chooseEntry(linked) : record.kind === "obligation" ? () => go("future") : ["paycheque", "statement"].includes(record.kind) ? () => go("paycheques") : undefined;
         const content = <>{record.kind === "statement" ? <FileText size={15} aria-hidden="true" /> : <ReceiptText size={15} aria-hidden="true" />}
-          <span><strong>{record.description}</strong><small>{[recordNames[record.kind] ?? record.kind, record.date && dateLabel(record.date)].filter(Boolean).join(" · ")}</small></span>
+          <span><strong>{proseDates(record.description)}</strong><small>{[recordNames[record.kind] ?? record.kind, record.date && dateLabel(record.date)].filter(Boolean).join(" · ")}</small></span>
           {record.amount && <span className="figure">{cad(record.amount)}</span>}</>;
         return <li key={`${record.kind}-${record.id ?? ""}-${index}`}>{open ? <button className="record" onClick={open}>{content}<ArrowRight size={14} aria-hidden="true" /></button> : <span className="record">{content}</span>}</li>;
       })}</ul>}

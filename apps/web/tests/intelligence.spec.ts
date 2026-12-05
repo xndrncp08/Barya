@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import type { Forecast, Inbox } from "../lib/model";
-import { dayKey } from "../lib/money";
+import { dayKey, proseDates } from "../lib/money";
 import { axe, backend, capture, openSample, readWallet } from "./support";
 
 async function readInbox() {
@@ -23,7 +23,7 @@ async function open(page: Page, hash: string) {
 
 test("Today drills from each figure to its source records", async ({ page }, info) => {
   await openSample(page);
-  const briefing = page.getByRole("region", { name: /Before payday/ });
+  const briefing = page.getByRole("region", { name: /before payday/i });
   await expect(briefing.getByText("Method:", { exact: false })).toBeVisible();
   expect(await axe(page)).toEqual([]);
   await capture(page, info.outputPath("today"));
@@ -34,8 +34,8 @@ test("Today drills from each figure to its source records", async ({ page }, inf
   await expect(payday.getByRole("heading", { name: "Then" })).toBeVisible();
   await payday.getByRole("button", { name: "Close dialog" }).click();
 
-  const income = page.getByRole("region", { name: "Coming in" });
-  await income.getByRole("button").first().click();
+  const ahead = page.getByRole("region", { name: "Next 14 days" });
+  await ahead.getByRole("button", { name: /Paycheque/ }).first().click();
   const cheque = page.getByRole("dialog", { name: "Paycheque estimate" });
   await expect(cheque.getByText("Estimated net", { exact: true })).toBeVisible();
   await expect(cheque.getByText("Gross pay")).toBeVisible();
@@ -55,19 +55,19 @@ test("Inbox dismisses and snoozes findings, which persist after reload", async (
   expect(missing.length).toBeGreaterThanOrEqual(2);
   await open(page, "inbox");
   const critical = page.getByRole("region", { name: /Needs action/ });
-  await expect(critical.getByRole("button", { name: missing[0].title })).toBeVisible();
+  await expect(critical.getByRole("button", { name: proseDates(missing[0].title) })).toBeVisible();
   await expect(critical.getByText("Why it matters")).toBeVisible();
   await expect(page.getByRole("region", { name: "Paycheques to confirm" }).getByText("Strong match")).toBeVisible();
   expect(await axe(page)).toEqual([]);
   await capture(page, info.outputPath("inbox"));
 
-  const first = critical.getByRole("listitem").filter({ hasText: missing[0].title }).first();
+  const first = critical.getByRole("listitem").filter({ hasText: proseDates(missing[0].title) }).first();
   await first.getByRole("button", { name: "It was not paid" }).click();
-  await expect(critical.getByRole("button", { name: missing[0].title })).toHaveCount(0);
-  const second = critical.getByRole("listitem").filter({ hasText: missing[1].title }).first();
-  await second.getByRole("button", { name: missing[1].title }).click();
+  await expect(critical.getByRole("button", { name: proseDates(missing[0].title) })).toHaveCount(0);
+  const second = critical.getByRole("listitem").filter({ hasText: proseDates(missing[1].title) }).first();
+  await second.getByRole("button", { name: proseDates(missing[1].title) }).click();
   await second.getByRole("button", { name: "Snooze 7 days" }).click();
-  await expect(critical.getByRole("button", { name: missing[1].title })).toHaveCount(0);
+  await expect(critical.getByRole("button", { name: proseDates(missing[1].title) })).toHaveCount(0);
   const statuses = async () => Object.fromEntries((await readInbox()).findings.map((finding) => [finding.fingerprint, finding.status]));
   await expect.poll(async () => [(await statuses())[missing[0].fingerprint], (await statuses())[missing[1].fingerprint]], { timeout: 15_000 }).toEqual(["dismissed", "snoozed"]);
 
@@ -75,7 +75,7 @@ test("Inbox dismisses and snoozes findings, which persist after reload", async (
   await expect(page.getByRole("navigation", { name: "Today views" }).getByRole("link", { name: /Inbox/ })).toHaveAttribute("aria-current", "page");
   const closed = page.locator(".inbox-closed");
   await closed.getByText("Dismissed and snoozed").click();
-  await expect(closed.getByText(missing[0].title)).toBeVisible();
+  await expect(closed.getByText(proseDates(missing[0].title))).toBeVisible();
   await expect(closed.getByText(/Snoozed until/)).toBeVisible();
 });
 
@@ -211,13 +211,15 @@ test("Autopilot previews a rule, runs it once and reports the envelope", async (
   const rule = page.getByRole("region", { name: "Rules" }).getByRole("listitem").filter({ hasText: `Treats ${tag}` });
   await expect(rule.getByText("Off")).toBeVisible({ timeout: 15_000 });
 
-  await rule.getByRole("button", { name: "Preview and enable" }).click();
+  // The rule previews while it is still off; nothing is enabled until the person confirms.
+  await rule.getByRole("button", { name: "Preview" }).click();
   const review = page.getByRole("region", { name: `Dry run: Treats ${tag}` });
   await expect(review.getByText("it runs 1 time now", { exact: false })).toBeVisible({ timeout: 15_000 });
   await expect(review.getByText(`Treats ${tag}: $2.00`)).toBeVisible();
   await capture(page, info.outputPath("autopilot"));
-  await review.getByRole("button", { name: "Keep enabled and run" }).click();
-  await expect(page.getByText(/Autopilot ran 1 time/)).toBeVisible();
+  await expect(rule.getByText("Off")).toBeVisible();
+  await review.getByRole("button", { name: "Enable and run" }).click();
+  await expect(page.getByText(/Autopilot ran 1 time/)).toBeVisible({ timeout: 15_000 });
   const history = page.getByRole("region", { name: "History" });
   await expect(history.getByText("Succeeded").first()).toBeVisible();
   await expect(history.getByText("Driftwood Coffee").first()).toBeVisible();

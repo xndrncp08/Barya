@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import type { Forecast, PaychequeReview } from "../lib/model";
-import { dateLabel, dayKey } from "../lib/money";
+import { dateLabel, dayKey, dayLabel } from "../lib/money";
 import { backend, capture, openSample, readWallet, remoteChange } from "./support";
 
 test("renders and navigates on desktop, tablet, and a narrow dark mobile viewport", async ({ page }, info) => {
@@ -124,7 +124,7 @@ test("a removed shift lowers the estimated paycheque and the forecast explains w
   await expect(log).toBeVisible({ timeout: 15_000 });
   // Holiday pay averages the four preceding weeks, so a later cheque can change too.
   await expect(log.getByText(/Riverside Grocery paycheque/).first()).toBeVisible();
-  await expect(log.getByText(`Shift on ${shift.date}`)).toBeVisible();
+  await expect(log.getByText(`Shift on ${dayLabel(shift.date)}`)).toBeVisible();
   await expect(log.getByText(/your projected balance on .* fell by/)).toBeVisible();
   await page.screenshot({ path: info.outputPath("future-desktop.png"), fullPage: true, animations: "disabled" });
   await log.getByRole("button", { name: "Mark reviewed" }).click();
@@ -417,7 +417,7 @@ test("adds another employer with terms and a bonus, both shown in Next paycheque
   await expect(page.getByRole("region", { name: "Irregular pay" })).toContainText("Year-end bonus", { timeout: 15_000 });
   const cheque = page.locator(".paycheque-list > li").filter({ hasText: "includes irregular pay" });
   await expect(cheque).toBeVisible({ timeout: 15_000 });
-  await cheque.locator("summary").click();
+  await cheque.locator("summary").first().click();
   await expect(cheque.getByRole("definition").filter({ hasText: "$500.00" }).first()).toBeVisible();
   await expect(cheque.getByText("Bonus and irregular pay")).toBeVisible();
   await expect(cheque.getByText("Union dues · before tax")).toBeVisible();
@@ -427,7 +427,7 @@ test("adds another employer with terms and a bonus, both shown in Next paycheque
   await page.getByRole("group", { name: "Employers" }).getByRole("button", { name: "Riverside Grocery" }).click();
   await expect(page.getByRole("heading", { name: "Riverside Grocery" })).toBeVisible();
   const riverside = page.locator(".paycheque-list > li").first();
-  await riverside.locator("summary").click();
-  await expect(riverside.getByText(/Estimated with rules ca-ab-/)).toBeVisible();
+  await riverside.locator("summary").first().click();
+  await expect(riverside.getByText(/Estimated with Alberta \d{4} tables/)).toBeVisible();
   await capture(page, info.outputPath("paycheque-detail"));
 });

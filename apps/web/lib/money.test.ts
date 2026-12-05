@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyPlans, type Wallet } from "./model";
-import { cents, history, money, monthActivity } from "./money";
+import { cents, dayLabel, history, money, monthActivity, proseDates } from "./money";
 
 test("formats exact amounts and rejects sub-cent input", () => {
   assert.equal(cents("-0.01"), -1n);
@@ -27,4 +27,11 @@ test("historical cash excludes credit, includes transfers and reversals on their
   };
   assert.deepEqual(history(wallet, "CAD", 4, "2026-03-10").map(({ balance }) => balance), [10000n, 9000n, 8000n, 9000n]);
   assert.deepEqual(monthActivity(wallet, "CAD", "2026-03-10"), { inflow: 10000n, outflow: 0n });
+});
+
+test("server prose reads its dates as people write them", () => {
+  assert.equal(dayLabel("2026-11-20", "2026-12-05"), "Fri Nov 20");
+  assert.equal(dayLabel("2027-01-04", "2026-12-05"), "Mon Jan 4 2027");
+  assert.equal(proseDates("paycheque due 2026-11-20 and 2027-01-04.", "2026-12-05"), "paycheque due Fri Nov 20 and Mon Jan 4 2027.");
+  assert.equal(proseDates("version 2026-13-45 stays", "2026-12-05"), "version 2026-13-45 stays");
 });

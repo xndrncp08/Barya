@@ -1,19 +1,18 @@
 "use client";
 
-import Image from "next/image";
-import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import dynamic from "next/dynamic";
 import { QueryClient, QueryClientProvider, keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { liveQuery } from "dexie";
 import {
-  ArrowRight, ArrowUpRight, BookOpen, BriefcaseBusiness, CalendarRange, CircleAlert, Command, FlaskConical, GitBranch, Inbox as InboxIcon, Orbit,
-  LogOut, Newspaper, Plus, ReceiptText, Search, Sun, TrendingUp, Wallet as WalletIcon, Workflow,
+  ArrowRight, BookOpen, BriefcaseBusiness, CalendarRange, CircleAlert, CircleUserRound, FlaskConical, GitBranch, Inbox as InboxIcon, LogOut, Newspaper,
+  Orbit, Plus, ReceiptText, Search, Sun, TrendingUp, Wallet as WalletIcon, Workflow,
 } from "lucide-react";
-import { ApiError, api, currencies, emptyPlans, entryNames, type Account, type Currency, type Draft, type Entry, type Forecast, type Mutation, type User, type Wallet } from "@/lib/model";
+import { ApiError, api, currencies, emptyPlans, type Account, type Currency, type Draft, type Entry, type Forecast, type Mutation, type User, type Wallet } from "@/lib/model";
 import { dateLabel, dayKey } from "@/lib/money";
 import { enqueue, getRecord, getSession, replay, resolveQueue, setSession, synchronizeWallet } from "@/lib/offline";
-import { AccountRows, EntryAmount, EntryRows } from "./figures";
+import { OrbitMark } from "../ui/orbit";
+import { Skeleton, StatusIndicator, Tabs, type SyncState } from "../ui/controls";
 import { AddForm, Dialog } from "./forms";
 import { Reconciliation } from "./reconciliation";
 import { Work } from "./work";
@@ -21,10 +20,12 @@ import { Paycheques } from "./paycheques";
 import { ForecastView } from "./future";
 import { Today } from "./today";
 import { InboxView, attention } from "./inbox";
+import { EntryInspector, Money } from "./money";
+import { SignIn } from "./signin";
 import { recordForecast, useForegroundAutopilot, useInbox } from "./queries";
 
 // Larger instruments load when first opened, keeping Today's bundle small.
-const loading = () => <p className="empty" role="status">Loading…</p>;
+const loading = () => <Skeleton lines={4} label="Loading view" />;
 const Chronos = dynamic(() => import("./chronos").then((module) => module.Chronos), { loading });
 const Multiverse = dynamic(() => import("./multiverse").then((module) => module.Multiverse), { loading });
 const DecisionLab = dynamic(() => import("./decisions").then((module) => module.DecisionLab), { loading });
@@ -52,7 +53,7 @@ const views = {
 type Destination = typeof views[Page][number]["key"];
 const destinations = Object.values(views).flat();
 const pageOf = (destination: Destination) => (Object.keys(views) as Page[]).find((page) => views[page].some(({ key }) => key === destination))!;
-const commands = [...navigation, ...destinations.filter(({ key }) => !navigation.some((item) => item.key === key))];
+const href = (key: Destination) => key === "overview" ? "/workspace" : `/workspace#${key}`;
 const planChanges: Partial<Record<Mutation["kind"], string>> = {
   employment: "Employment terms", shift: "Shifts", obligation: "Recurring bill", earning: "Irregular pay",
   reconciliation: "Paycheque match", retire: "Removal", reverse: "Transaction reversal", scenario: "Scenario",
@@ -81,6 +82,7 @@ export function Workspace({ sampleAvailable }: { sampleAvailable: boolean }) {
 
 function SessionGate({ sampleAvailable }: { sampleAvailable: boolean }) {
   const client = useQueryClient();
+  const [expired, setExpired] = useState(false);
   const session = useQuery({
     queryKey: sessionKey,
     staleTime: Infinity,
@@ -112,6 +114,7 @@ function SessionGate({ sampleAvailable }: { sampleAvailable: boolean }) {
 
   async function signedIn(user: User) {
     await setSession(user);
+    setExpired(false);
     client.setQueryData(sessionKey, user);
   }
 
@@ -121,46 +124,10 @@ function SessionGate({ sampleAvailable }: { sampleAvailable: boolean }) {
     client.setQueryData(sessionKey, null);
   }
 
-  if (session.isPending) return <main className="workspace-loading"><Image src="/brand/symbol.svg" alt="" width={54} height={54} /><p role="status">Opening Barya…</p></main>;
-  if (!session.data) return <SignIn sampleAvailable={sampleAvailable} signedIn={signedIn} />;
+  if (session.isPending) return <main className="launch"><OrbitMark size={56} reveal /><p role="status" className="inst">Opening Barya…</p></main>;
+  if (!session.data) return <SignIn sampleAvailable={sampleAvailable} signedIn={signedIn} expired={expired} />;
   const current = session.data;
-  return <Desk key={current.id} user={current} signOut={signOut} signInAgain={() => client.setQueryData(sessionKey, null)} />;
-}
-
-function SignIn({ sampleAvailable, signedIn }: { sampleAvailable: boolean; signedIn: (user: User) => Promise<void> }) {
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState("");
-  async function enter(path: string, body: unknown) {
-    setBusy(true);
-    setNote("");
-    try { await signedIn(await api<User>(path, { body })); }
-    catch (error) { setNote(error instanceof Error ? error.message : "Barya could not sign you in."); }
-    finally { setBusy(false); }
-  }
-  return <main className="signin">
-    <section className="signin-brand">
-      <Link href="/" aria-label="Barya home"><Image src="/brand/wordmark-dark.svg" alt="" width={136} height={44} priority /></Link>
-      <Image className="signin-orbit" src="/brand/orbit.svg" alt="" width={420} height={420} />
-      <p>Money meets <em>time.</em></p>
-    </section>
-    <section className="signin-form">
-      <div>
-        <h1>Open your workspace.</h1>
-        <p>Sign in with your Barya account.</p>
-        <form className="stack-form" onSubmit={(event) => {
-          event.preventDefault();
-          const data = new FormData(event.currentTarget);
-          void enter("session", { email: data.get("email"), password: data.get("password") });
-        }}>
-          <label>Email<input name="email" type="email" autoComplete="username" required /></label>
-          <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
-          <button className="button button-primary" disabled={busy}>Sign in <ArrowRight size={17} /></button>
-        </form>
-        {sampleAvailable && <button className="button button-outline sample-button" onClick={() => void enter("session/sample", {})} disabled={busy}>Open sample workspace <ArrowUpRight size={17} /></button>}
-        {note && <p role="alert" className="field-error">{note}</p>}
-      </div>
-    </section>
-  </main>;
+  return <Desk key={current.id} user={current} signOut={signOut} signInAgain={() => { setExpired(true); client.setQueryData(sessionKey, null); }} />;
 }
 
 function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promise<void>; signInAgain: () => void }) {
@@ -170,7 +137,9 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
   const [cacheError, setCacheError] = useState(false);
   const [destination, setDestination] = useState<Destination>("overview");
   const page = pageOf(destination);
-  const [horizon, setHorizon] = useState(60);
+  const [horizon, setHorizon] = useState(90);
+  // The forecast API reaches 120 days; the flight deck extends to a year from Multiverse.
+  const forecastDays = Math.min(horizon, 120);
   const [reviewed, setReviewed] = useState<Record<string, number>>({});
   const [currency, setCurrency] = useState<Currency>("CAD");
   const [filter, setFilter] = useState("");
@@ -179,7 +148,6 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
   const [modal, setModal] = useState<Modal>();
   const [message, setMessage] = useState("");
   const [offline, setOffline] = useState(false);
-  const [reversing, setReversing] = useState(false);
 
   useEffect(() => {
     const subscription = liveQuery(() => getRecord(user.id)).subscribe({ next: setRecord, error: () => setCacheError(true) });
@@ -188,12 +156,22 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
       setDestination(destinations.find(({ key }) => key === next)?.key ?? "overview");
     };
     const connection = () => setOffline(!navigator.onLine);
-    const keyboard = (event: KeyboardEvent) => {
+    const keyboard = (event: globalThis.KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setCommandFilter("");
         setModal("command");
+        return;
       }
+      // Keys 1–4 open the workspaces, except while typing, scrubbing a chart or inside a dialog.
+      const workspace = ["1", "2", "3", "4"].indexOf(event.key);
+      const target = event.target as HTMLElement | null;
+      if (workspace < 0 || event.metaKey || event.ctrlKey || event.altKey || document.querySelector("dialog[open]") ||
+        target?.closest("input, textarea, select, [contenteditable=true], [role=slider]")) return;
+      event.preventDefault();
+      const next = navigation[workspace].key;
+      window.location.hash = next === "overview" ? "" : next;
+      setDestination(next);
     };
     fromHash();
     connection();
@@ -265,11 +243,6 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
     }
   }
 
-  function chooseEntry(entry: Entry) {
-    setReversing(false);
-    setModal(entry);
-  }
-
   const wallet = record?.wallet;
   const plans = wallet?.plans ?? emptyPlans;
   const day = dayKey();
@@ -278,13 +251,13 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
   const seen = wallet ? Math.min(reviewed[seenKey] ?? storedVersion(seenKey) ?? wallet.version, wallet.version) : undefined;
   const compareVersion = wallet && seen !== undefined && seen < wallet.version ? seen : undefined;
   const forecast = useQuery({
-    queryKey: ["forecast", user.id, currency, horizon, day, wallet?.version, compareVersion],
+    queryKey: ["forecast", user.id, currency, forecastDays, day, wallet?.version, compareVersion],
     enabled: !!wallet && !offline,
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) => {
       if (storedVersion(seenKey) === undefined && seen !== undefined) rememberVersion(seenKey, seen);
       return api<Forecast>("forecast", { owner: user.id, signal, body: {
-      currency, anchorDate: day, days: horizon, ...(compareVersion === undefined ? {} : { compareVersion }),
+      currency, anchorDate: day, days: forecastDays, ...(compareVersion === undefined ? {} : { compareVersion }),
     } });
     },
   });
@@ -296,9 +269,6 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
   }
   const accounts = wallet?.accounts ?? [];
   const entries = useMemo(() => [...(wallet?.entries ?? [])].sort((first, second) => second.date.localeCompare(first.date)), [wallet]);
-  const visible = entries.filter((entry) =>
-    (!entryFilter || entry.kind === entryFilter) &&
-    `${entry.description} ${entryNames[entry.kind]} ${accounts.find(({ id }) => id === entry.accountId)?.name ?? ""}`.toLowerCase().includes(filter.trim().toLowerCase()));
   const queue = useMemo(() => record?.queue ?? [], [record]);
   const inbox = useInbox(user.id, wallet?.version, offline);
   useForegroundAutopilot(user.id, wallet?.version, connected && pending === 0);
@@ -310,42 +280,65 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
   const selection = typeof modal === "object" ? modal : undefined;
   const reconciliation = selection && "account" in selection ? selection.account : undefined;
   const detail = selection && "accountId" in selection ? selection : undefined;
-  const wasReversed = detail && entries.some((entry) => entry.reversalOf === detail.id);
-  const activeNavigation = navigation.find(({ key }) => key === page)!;
+  const active = navigation.find(({ key }) => key === page)!;
+  const pageIndex = navigation.indexOf(active);
+  const syncState: SyncState = authExpired ? "expired" : offline ? "offline" : sync.isError ? "interrupted" : connected ? "connected" : "connecting";
+  const syncLabel = { expired: "Session expired", offline: "Offline", interrupted: "Sync interrupted", connected: "Connected", connecting: "Connecting" }[syncState];
+  const addLabel = accounts.length ? "Add transaction" : "Add account";
+  const inboxCount = inbox.data ? attention(inbox.data, queue) : undefined;
+  const openCommand = () => { setCommandFilter(""); setModal("command"); };
+  const accountTrigger = <button type="button" className="icon-button account-trigger" popoverTarget="account-menu" aria-label="Account"><CircleUserRound size={20} strokeWidth={1.5} aria-hidden="true" /></button>;
 
   return <div className="desk">
     <a className="skip-link" href="#content">Skip to content</a>
-    <aside className="sidebar">
-      <Link href="/workspace" className="workspace-brand" aria-label="Barya overview" onClick={(event) => { event.preventDefault(); go("overview"); }}>
-        <Image src="/brand/wordmark.svg" alt="" width={117} height={39} className="wordmark-light" priority />
-        <Image src="/brand/wordmark-dark.svg" alt="" width={117} height={39} className="wordmark-dark" priority />
-      </Link>
-      <nav aria-label="Workspace">{navigation.map(({ key, label, icon: Icon }) =>
-        <a key={key} href={key === "overview" ? "/workspace" : `/workspace#${key}`} aria-current={page === key ? "page" : undefined}
-          onClick={(event) => { event.preventDefault(); go(key); }}><Icon size={20} strokeWidth={1.65} /><span>{label}</span></a>)}</nav>
-      <div className="sidebar-footer">
-        {user.demo && <span className="sample-label">Sample</span>}
-        <span className={`sync-dot ${connected ? "synced" : ""}`} />
-        <span>{authExpired ? "Session expired" : offline ? "Offline" : sync.isError ? "Sync interrupted" : connected ? "Connected" : "Connecting"}</span>
-        <button className="icon-button" aria-label="Sign out" onClick={() => void signOut()}><LogOut size={17} /></button>
-      </div>
-    </aside>
-    <main className="work-main" id="content">
-      <header className="desk-bar">
-        <span className="breadcrumb"><activeNavigation.icon size={17} /> <span>{activeNavigation.label}</span></span>
-        <button className="search-trigger" onClick={() => { setCommandFilter(""); setModal("command"); }}>
-          <Search size={16} aria-hidden="true" /><span className="search-label">Search or jump to…</span><kbd aria-hidden="true"><Command size={12} /> K</kbd>
-        </button>
-        <button className="button button-primary top-add" disabled={!wallet} onClick={() => wallet && setModal(accounts.length ? "expense" : "account")}><Plus size={18} /><span>{accounts.length ? "Add transaction" : "Add account"}</span></button>
+    <div className="rail">
+      <a href="/workspace" className="rail-mark" aria-label="Barya overview" onClick={(event) => { event.preventDefault(); go("overview"); }}><OrbitMark size={28} /></a>
+      <nav aria-label="Workspace" className="rail-nav" style={{ "--index": pageIndex } as React.CSSProperties}>
+        <span className="rail-thumb" aria-hidden="true" />
+        {navigation.map(({ key, label, icon: Icon }, index) =>
+          <a key={key} href={href(key)} aria-current={page === key ? "page" : undefined} aria-keyshortcuts={String(index + 1)}
+            onClick={(event) => { event.preventDefault(); go(key); }}><Icon size={20} strokeWidth={1.5} aria-hidden="true" /><span className="rail-label">{label}</span><kbd aria-hidden="true">{index + 1}</kbd></a>)}
+      </nav>
+      <div className="rail-foot">{user.demo && <span className="unit">Sample</span>}{accountTrigger}</div>
+    </div>
+    <div id="account-menu" popover="auto" className="popover account-menu">
+      <p className="inst">Signed in{user.demo ? " to the sample workspace" : ""}</p>
+      {user.email && <p className="account-email">{user.email}</p>}
+      <button type="button" className="text-button" onClick={() => void signOut()}><LogOut size={16} strokeWidth={1.5} aria-hidden="true" /> Sign out</button>
+    </div>
+
+    <div className="stage">
+      <header className="topbar">
+        <div className="topbar-row">
+          <a href="/workspace" className="topbar-mark" aria-label="Barya overview" onClick={(event) => { event.preventDefault(); go("overview"); }}><OrbitMark size={24} /></a>
+          <h1>{active.label}</h1>
+          <time className="topbar-date inst" dateTime={day}>{new Intl.DateTimeFormat("en-CA", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`))}</time>
+          <span className="topbar-spacer" />
+          {(page === "overview" || page === "future") && destination !== "inbox" && <label className="currency-picker"><span className="inst" aria-hidden="true">Currency</span>
+            <select aria-label="Currency" value={currency} onChange={(event) => setCurrency(event.target.value as Currency)}>{currencies.map((unit) => <option key={unit}>{unit}</option>)}</select></label>}
+          <StatusIndicator state={syncState} label={syncLabel} pending={pending} />
+          <button className="search-trigger" onClick={openCommand} aria-keyshortcuts="Meta+K Control+K">
+            <Search size={16} strokeWidth={1.5} aria-hidden="true" /><span className="search-label">Search or jump to</span><kbd aria-hidden="true">⌘K</kbd>
+          </button>
+          <span className="topbar-account">{accountTrigger}</span>
+          <button className="button button-primary top-add" disabled={!wallet} onClick={() => wallet && setModal(accounts.length ? "expense" : "account")}>
+            <Plus size={16} strokeWidth={1.75} aria-hidden="true" /><span className="top-add-label">{addLabel}</span></button>
+        </div>
+        <div className="topbar-sub">
+          <Tabs label={`${active.label} views`} current={destination} onSelect={(key) => go(key as Destination)}
+            items={views[page].map(({ key, label }) => ({ key, label, href: href(key), ...(key === "inbox" && inboxCount !== undefined ? { count: inboxCount } : {}) }))} />
+
+        </div>
       </header>
-      <div className="workspace-body">
+
+      <main className="content" id="content">
         {cursorAhead && <div className="notice" role="alert">
-          <CircleAlert size={18} /><span>This device has a newer ledger revision than the server. Your saved records and drafts are still here. Retry once the server recovers.</span>
+          <CircleAlert size={16} strokeWidth={1.5} aria-hidden="true" /><span>This device has a newer ledger revision than the server. Your saved records and drafts are still here. Retry once the server recovers.</span>
           <button className="text-button" onClick={() => void sync.refetch()}>Retry sync</button>
         </div>}
-        {authExpired && <div className="notice" role="alert"><CircleAlert size={18} /><span>Sign in again to sync. Pending changes are saved on this device.</span><button className="text-button" onClick={signInAgain}>Sign in</button></div>}
-        {cacheError && <div className="notice" role="alert"><CircleAlert size={18} /><span>Barya needs local storage to save changes on this device.</span></div>}
-        {head?.issue && <div className="notice issue" role="alert"><CircleAlert size={18} /><div><strong>Review a pending change</strong>
+        {authExpired && <div className="notice" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden="true" /><span>Sign in again to sync. Pending changes are saved on this device.</span><button className="text-button" onClick={signInAgain}>Sign in</button></div>}
+        {cacheError && <div className="notice" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden="true" /><span>Barya needs local storage to save changes on this device.</span></div>}
+        {head?.issue && <div className="notice issue" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden="true" /><div><strong>Review a pending change</strong>
           <p>{pendingLabel(head.mutation)} · {head.issue.message}</p></div>
           <div className="issue-actions">
             {head.issue.code === "version_conflict" && <button className="text-button" onClick={() => void review("retry")} disabled={cursorAhead}>Apply to latest ledger</button>}
@@ -353,75 +346,82 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
           </div>
         </div>}
         <div className="sync-message" role="status">{pending > 0 || !message.startsWith("Change queued") ? message : ""}{pending > 0 && <span> {pending} pending {pending === 1 ? "change" : "changes"}.</span>}</div>
-        {!wallet ? <section className="panel loading-panel"><h1>{sync.isError ? "Wallet unavailable" : "Opening your wallet"}</h1><p>{sync.isError ? "Connect to Barya to load your financial records." : "Fetching your accounts and ledger…"}</p>
-          {sync.isError && !authExpired && <button className="button button-outline" onClick={() => void sync.refetch()}>Try again</button>}</section>
-          : <>
-            <div className="page-heading">
-              <div><p className="heading-date">{new Intl.DateTimeFormat("en-CA", { dateStyle: "full", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`))}</p>
-                <h1>{activeNavigation.label}</h1></div>
-              {(page === "overview" || page === "future") && destination !== "inbox" && <label className="currency-picker"><span>Currency</span><select value={currency} onChange={(event) => setCurrency(event.target.value as Currency)}>{currencies.map((unit) => <option key={unit}>{unit}</option>)}</select></label>}
-              {page === "wallet" && <button className="button button-outline" onClick={() => setModal("account")}><Plus size={17} /> Add account</button>}
-            </div>
-            <nav className="subnav" aria-label={`${activeNavigation.label} views`}>{views[page].map(({ key, label, icon: Icon }) =>
-              <a key={key} href={key === "overview" ? "/workspace" : `/workspace#${key}`} aria-current={destination === key ? "page" : undefined}
-                onClick={(event) => { event.preventDefault(); go(key); }}><Icon size={16} />{label}{key === "inbox" && inbox.data ? <span className="count figure">{attention(inbox.data, queue)}</span> : null}</a>)}</nav>
-            {destination === "overview" && <Today wallet={wallet} currency={currency} forecast={currentForecast} inbox={inbox.data} queue={queue}
-              forecastNote={offline || forecast.isError ? "Forecasts need a connection; your saved ledger is still here." : "Projecting your cash…"}
-              go={(next) => { if (next === "wallet") setFilter(""); go(next); }} chooseEntry={chooseEntry} acknowledge={acknowledge} reconcile={(account) => setModal({ account })} />}
-            {destination === "inbox" && <InboxView inbox={inbox.data} loading={inbox.isFetching} failed={inbox.isError || offline} wallet={wallet} queue={queue}
-              labels={queue.map(({ mutation }) => pendingLabel(mutation))} submit={submit} go={go} chooseEntry={chooseEntry} review={(decision) => void review(decision)} />}
-            {destination === "autopilot" && <Autopilot owner={user.id} wallet={wallet} offline={offline} submit={submit} />}
-            {destination === "decisions" && <DecisionLab owner={user.id} wallet={wallet} currency={currency} offline={offline} submit={submit}
-              payday={currentForecast?.events.find((event) => event.kind === "paycheck")?.date} />}
-            {destination === "wallet" && <div className="wallet-grid">
-              <section className="panel"><header className="panel-header"><h2>Accounts</h2></header><AccountRows accounts={accounts} reconcile={(account) => setModal({ account })} /></section>
-              <section className="panel">
-                <header className="panel-header"><h2>Ledger</h2><span className="muted">{visible.length} entries</span></header>
-                <div className="ledger-filters">
-                  <label className="filter-box"><Search size={16} /><input type="search" value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Search transactions" placeholder="Search transactions" /></label>
-                  <select value={entryFilter} onChange={(event) => setEntryFilter(event.target.value)} aria-label="Filter transaction type"><option value="">All types</option>
-                    {Object.entries(entryNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
-                </div>
-                <EntryRows accounts={accounts} entries={visible} choose={chooseEntry} />
-              </section>
-            </div>}
-            {destination === "paycheques" && <Paycheques owner={user.id} wallet={wallet} submit={submit} offline={offline} />}
-            {destination === "work" && <Work plans={plans} accounts={accounts} forecast={forecast.data?.currency === "CAD" ? forecast.data : undefined}
-              loading={forecast.isFetching} submit={submit} />}
-            {destination === "future" && <ForecastView forecast={forecast.data} currency={currency} loading={forecast.isFetching} offline={offline || forecast.isError}
-              horizon={horizon} setHorizon={setHorizon} acknowledge={acknowledge} obligations={plans.obligations}
-              accounts={accounts.filter((account) => account.kind !== "credit")} submit={submit} />}
-            {destination === "multiverse" && <Multiverse owner={user.id} wallet={wallet} currency={currency} offline={offline} submit={submit} openBills={() => go("future")} />}
-            {destination === "chronos" && <Chronos owner={user.id} wallet={wallet} currency={currency} offline={offline} chooseEntry={chooseEntry} go={go} />}
-          </>}
-      </div>
-    </main>
+        {!wallet ? <section className="pane opening" aria-labelledby="opening-heading">
+          <h2 id="opening-heading">{sync.isError ? "Wallet unavailable" : "Opening your wallet"}</h2>
+          <p>{sync.isError ? "Connect to Barya to load your financial records." : "Fetching your accounts and ledger…"}</p>
+          {sync.isError && !authExpired ? <button className="button button-outline" onClick={() => void sync.refetch()}>Try again</button> : !sync.isError && <Skeleton lines={5} label="Loading wallet" />}
+        </section> : <div className={`view view-${destination}`} key={destination}>
+          {destination === "overview" && <Today wallet={wallet} currency={currency} forecast={currentForecast} inbox={inbox.data} queue={queue}
+            forecastNote={offline || forecast.isError ? "Forecasts need a connection; your saved ledger is still here." : "Projecting your cash…"}
+            go={(next) => { if (next === "wallet") setFilter(""); go(next); }} chooseEntry={setModal} acknowledge={acknowledge} reconcile={(account) => setModal({ account })} />}
+          {destination === "inbox" && <InboxView inbox={inbox.data} loading={inbox.isFetching} failed={inbox.isError || offline} wallet={wallet} queue={queue}
+            labels={queue.map(({ mutation }) => pendingLabel(mutation))} submit={submit} go={go} chooseEntry={setModal} review={(decision) => void review(decision)} />}
+          {destination === "autopilot" && <Autopilot owner={user.id} wallet={wallet} offline={offline} submit={submit} />}
+          {destination === "decisions" && <DecisionLab owner={user.id} wallet={wallet} currency={currency} offline={offline} submit={submit}
+            payday={currentForecast?.events.find((event) => event.kind === "paycheck")?.date} />}
+          {destination === "wallet" && <Money accounts={accounts} entries={entries} filter={filter} setFilter={setFilter} entryFilter={entryFilter} setEntryFilter={setEntryFilter}
+            open={setModal} reconcile={(account) => setModal({ account })} addAccount={() => setModal("account")} submit={submit} day={day} failed={setMessage} />}
+          {destination === "paycheques" && <Paycheques owner={user.id} wallet={wallet} submit={submit} offline={offline} />}
+          {destination === "work" && <Work plans={plans} accounts={accounts} forecast={forecast.data?.currency === "CAD" ? forecast.data : undefined}
+            loading={forecast.isFetching} submit={submit} />}
+          {destination === "future" && <ForecastView owner={user.id} forecast={forecast.data} wallet={wallet} currency={currency} loading={forecast.isFetching} offline={offline || forecast.isError}
+            horizon={horizon} setHorizon={setHorizon} acknowledge={acknowledge} obligations={plans.obligations}
+            accounts={accounts.filter((account) => account.kind !== "credit")} submit={submit} />}
+          {destination === "multiverse" && <Multiverse owner={user.id} wallet={wallet} currency={currency} offline={offline} submit={submit} openBills={() => go("future")} />}
+          {destination === "chronos" && <Chronos owner={user.id} wallet={wallet} currency={currency} offline={offline} chooseEntry={setModal} go={go} />}
+        </div>}
+      </main>
+    </div>
+
     {(modal === "account" || modal === "expense") && <Dialog title={modal === "account" ? "Add account" : "New transaction"} close={() => setModal(undefined)}>
       <AddForm accounts={accounts} initialKind={modal} submit={submit} />
     </Dialog>}
-    {modal === "command" && <Dialog title="Find in Barya" close={() => setModal(undefined)}>
-      <div className="command-list"><label className="filter-box"><Search size={17} /><input autoFocus type="search" placeholder="Search transactions or go to a view" aria-label="Command search" value={commandFilter} onChange={(event) => setCommandFilter(event.target.value)} /></label>
-        {commands.filter(({ label }) => label.toLowerCase().includes(commandFilter.toLowerCase())).map(({ key, label, icon: Icon }) =>
-          <button key={key} onClick={() => go(key)}><Icon size={18} />{label}<ArrowRight size={16} /></button>)}
-        {wallet && commandFilter.trim() && <button onClick={() => { setFilter(commandFilter.trim()); setEntryFilter(""); go("wallet"); }}><Search size={18} />Search ledger for “{commandFilter.trim()}”<ArrowRight size={16} /></button>}
-      </div>
+    {modal === "command" && <Dialog title="Find in Barya" close={() => setModal(undefined)} className="palette">
+      <CommandPalette filter={commandFilter} setFilter={setCommandFilter} hasWallet={!!wallet} accounts={accounts.length > 0}
+        go={go} add={(kind) => setModal(kind)} search={(text) => { setFilter(text); setEntryFilter(""); go("wallet"); }} />
     </Dialog>}
     {reconciliation && <Dialog title={reconciliation.name} close={() => setModal(undefined)}>
       <Reconciliation account={reconciliation} owner={user.id} version={wallet?.version} />
     </Dialog>}
-    {detail && <Dialog title={detail.description} close={() => { setModal(undefined); setReversing(false); }}>
-      <div className="entry-detail">
-        <EntryAmount entry={detail} />
-        <dl><div><dt>Type</dt><dd>{entryNames[detail.kind]}</dd></div><div><dt>Date</dt><dd>{dateLabel(detail.date)}</dd></div>
-          <div><dt>Account</dt><dd>{accounts.find(({ id }) => id === detail.accountId)?.name}</dd></div>
-          {detail.counterpartyId && <div><dt>To account</dt><dd>{accounts.find(({ id }) => id === detail.counterpartyId)?.name}</dd></div>}</dl>
-        {wasReversed && <p className="muted">This entry has been reversed.</p>}
-        {!wasReversed && detail.kind !== "reversal" && detail.date <= day && (reversing ? <>
-          <p>Post a matching reversal dated today? The original entry stays in your ledger.</p>
-          <button className="button button-primary" onClick={() => void submit({ kind: "reverse", entryId: detail.id, date: day }).then(() => setReversing(false)).catch((error) => setMessage(error.message))}>Confirm reversal</button>
-        </> : <button className="button button-outline" onClick={() => setReversing(true)}>Reverse entry</button>)}
-      </div>
+    {detail && <Dialog title={detail.description} close={() => setModal(undefined)}>
+      <EntryInspector key={detail.id} entry={detail} accounts={accounts} entries={entries} day={day} submit={submit} failed={setMessage} />
     </Dialog>}
+  </div>;
+}
+
+/** ⌘K: jump to any view, start an action, or search the ledger. ↑/↓ move between results. */
+function CommandPalette({ filter, setFilter, hasWallet, accounts, go, add, search }: {
+  filter: string; setFilter: (value: string) => void; hasWallet: boolean; accounts: boolean; go: (destination: Destination) => void;
+  add: (kind: "expense" | "account") => void; search: (text: string) => void;
+}) {
+  const query = filter.trim().toLowerCase();
+  const places = destinations.map((item) => {
+    const workspace = navigation.find(({ key }) => key === pageOf(item.key))!;
+    const root = navigation.some(({ key }) => key === item.key);
+    return { ...item, label: root ? workspace.label : item.label, context: workspace.label, shortcut: root ? String(navigation.indexOf(workspace) + 1) : undefined };
+  }).filter(({ label, context }) => `${label} ${context}`.toLowerCase().includes(query));
+  const actions = hasWallet ? [
+    ...(accounts ? [{ key: "expense" as const, label: "Add transaction" }] : []), { key: "account" as const, label: "Add account" },
+  ].filter(({ label }) => label.toLowerCase().includes(query)) : [];
+  const keys = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const items = [...event.currentTarget.querySelectorAll<HTMLElement>("input, .command-item")];
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    items[Math.min(items.length - 1, Math.max(0, at + (event.key === "ArrowDown" ? 1 : -1)))]?.focus();
+    event.preventDefault();
+  };
+  return <div className="command" onKeyDown={keys}>
+    <label className="search-field command-search"><Search size={16} strokeWidth={1.5} aria-hidden="true" />
+      <input autoFocus type="search" placeholder="Search transactions or go to a view" aria-label="Command search" value={filter} onChange={(event) => setFilter(event.target.value)}
+        onKeyDown={(event) => { if (event.key === "Enter" && hasWallet && filter.trim()) search(filter.trim()); }} /></label>
+    {places.length > 0 && <div className="command-group"><p className="inst">Go to</p>
+      {places.map(({ key, label, context, icon: Icon, shortcut }) => <button key={key} type="button" className="command-item" onClick={() => go(key)}>
+        <Icon size={16} strokeWidth={1.5} aria-hidden="true" /><span>{label}</span>{context !== label && <span className="inst">{context}</span>}
+        {shortcut ? <kbd aria-hidden="true">{shortcut}</kbd> : <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />}</button>)}</div>}
+    {actions.length > 0 && <div className="command-group"><p className="inst">Actions</p>
+      {actions.map(({ key, label }) => <button key={key} type="button" className="command-item" onClick={() => add(key)}><Plus size={16} strokeWidth={1.5} aria-hidden="true" /><span>{label}</span></button>)}</div>}
+    {hasWallet && query && <div className="command-group"><p className="inst">Ledger</p>
+      <button type="button" className="command-item" onClick={() => search(filter.trim())}><Search size={16} strokeWidth={1.5} aria-hidden="true" /><span>Search ledger for “{filter.trim()}”</span><kbd aria-hidden="true">↵</kbd></button></div>}
   </div>;
 }
 
