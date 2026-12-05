@@ -95,7 +95,7 @@ export function Work({ plans, accounts, forecast, submit, loading }: {
       <div className="work-actions">
         <button className="text-button" onClick={() => setDialog("terms")}>Edit terms</button>
         {!salary && <button className="button button-outline" onClick={() => setDialog("import")}><Upload size={16} strokeWidth={1.5} aria-hidden="true" /> Import calendar</button>}
-        {!salary && <button className="button button-primary" onClick={() => setDialog("shift")}><CalendarPlus size={16} strokeWidth={1.5} aria-hidden="true" /> Add shift</button>}
+        {!salary && <button className="button button-outline" onClick={() => setDialog("shift")}><CalendarPlus size={16} strokeWidth={1.5} aria-hidden="true" /> Add shift</button>}
       </div>
     </section>
 

@@ -54,7 +54,10 @@ export function InboxView({ inbox, loading, failed, wallet, queue, labels, submi
   });
   const open = findings.filter((finding) => finding.status === "open");
   const closed = findings.filter((finding) => finding.status !== "open");
-  const [expanded, setExpanded] = useState<string | undefined>(() => open[0]?.fingerprint);
+  // Until the person chooses, the first open finding is expanded, including when the inbox loads after the view.
+  const [picked, setExpanded] = useState<string | null>();
+  if (picked === undefined && open.length) setExpanded(open[0].fingerprint);
+  const expanded = picked ?? undefined;
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [settings, setSettings] = useState(false);
   const [sent, setSent] = useState<Set<string>>(new Set());
@@ -114,7 +117,7 @@ export function InboxView({ inbox, loading, failed, wallet, queue, labels, submi
             }}>Dismiss {chosen.length || ""} selected</button>
           </div>}
           <ol className="finding-list">{group.map((finding) => <FindingRow key={finding.fingerprint} finding={finding} entries={entries}
-            open={expanded === finding.fingerprint} toggle={() => setExpanded(expanded === finding.fingerprint ? undefined : finding.fingerprint)}
+            open={expanded === finding.fingerprint} toggle={() => setExpanded(expanded === finding.fingerprint ? null : finding.fingerprint)}
             selectable={key === "info"} selected={selected.has(finding.fingerprint)} select={(on) => {
               const next = new Set(selected);
               if (on) next.add(finding.fingerprint); else next.delete(finding.fingerprint);

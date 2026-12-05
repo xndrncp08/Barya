@@ -289,7 +289,7 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
 
   return <div className="desk">
     <a className="skip-link" href="#content">Skip to content</a>
-    <aside className="rail">
+    <div className="rail">
       <a href="/workspace" className="rail-mark" aria-label="Barya overview" onClick={(event) => { event.preventDefault(); go("overview"); }}><OrbitMark size={28} /></a>
       <nav aria-label="Workspace" className="rail-nav" style={{ "--index": pageIndex } as React.CSSProperties}>
         <span className="rail-thumb" aria-hidden="true" />
@@ -298,7 +298,7 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
             onClick={(event) => { event.preventDefault(); go(key); }}><Icon size={20} strokeWidth={1.5} aria-hidden="true" /><span className="rail-label">{label}</span><kbd aria-hidden="true">{index + 1}</kbd></a>)}
       </nav>
       <div className="rail-foot">{user.demo && <span className="unit">Sample</span>}{accountTrigger}</div>
-    </aside>
+    </div>
     <div id="account-menu" popover="auto" className="popover account-menu">
       <p className="inst">Signed in{user.demo ? " to the sample workspace" : ""}</p>
       {user.email && <p className="account-email">{user.email}</p>}
@@ -313,8 +313,8 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
           <time className="topbar-date inst" dateTime={day}>{new Intl.DateTimeFormat("en-CA", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`))}</time>
           <span className="topbar-spacer" />
           <StatusIndicator state={syncState} label={syncLabel} pending={pending} />
-          <button className="search-trigger" onClick={openCommand} aria-label="Search or jump to" aria-keyshortcuts="Meta+K Control+K">
-            <Search size={16} strokeWidth={1.5} aria-hidden="true" /><span className="search-label" aria-hidden="true">Search or jump to</span><kbd aria-hidden="true">⌘K</kbd>
+          <button className="search-trigger" onClick={openCommand} aria-keyshortcuts="Meta+K Control+K">
+            <Search size={16} strokeWidth={1.5} aria-hidden="true" /><span className="search-label">Search or jump to</span><kbd aria-hidden="true">⌘K</kbd>
           </button>
           <span className="topbar-account">{accountTrigger}</span>
           <button className="button button-primary top-add" disabled={!wallet} onClick={() => wallet && setModal(accounts.length ? "expense" : "account")}>
@@ -323,8 +323,8 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
         <div className="topbar-sub">
           <Tabs label={`${active.label} views`} current={destination} onSelect={(key) => go(key as Destination)}
             items={views[page].map(({ key, label }) => ({ key, label, href: href(key), ...(key === "inbox" && inboxCount !== undefined ? { count: inboxCount } : {}) }))} />
-          {(page === "overview" || page === "future") && destination !== "inbox" && <label className="currency-picker"><span className="inst">Currency</span>
-            <select value={currency} onChange={(event) => setCurrency(event.target.value as Currency)}>{currencies.map((unit) => <option key={unit}>{unit}</option>)}</select></label>}
+          {(page === "overview" || page === "future") && destination !== "inbox" && <label className="currency-picker"><span className="inst" aria-hidden="true">Currency</span>
+            <select aria-label="Currency" value={currency} onChange={(event) => setCurrency(event.target.value as Currency)}>{currencies.map((unit) => <option key={unit}>{unit}</option>)}</select></label>}
         </div>
       </header>
 

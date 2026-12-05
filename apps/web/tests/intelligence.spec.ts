@@ -23,7 +23,7 @@ async function open(page: Page, hash: string) {
 
 test("Today drills from each figure to its source records", async ({ page }, info) => {
   await openSample(page);
-  const briefing = page.getByRole("region", { name: /Before payday/ });
+  const briefing = page.getByRole("region", { name: /before payday/i });
   await expect(briefing.getByText("Method:", { exact: false })).toBeVisible();
   expect(await axe(page)).toEqual([]);
   await capture(page, info.outputPath("today"));
@@ -211,13 +211,15 @@ test("Autopilot previews a rule, runs it once and reports the envelope", async (
   const rule = page.getByRole("region", { name: "Rules" }).getByRole("listitem").filter({ hasText: `Treats ${tag}` });
   await expect(rule.getByText("Off")).toBeVisible({ timeout: 15_000 });
 
-  await rule.getByRole("button", { name: "Preview and enable" }).click();
+  // The rule previews while it is still off; nothing is enabled until the person confirms.
+  await rule.getByRole("button", { name: "Preview" }).click();
   const review = page.getByRole("region", { name: `Dry run: Treats ${tag}` });
   await expect(review.getByText("it runs 1 time now", { exact: false })).toBeVisible({ timeout: 15_000 });
   await expect(review.getByText(`Treats ${tag}: $2.00`)).toBeVisible();
   await capture(page, info.outputPath("autopilot"));
-  await review.getByRole("button", { name: "Keep enabled and run" }).click();
-  await expect(page.getByText(/Autopilot ran 1 time/)).toBeVisible();
+  await expect(rule.getByText("Off")).toBeVisible();
+  await review.getByRole("button", { name: "Enable and run" }).click();
+  await expect(page.getByText(/Autopilot ran 1 time/)).toBeVisible({ timeout: 15_000 });
   const history = page.getByRole("region", { name: "History" });
   await expect(history.getByText("Succeeded").first()).toBeVisible();
   await expect(history.getByText("Driftwood Coffee").first()).toBeVisible();

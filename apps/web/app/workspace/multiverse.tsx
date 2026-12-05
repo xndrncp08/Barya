@@ -82,13 +82,13 @@ export function Multiverse({ owner, wallet, currency, offline, submit, openBills
   return <div className="multiverse">
     <section className="pane lineage" aria-labelledby="lineage-heading">
       <header className="pane-head"><h2 id="lineage-heading">Branches</h2>
-        <button className="button button-primary" onClick={() => setNaming({ title: "New scenario", scenario: fresh({}) })}><Plus size={16} /> New scenario</button></header>
+        <button className="button button-outline" onClick={() => setNaming({ title: "New scenario", scenario: fresh({}) })}><Plus size={16} /> New scenario</button></header>
       <LineageGraph rows={rows} focus={focus} ids={ids} color={color} choose={setFocus} toggle={toggle} />
       <label className="check archived-toggle"><input type="checkbox" checked={archived} onChange={(event) => setArchived(event.target.checked)} />Show archived</label>
     </section>
 
     <section className="pane compare" aria-labelledby="compare-heading">
-      <header className="pane-head"><h2 id="compare-heading">Compare</h2><UnitTag tone="hypothetical">Hypothetical</UnitTag>
+      <header className="pane-head"><h2 id="compare-heading">Compare <UnitTag tone="hypothetical">Hypothetical</UnitTag></h2>
         <SegmentedControl label="Horizon" value={days} onChange={setDays} options={[90, 180, 365].map((value) => ({ value, label: value === 365 ? "1Y" : `${value}D` }))} /></header>
       {result.isError ? <p className="empty" role="alert">{offline ? "Reconnect to project scenarios. Saved scenarios stay on this device." : result.error.message}</p> :
         !data ? <Skeleton lines={4} label="Projecting branches" /> : <>

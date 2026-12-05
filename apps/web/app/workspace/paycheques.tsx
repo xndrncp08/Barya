@@ -114,7 +114,7 @@ export function ReviewRow({ item, entries, busy, employers, explain, confirm, un
         <Deposits ids={candidate.entryIds} entries={entries} />
         <ul className="reasons">{candidate.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
         <div className="candidate-actions">
-          <button className="button button-primary" disabled={busy} onClick={() => void confirm(candidate, "matched")}>Confirm match</button>
+          <button className="button button-outline" disabled={busy} onClick={() => void confirm(candidate, "matched")}>Confirm match</button>
           <button className="text-button" disabled={busy} onClick={() => void confirm(candidate, "rejected")}>Not this deposit</button>
         </div>
       </li>)}

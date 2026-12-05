@@ -94,7 +94,7 @@ export function Autopilot({ owner, wallet, offline, submit }: { owner: string; w
 
     <section className="pane autopilot-rules" aria-labelledby="rules-heading">
       <header className="pane-head"><h2 id="rules-heading">Rules</h2>
-        <button className="button button-primary" onClick={() => setEditing({ id: crypto.randomUUID(), name: "", enabled: false, since: wallet.version, trigger: { kind: "paycheque_reconciled" }, conditions: [], actions: [{ kind: "allocate", envelope: "", mode: "percent", amount: "10" }] })}><Plus size={16} strokeWidth={1.5} aria-hidden="true" /> New rule</button></header>
+        <button className="button button-outline" onClick={() => setEditing({ id: crypto.randomUUID(), name: "", enabled: false, since: wallet.version, trigger: { kind: "paycheque_reconciled" }, conditions: [], actions: [{ kind: "allocate", envelope: "", mode: "percent", amount: "10" }] })}><Plus size={16} strokeWidth={1.5} aria-hidden="true" /> New rule</button></header>
       {!state.data ? (offline || state.isError ? <EmptyState>{offline ? "Reconnect to manage Autopilot." : state.error?.message}</EmptyState> : <Skeleton lines={3} label="Loading rules" />) :
         !rules.length ? <EmptyState>No rules yet. A rule pairs a trigger with optional conditions and one or more actions.</EmptyState> :
         <ul className="rule-list">{rules.map((rule) => <li key={rule.id} className={rule.enabled ? "enabled" : "disabled"}>
