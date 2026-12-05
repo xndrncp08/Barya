@@ -4,7 +4,7 @@
 
 Barya is a personal finance workspace with a Next.js web app and a native SwiftUI app. Both connect to one Go API and one PostgreSQL ledger.
 
-The current build supports accounts, income, expenses, same-currency transfers, reversals, historical statements, and read-only scenario comparisons. Both apps save supported wallet changes locally and retry when they reconnect. The implementation and remaining product phases are tracked in [Build state](docs/BUILD_STATE.md).
+The current build supports accounts, income, expenses, same-currency transfers, reversals, historical statements and read-only scenario comparisons. It also connects work to money: Alberta hourly shifts produce estimated paycheques under published CRA payroll rules, and those feed a reproducible cash forecast that explains what changed and why. Both apps save supported wallet changes locally and retry when they reconnect. The implementation and remaining product phases are tracked in [Build state](docs/BUILD_STATE.md).
 
 ## Start with synthetic data
 
@@ -39,6 +39,12 @@ npx playwright install chromium
 scripts/with-local-wallet.sh npm run test:e2e
 ```
 
-The [architecture and security notes](docs/ARCHITECTURE.md) explain financial rules, synchronization, and deployment boundaries. The [API contract](packages/api-contracts/barya.openapi.yaml) defines the shared requests. Regenerate TypeScript types with `npm run generate:api`. iOS uses typed Foundation requests against the same contract.
+The native UI tests share the synthetic API through the cross-device runner. A simulator keeps its encrypted cache per server origin, so use a new `BARYA_LOCAL_PORT` (or uninstall the app) after starting a fresh database:
+
+```sh
+BARYA_LOCAL_PORT=8870 scripts/with-local-wallet.sh scripts/verify-cross-device.sh <simulator-uuid>
+```
+
+The [architecture and security notes](docs/ARCHITECTURE.md) explain financial rules, payroll estimates, forecasting, synchronization and deployment boundaries. [Feature parity](docs/FEATURE_PARITY.md) tracks the web and iOS clients. The [API contract](packages/api-contracts/barya.openapi.yaml) defines the shared requests. Regenerate TypeScript types with `npm run generate:api`. iOS uses typed Foundation requests against the same contract.
 
 The [brand guide](assets/brand/README.md) records the status of the Orbit artwork and explains how to regenerate platform assets. [Third-party notices](docs/THIRD_PARTY_NOTICES.md) cover the dependencies and fonts used here.

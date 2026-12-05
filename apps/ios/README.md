@@ -31,6 +31,6 @@ xcodebuild -project apps/ios/Barya.xcodeproj -scheme Barya \
 
 Leave simulator signing enabled for Keychain tests. To regenerate the committed Xcode project after changing target membership, run `xcodegen generate --spec apps/ios/project.yml` with XcodeGen 2.49 or later.
 
-Chronos graphs recorded daily cash. Multiverse compares a baseline and a proposed purchase or deposit using the Go scenario endpoint. Selecting an account in Wallet opens a historical statement comparison. The two previews leave financial records unchanged and require an API connection.
+Work sets up an Alberta hourly job, records and removes shifts through the offline queue, and lists estimated paycheques calculated by the API. Chronos switches between recorded daily cash (History) and the server forecast (Future), which includes recurring bills and explains changes since the last revision this device reviewed. Chronos graphs recorded daily cash. Multiverse compares a baseline and a proposed purchase or deposit using the Go scenario endpoint. Selecting an account in Wallet opens a historical statement comparison. The two previews leave financial records unchanged and require an API connection.
 
 The checkout's [cross-device runner](../../README.md#start-with-synthetic-data) supplies a private synthetic API to the Simulator and keeps a web workspace open while the native UI test makes an account. The optional UI suite skips when that isolated API is absent.
