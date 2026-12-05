@@ -15,7 +15,7 @@ type planError string
 func (e planError) Error() string { return string(e) }
 
 var planTables = map[string]string{"employment": "employments", "shift": "shifts", "obligation": "obligations", "earning": "earnings",
-	"reconciliation": "paycheque_links", "statement": "pay_statements", "scenario": "scenarios", "settings": "settings"}
+	"reconciliation": "paycheque_links", "statement": "pay_statements", "scenario": "scenarios", "settings": "settings", "automation": "settings"}
 
 func jsonText(value any) (string, error) {
 	data, err := json.Marshal(value)
@@ -66,6 +66,8 @@ func postPlan(ctx context.Context, tx pgx.Tx, userID string, version int64, requ
 		return postScenario(ctx, tx, userID, version, request.Scenario)
 	case "alert":
 		return postSetting(ctx, tx, userID, version, "alert", request.Alert.ID, request.Alert)
+	case "automation":
+		return postSetting(ctx, tx, userID, version, "automation", request.Automation.ID, request.Automation)
 	case "preferences":
 		return postSetting(ctx, tx, userID, version, "preferences", preferencesID, request.Preferences)
 	case "earning":

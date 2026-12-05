@@ -346,4 +346,56 @@ func TestShiftChangesPropagateToForecast(t *testing.T) {
 	if reran := sentinelResults.runs - runs; reran != 5 {
 		t.Fatalf("a shift change reran %d rules, want the 5 that read plans", reran)
 	}
+
+	// Autopilot: a dry run previews, a real run writes once, and reruns from any device do nothing.
+	autopilot := func(dry bool) autopilotResult {
+		t.Helper()
+		response := perform(h, http.MethodPost, "/v1/autopilot/run", "worker", fmt.Sprintf(`{"anchorDate":"2026-12-04","dryRun":%t}`, dry))
+		ok(response)
+		var result autopilotResult
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	v = current().Version
+	ok(submit("worker", 790, v, fmt.Sprintf(`"kind":"automation","automation":{"id":%q,"name":"Payday split","enabled":true,
+		"trigger":{"kind":"paycheque_reconciled"},"conditions":[],"actions":[
+		{"kind":"allocate","envelope":"Emergency fund","mode":"percent","amount":"10"},{"kind":"summary"}]}`, testID(790))))
+	ok(submit("worker", 791, v+1, fmt.Sprintf(`"kind":"automation","automation":{"id":%q,"name":"Coffee","enabled":true,
+		"trigger":{"kind":"transaction_recorded"},"conditions":[{"field":"description","op":"contains","value":"corner cafe"}],
+		"actions":[{"kind":"categorize","category":"Coffee"}]}`, testID(791))))
+	preview := autopilot(true)
+	if len(preview.Runs) != 3 || current().Version != v+2 {
+		t.Fatalf("dry run %+v wrote or missed runs", preview.Runs)
+	}
+	done := autopilot(false)
+	if len(done.Runs) != 3 || len(done.History) != 3 || done.WalletVersion != v+3 {
+		t.Fatalf("run %+v", done)
+	}
+	var allocated string
+	for _, e := range done.Envelopes {
+		if e.Name == "Emergency fund" {
+			allocated = e.Amount
+		}
+	}
+	if want := wireMoney((must(moneyMinor(expected.Amount)) + 5) / 10); allocated != want {
+		t.Fatalf("envelope %s, want 10%% of the deposit %s", allocated, want)
+	}
+	if again := autopilot(false); len(again.Runs) != 0 || again.WalletVersion != v+3 {
+		t.Fatalf("rerun executed %d runs", len(again.Runs))
+	}
+	// Categorizing writes no ledger entry, so the transaction rule cannot trigger itself.
+	if len(current().Entries) != len(start.Entries)+3 {
+		t.Fatalf("Autopilot created ledger entries")
+	}
+	forged := `"kind":"autopilot","runs":[{"id":"x","automationId":"y","status":"succeeded","records":[]}]`
+	if response := submit("worker", 792, v+3, forged); response.Code != http.StatusBadRequest {
+		t.Fatalf("a client wrote Autopilot runs directly: %d", response.Code)
+	}
+	var autopilotPage walletFeed
+	_ = json.Unmarshal(perform(h, http.MethodGet, fmt.Sprintf("/v1/wallet/feed?after=%d", v), "worker", "").Body.Bytes(), &autopilotPage)
+	if autopilotPage.PlanChanges != 3 {
+		t.Fatalf("feed accounted %d of 3 Autopilot and automation revisions", autopilotPage.PlanChanges)
+	}
 }

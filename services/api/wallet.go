@@ -66,6 +66,8 @@ type mutation struct {
 	Scenario        *savedScenario       `json:"scenario,omitempty"`
 	Alert           *alertState          `json:"alert,omitempty"`
 	Preferences     *sentinelPreferences `json:"preferences,omitempty"`
+	Automation      *automation          `json:"automation,omitempty"`
+	Runs            []autopilotRun       `json:"runs,omitempty"`
 	Retire          *retirement          `json:"retire,omitempty"`
 }
 
@@ -155,7 +157,7 @@ func (m *mutation) validate() (int64, error) {
 	}
 
 	nested := 0
-	for _, present := range []bool{m.Employment != nil, m.Shifts != nil, m.Obligation != nil, m.Earning != nil, m.Reconciliation != nil, m.Statement != nil, m.Scenario != nil, m.Alert != nil, m.Preferences != nil, m.Retire != nil} {
+	for _, present := range []bool{m.Employment != nil, m.Shifts != nil, m.Obligation != nil, m.Earning != nil, m.Reconciliation != nil, m.Statement != nil, m.Scenario != nil, m.Alert != nil, m.Preferences != nil, m.Automation != nil, m.Runs != nil, m.Retire != nil} {
 		if present {
 			nested++
 		}
@@ -246,6 +248,11 @@ func (m *mutation) validate() (int64, error) {
 			return 0, errors.New("send the finding decision")
 		}
 		return 0, m.Alert.validate()
+	case "automation":
+		if m.Automation == nil {
+			return 0, errors.New("send the automation")
+		}
+		return 0, m.Automation.validate()
 	case "preferences":
 		if m.Preferences == nil {
 			return 0, errors.New("send the Sentinel preferences")

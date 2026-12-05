@@ -286,6 +286,32 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Inbox'}
         default: {$ref: '#/components/responses/ApiError'}
+  /v1/autopilot/run:
+    post:
+      operationId: runAutopilot
+      description: >-
+        Evaluates enabled automations against events since each rule's start revision. A dry run returns the
+        runs without writing. A real run writes them as one server-authored wallet revision; each (rule, event)
+        pair executes once. Actions only create virtual records (envelope allocations, categories, inbox items)
+        and never move money or create ledger entries.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [anchorDate]
+              properties:
+                anchorDate: {type: string, format: date}
+                dryRun: {type: boolean, default: false}
+                automationId: {type: string, format: uuid, description: Limit the run to one automation}
+      responses:
+        '200':
+          description: Runs, history, envelopes and rules
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AutopilotResult'}
+        default: {$ref: '#/components/responses/ApiError'}
 components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
@@ -540,7 +566,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         expectedVersion: {type: integer, minimum: 0}
-        kind: {type: string, enum: [account, expense, income, transfer, reverse, employment, shift, obligation, earning, reconciliation, statement, scenario, alert, preferences, retire]}
+        kind: {type: string, enum: [account, expense, income, transfer, reverse, employment, shift, obligation, earning, reconciliation, statement, scenario, alert, preferences, automation, retire]}
         name: {type: string}
         accountKind: {$ref: '#/components/schemas/AccountKind'}
         currency: {$ref: '#/components/schemas/Currency'}
@@ -571,11 +597,12 @@ components:
             status: {type: string, enum: [open, dismissed, snoozed, resolved]}
             until: {type: string, format: date, description: Required when snoozed}
         preferences: {$ref: '#/components/schemas/SentinelPreferences'}
+        automation: {$ref: '#/components/schemas/Automation'}
         retire:
           type: object
           required: [kind, id]
           properties:
-            kind: {type: string, enum: [employment, shift, obligation, earning, reconciliation, statement, scenario]}
+            kind: {type: string, enum: [employment, shift, obligation, earning, reconciliation, statement, scenario, automation]}
             id: {type: string, format: uuid}
     PaychequeLink:
       type: object
@@ -891,6 +918,93 @@ components:
               description: {type: string}
               amount: {$ref: '#/components/schemas/Amount'}
         preferences: {$ref: '#/components/schemas/SentinelPreferences'}
+        automations:
+          type: array
+          description: Inbox messages created by recent Autopilot runs
+          items: {$ref: '#/components/schemas/AutopilotRecord'}
+    Automation:
+      type: object
+      required: [id, name, enabled, trigger, conditions, actions]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, maxLength: 80}
+        enabled: {type: boolean, description: Rules run only when the user has enabled them}
+        since: {type: integer, minimum: 0, description: Only events after this wallet revision trigger the rule}
+        trigger:
+          type: object
+          required: [kind]
+          properties:
+            kind: {type: string, enum: [paycheque_reconciled, shift_changed, transaction_recorded, bill_upcoming, balance_below, savings_milestone]}
+            days: {type: integer, minimum: 1, maximum: 60}
+            threshold: {$ref: '#/components/schemas/Amount'}
+        conditions:
+          type: array
+          maxItems: 8
+          items:
+            type: object
+            required: [field, op, value]
+            properties:
+              field: {type: string, enum: [amount, description]}
+              op: {type: string, enum: [gt, lt, contains, equals]}
+              value: {type: string}
+        actions:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            type: object
+            required: [kind]
+            properties:
+              kind: {type: string, enum: [allocate, reserve_bills, categorize, summary, inbox_item, notify]}
+              envelope: {type: string}
+              mode: {type: string, enum: [fixed, percent]}
+              amount: {type: string}
+              category: {type: string}
+              title: {type: string}
+              days: {type: integer, minimum: 1, maximum: 31}
+    AutopilotRecord:
+      type: object
+      required: [kind]
+      properties:
+        kind: {type: string, enum: [allocation, category, inbox]}
+        envelope: {type: string}
+        amount: {$ref: '#/components/schemas/Amount'}
+        entryId: {type: string, format: uuid}
+        category: {type: string}
+        title: {type: string}
+        detail: {type: string}
+        notify: {type: boolean}
+    AutopilotRun:
+      type: object
+      required: [id, automationId, automation, triggerKey, trigger, status, records, revision]
+      properties:
+        id: {type: string, format: uuid}
+        automationId: {type: string, format: uuid}
+        automation: {type: string}
+        triggerKey: {type: string}
+        trigger: {type: string}
+        status: {type: string, enum: [succeeded, failed]}
+        error: {type: string}
+        records: {type: array, items: {$ref: '#/components/schemas/AutopilotRecord'}}
+        revision: {type: integer}
+    AutopilotResult:
+      type: object
+      required: [walletVersion, calculationVersion, dryRun, runs, history, envelopes, rules]
+      properties:
+        walletVersion: {type: integer}
+        calculationVersion: {type: string, const: autopilot-v1}
+        dryRun: {type: boolean}
+        runs: {type: array, items: {$ref: '#/components/schemas/AutopilotRun'}}
+        history: {type: array, maxItems: 50, items: {$ref: '#/components/schemas/AutopilotRun'}}
+        envelopes:
+          type: array
+          items:
+            type: object
+            required: [name, amount]
+            properties:
+              name: {type: string}
+              amount: {$ref: '#/components/schemas/Amount'}
+        rules: {type: array, items: {$ref: '#/components/schemas/Automation'}}
     ForecastRequest:
       type: object
       required: [currency, anchorDate, days]

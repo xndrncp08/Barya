@@ -58,6 +58,7 @@ type inboxResult struct {
 	Paycheques         []paychequeReview   `json:"paycheques"`
 	Bills              []inboxBill         `json:"bills"`
 	Preferences        sentinelPreferences `json:"preferences"`
+	Automations        []autopilotRecord   `json:"automations"`
 }
 
 func (s walletStore) inbox(ctx context.Context, userID, anchorDate string) (inboxResult, error) {
@@ -72,13 +73,24 @@ func (s walletStore) inbox(ctx context.Context, userID, anchorDate string) (inbo
 	defer tx.Rollback(ctx)
 	// Read at the version Sentinel evaluated, so the inbox is one consistent picture.
 	result := inboxResult{WalletVersion: version, CalculationVersion: sentinelVersion, AnchorDate: anchorDate,
-		Findings: findings, Paycheques: []paychequeReview{}, Bills: []inboxBill{}}
+		Findings: findings, Paycheques: []paychequeReview{}, Bills: []inboxBill{}, Automations: []autopilotRecord{}}
 	if result.Findings == nil {
 		result.Findings = []finding{}
 	}
 	var states []alertState
 	if err := readSettings(ctx, tx, userID, version, &states, &result.Preferences); err != nil {
 		return inboxResult{}, err
+	}
+	automations, err := readAutopilot(ctx, tx, userID, version)
+	if err != nil {
+		return inboxResult{}, err
+	}
+	for _, run := range summarizeAutopilot(automations, version, false, nil).History[:min(20, len(automations.runs))] {
+		for _, record := range run.Records {
+			if record.Kind == "inbox" {
+				result.Automations = append(result.Automations, record)
+			}
+		}
 	}
 	review, err := s.reviewWithin(ctx, tx, userID, anchorDate, version)
 	if err != nil {

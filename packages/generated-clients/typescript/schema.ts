@@ -250,6 +250,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/autopilot/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Evaluates enabled automations against events since each rule's start revision. A dry run returns the runs without writing. A real run writes them as one server-authored wallet revision; each (rule, event) pair executes once. Actions only create virtual records (envelope allocations, categories, inbox items) and never move money or create ledger entries. */
+        post: operations["runAutopilot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -498,7 +515,7 @@ export interface components {
             id: string;
             expectedVersion: number;
             /** @enum {string} */
-            kind: "account" | "expense" | "income" | "transfer" | "reverse" | "employment" | "shift" | "obligation" | "earning" | "reconciliation" | "statement" | "scenario" | "alert" | "preferences" | "retire";
+            kind: "account" | "expense" | "income" | "transfer" | "reverse" | "employment" | "shift" | "obligation" | "earning" | "reconciliation" | "statement" | "scenario" | "alert" | "preferences" | "automation" | "retire";
             name?: string;
             accountKind?: components["schemas"]["AccountKind"];
             currency?: components["schemas"]["Currency"];
@@ -532,9 +549,10 @@ export interface components {
                 until?: string;
             };
             preferences?: components["schemas"]["SentinelPreferences"];
+            automation?: components["schemas"]["Automation"];
             retire?: {
                 /** @enum {string} */
-                kind: "employment" | "shift" | "obligation" | "earning" | "reconciliation" | "statement" | "scenario";
+                kind: "employment" | "shift" | "obligation" | "earning" | "reconciliation" | "statement" | "scenario" | "automation";
                 /** Format: uuid */
                 id: string;
             };
@@ -841,6 +859,80 @@ export interface components {
                 amount: components["schemas"]["Amount"];
             }[];
             preferences: components["schemas"]["SentinelPreferences"];
+            /** @description Inbox messages created by recent Autopilot runs */
+            automations?: components["schemas"]["AutopilotRecord"][];
+        };
+        Automation: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Rules run only when the user has enabled them */
+            enabled: boolean;
+            /** @description Only events after this wallet revision trigger the rule */
+            since?: number;
+            trigger: {
+                /** @enum {string} */
+                kind: "paycheque_reconciled" | "shift_changed" | "transaction_recorded" | "bill_upcoming" | "balance_below" | "savings_milestone";
+                days?: number;
+                threshold?: components["schemas"]["Amount"];
+            };
+            conditions: {
+                /** @enum {string} */
+                field: "amount" | "description";
+                /** @enum {string} */
+                op: "gt" | "lt" | "contains" | "equals";
+                value: string;
+            }[];
+            actions: {
+                /** @enum {string} */
+                kind: "allocate" | "reserve_bills" | "categorize" | "summary" | "inbox_item" | "notify";
+                envelope?: string;
+                /** @enum {string} */
+                mode?: "fixed" | "percent";
+                amount?: string;
+                category?: string;
+                title?: string;
+                days?: number;
+            }[];
+        };
+        AutopilotRecord: {
+            /** @enum {string} */
+            kind: "allocation" | "category" | "inbox";
+            envelope?: string;
+            amount?: components["schemas"]["Amount"];
+            /** Format: uuid */
+            entryId?: string;
+            category?: string;
+            title?: string;
+            detail?: string;
+            notify?: boolean;
+        };
+        AutopilotRun: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            automationId: string;
+            automation: string;
+            triggerKey: string;
+            trigger: string;
+            /** @enum {string} */
+            status: "succeeded" | "failed";
+            error?: string;
+            records: components["schemas"]["AutopilotRecord"][];
+            revision: number;
+        };
+        AutopilotResult: {
+            walletVersion: number;
+            /** @constant */
+            calculationVersion: "autopilot-v1";
+            dryRun: boolean;
+            runs: components["schemas"]["AutopilotRun"][];
+            history: components["schemas"]["AutopilotRun"][];
+            envelopes: {
+                name: string;
+                amount: components["schemas"]["Amount"];
+            }[];
+            rules: components["schemas"]["Automation"][];
         };
         ForecastRequest: {
             currency: components["schemas"]["Currency"];
@@ -1433,6 +1525,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Inbox"];
+                };
+            };
+            default: components["responses"]["ApiError"];
+        };
+    };
+    runAutopilot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date */
+                    anchorDate: string;
+                    /** @default false */
+                    dryRun?: boolean;
+                    /**
+                     * Format: uuid
+                     * @description Limit the run to one automation
+                     */
+                    automationId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Runs, history, envelopes and rules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutopilotResult"];
                 };
             };
             default: components["responses"]["ApiError"];

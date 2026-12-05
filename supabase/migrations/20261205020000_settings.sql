@@ -1,10 +1,11 @@
--- User decisions about Sentinel findings (dismissed, snoozed, resolved) and Sentinel preferences.
--- Versioned like plans so every device converges and earlier states remain inspectable.
+-- User decisions about Sentinel findings, Sentinel preferences, Autopilot rules and the virtual records
+-- Autopilot runs produce (allocations, categories, inbox items). Versioned like plans so every device
+-- converges and earlier states remain inspectable. None of these records move money.
 
 alter table barya.mutations drop constraint mutations_kind_check;
 alter table barya.mutations add constraint mutations_kind_check check (
     kind in ('account', 'expense', 'income', 'transfer', 'reverse', 'employment', 'shift', 'obligation', 'earning',
-             'reconciliation', 'statement', 'scenario', 'alert', 'preferences', 'retire')
+             'reconciliation', 'statement', 'scenario', 'alert', 'preferences', 'automation', 'autopilot', 'retire')
 );
 
 create table barya.settings (
@@ -12,7 +13,7 @@ create table barya.settings (
     id uuid not null,
     valid_from bigint not null,
     valid_to bigint check (valid_to > valid_from),
-    kind text not null check (kind in ('alert', 'preferences')),
+    kind text not null check (kind in ('alert', 'preferences', 'automation', 'run')),
     definition jsonb not null check (jsonb_typeof(definition) = 'object'),
     primary key (user_id, id, valid_from),
     foreign key (user_id, valid_from) references barya.mutations (user_id, version),
