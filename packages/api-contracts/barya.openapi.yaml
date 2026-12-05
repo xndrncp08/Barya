@@ -262,6 +262,30 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/DecisionResult'}
         default: {$ref: '#/components/responses/ApiError'}
+  /v1/inbox:
+    post:
+      operationId: financialInbox
+      description: >-
+        Sentinel findings with the user's decisions applied, paycheques with candidate deposits, and bills due
+        in the next seven days, all read at one wallet version. Findings are recomputed only for rules whose
+        inputs changed since the previous evaluation. Clients add their own local items (queued changes,
+        sync conflicts).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [anchorDate]
+              properties:
+                anchorDate: {type: string, format: date}
+      responses:
+        '200':
+          description: Financial inbox
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Inbox'}
+        default: {$ref: '#/components/responses/ApiError'}
 components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
@@ -516,7 +540,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         expectedVersion: {type: integer, minimum: 0}
-        kind: {type: string, enum: [account, expense, income, transfer, reverse, employment, shift, obligation, earning, reconciliation, statement, scenario, retire]}
+        kind: {type: string, enum: [account, expense, income, transfer, reverse, employment, shift, obligation, earning, reconciliation, statement, scenario, alert, preferences, retire]}
         name: {type: string}
         accountKind: {$ref: '#/components/schemas/AccountKind'}
         currency: {$ref: '#/components/schemas/Currency'}
@@ -538,6 +562,15 @@ components:
         reconciliation: {$ref: '#/components/schemas/PaychequeLink'}
         statement: {$ref: '#/components/schemas/PayStatement'}
         scenario: {$ref: '#/components/schemas/Scenario'}
+        alert:
+          type: object
+          description: The user's decision about a finding; the server derives the record ID from the fingerprint.
+          required: [fingerprint, status]
+          properties:
+            fingerprint: {type: string, maxLength: 200}
+            status: {type: string, enum: [open, dismissed, snoozed, resolved]}
+            until: {type: string, format: date, description: Required when snoozed}
+        preferences: {$ref: '#/components/schemas/SentinelPreferences'}
         retire:
           type: object
           required: [kind, id]
@@ -600,57 +633,58 @@ components:
         anchorDate: {type: string, format: date}
         paycheques:
           type: array
+          items: {$ref: '#/components/schemas/PaychequeStatus'}
+    PaychequeStatus:
+      type: object
+      required: [employmentId, employer, periodStart, periodEnd, payDate, expectedNet, status, candidates]
+      properties:
+        employmentId: {type: string, format: uuid}
+        employer: {type: string}
+        periodStart: {type: string, format: date}
+        periodEnd: {type: string, format: date}
+        payDate: {type: string, format: date}
+        expectedNet: {$ref: '#/components/schemas/Amount'}
+        status:
+          type: string
+          enum: [reconciled, candidates, upcoming, awaiting, missing]
+          description: awaiting covers three days after the pay date; missing follows with no candidate deposit
+        link:
+          type: object
+          required: [id, entryIds, actual, difference]
+          properties:
+            id: {type: string, format: uuid}
+            entryIds: {type: array, items: {type: string, format: uuid}}
+            actual: {$ref: '#/components/schemas/Amount'}
+            difference: {allOf: [{$ref: '#/components/schemas/Amount'}], description: Actual minus expected}
+        statement:
+          type: object
+          required: [statementId, lines]
+          properties:
+            statementId: {type: string, format: uuid}
+            lines:
+              type: array
+              items:
+                type: object
+                required: [name, expected, statement, flagged]
+                properties:
+                  name: {type: string}
+                  expected: {$ref: '#/components/schemas/Amount'}
+                  statement: {$ref: '#/components/schemas/Amount'}
+                  flagged: {type: boolean, description: Differs by more than $1.00 and 1%}
+        candidates:
+          type: array
+          maxItems: 5
           items:
             type: object
-            required: [employmentId, employer, periodStart, periodEnd, payDate, expectedNet, status, candidates]
+            required: [entryIds, actual, difference, dayOffset, score, confidence, reasons]
             properties:
-              employmentId: {type: string, format: uuid}
-              employer: {type: string}
-              periodStart: {type: string, format: date}
-              periodEnd: {type: string, format: date}
-              payDate: {type: string, format: date}
-              expectedNet: {$ref: '#/components/schemas/Amount'}
-              status:
-                type: string
-                enum: [reconciled, candidates, upcoming, awaiting, missing]
-                description: awaiting covers three days after the pay date; missing follows with no candidate deposit
-              link:
-                type: object
-                required: [id, entryIds, actual, difference]
-                properties:
-                  id: {type: string, format: uuid}
-                  entryIds: {type: array, items: {type: string, format: uuid}}
-                  actual: {$ref: '#/components/schemas/Amount'}
-                  difference: {allOf: [{$ref: '#/components/schemas/Amount'}], description: Actual minus expected}
-              statement:
-                type: object
-                required: [statementId, lines]
-                properties:
-                  statementId: {type: string, format: uuid}
-                  lines:
-                    type: array
-                    items:
-                      type: object
-                      required: [name, expected, statement, flagged]
-                      properties:
-                        name: {type: string}
-                        expected: {$ref: '#/components/schemas/Amount'}
-                        statement: {$ref: '#/components/schemas/Amount'}
-                        flagged: {type: boolean, description: Differs by more than $1.00 and 1%}
-              candidates:
-                type: array
-                maxItems: 5
-                items:
-                  type: object
-                  required: [entryIds, actual, difference, dayOffset, score, confidence, reasons]
-                  properties:
-                    entryIds: {type: array, items: {type: string, format: uuid}}
-                    actual: {$ref: '#/components/schemas/Amount'}
-                    difference: {$ref: '#/components/schemas/Amount'}
-                    dayOffset: {type: integer}
-                    score: {type: integer}
-                    confidence: {type: string, enum: [strong, possible]}
-                    reasons: {type: array, items: {type: string}}
+              entryIds: {type: array, items: {type: string, format: uuid}}
+              actual: {$ref: '#/components/schemas/Amount'}
+              difference: {$ref: '#/components/schemas/Amount'}
+              dayOffset: {type: integer}
+              score: {type: integer}
+              confidence: {type: string, enum: [strong, possible]}
+              reasons: {type: array, items: {type: string}}
     ParsedStatement:
       type: object
       required: [parser, fields, checks]
@@ -796,6 +830,67 @@ components:
                   shortfallDays: {type: integer, description: Additional days below zero}
                   runwayDaysBefore: {type: integer}
                   runwayDaysAfter: {type: integer}
+    SentinelPreferences:
+      type: object
+      required: [disabled]
+      properties:
+        disabled:
+          type: array
+          items: {type: string, enum: [missing_paycheque, payroll_discrepancy, cash_shortfall, duplicate_charge, subscription_increase, large_recurring, unusual_spending, income_change]}
+        lowBalance: {allOf: [{$ref: '#/components/schemas/Amount'}], description: Warn when projected cash falls below this amount}
+    Finding:
+      type: object
+      required: [fingerprint, rule, severity, title, why, confidence, limitations, records, actions, status]
+      properties:
+        fingerprint: {type: string, description: Stable identity used for de-duplication and decisions}
+        rule: {type: string}
+        severity: {type: string, enum: [critical, warning, info]}
+        title: {type: string, description: What happened}
+        why: {type: string, description: Why it matters}
+        impact: {$ref: '#/components/schemas/Amount'}
+        confidence: {type: string, enum: [certain, likely, possible]}
+        limitations: {type: string}
+        records:
+          type: array
+          items:
+            type: object
+            required: [kind, description]
+            properties:
+              kind: {type: string}
+              id: {type: string}
+              date: {type: string, format: date}
+              description: {type: string}
+              amount: {$ref: '#/components/schemas/Amount'}
+        actions:
+          type: array
+          items:
+            type: object
+            required: [kind, label]
+            properties:
+              kind: {type: string, enum: [review_paycheques, import_statement, dismiss, resolve, snooze, edit_employment, open_forecast, decision, review_entry]}
+              label: {type: string}
+        status: {type: string, enum: [open, dismissed, snoozed, resolved]}
+        snoozedUntil: {type: string, format: date}
+    Inbox:
+      type: object
+      required: [walletVersion, calculationVersion, anchorDate, findings, paycheques, bills, preferences]
+      properties:
+        walletVersion: {type: integer}
+        calculationVersion: {type: string, const: sentinel-v1}
+        anchorDate: {type: string, format: date}
+        findings: {type: array, items: {$ref: '#/components/schemas/Finding'}}
+        paycheques: {type: array, description: Paycheques with candidate deposits awaiting a decision, items: {$ref: '#/components/schemas/PaychequeStatus'}}
+        bills:
+          type: array
+          items:
+            type: object
+            required: [id, date, description, amount]
+            properties:
+              id: {type: string, format: uuid}
+              date: {type: string, format: date}
+              description: {type: string}
+              amount: {$ref: '#/components/schemas/Amount'}
+        preferences: {$ref: '#/components/schemas/SentinelPreferences'}
     ForecastRequest:
       type: object
       required: [currency, anchorDate, days]

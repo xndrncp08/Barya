@@ -193,7 +193,7 @@ func (s walletStore) apply(ctx context.Context, userID string, request mutation,
 
 func postMutation(ctx context.Context, tx pgx.Tx, userID string, version int64, request mutation, amount int64) error {
 	switch request.Kind {
-	case "employment", "shift", "obligation", "earning", "reconciliation", "statement", "scenario", "retire":
+	case "employment", "shift", "obligation", "earning", "reconciliation", "statement", "scenario", "alert", "preferences", "retire":
 		return postPlan(ctx, tx, userID, version, request)
 	case "account":
 		if _, err := tx.Exec(ctx, `

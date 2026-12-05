@@ -94,7 +94,7 @@ func (s walletStore) feed(ctx context.Context, userID string, after, limit int64
 		return walletFeed{}, err
 	}
 	if err = tx.QueryRow(ctx, `select count(*) from barya.mutations where user_id = $1 and version > $2
-		and version <= $3 and kind in ('employment', 'shift', 'obligation', 'earning', 'reconciliation', 'statement', 'scenario', 'retire')`, userID, after, end).Scan(&result.PlanChanges); err != nil {
+		and version <= $3 and kind in ('employment', 'shift', 'obligation', 'earning', 'reconciliation', 'statement', 'scenario', 'alert', 'preferences', 'retire')`, userID, after, end).Scan(&result.PlanChanges); err != nil {
 		return walletFeed{}, err
 	}
 	if result.PlanChanges > 0 {

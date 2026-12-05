@@ -245,6 +245,14 @@ func (s walletStore) reviewPaycheques(ctx context.Context, userID, anchorDate st
 	if err != nil {
 		return reviewResult{}, err
 	}
+	result, err := s.reviewWithin(ctx, tx, userID, anchorDate, version)
+	if err != nil {
+		return reviewResult{}, err
+	}
+	return result, tx.Commit(ctx)
+}
+
+func (s walletStore) reviewWithin(ctx context.Context, tx pgx.Tx, userID, anchorDate string, version int64) (reviewResult, error) {
 	current, err := readPlans(ctx, tx, userID, version)
 	if err != nil {
 		return reviewResult{}, err
@@ -331,5 +339,5 @@ func (s walletStore) reviewPaycheques(ctx context.Context, userID, anchorDate st
 		}
 	}
 	slices.SortStableFunc(result.Paycheques, func(a, b paychequeReview) int { return cmp.Compare(b.PayDate, a.PayDate) })
-	return result, tx.Commit(ctx)
+	return result, nil
 }

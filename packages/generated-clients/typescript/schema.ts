@@ -233,6 +233,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Sentinel findings with the user's decisions applied, paycheques with candidate deposits, and bills due in the next seven days, all read at one wallet version. Findings are recomputed only for rules whose inputs changed since the previous evaluation. Clients add their own local items (queued changes, sync conflicts). */
+        post: operations["financialInbox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -481,7 +498,7 @@ export interface components {
             id: string;
             expectedVersion: number;
             /** @enum {string} */
-            kind: "account" | "expense" | "income" | "transfer" | "reverse" | "employment" | "shift" | "obligation" | "earning" | "reconciliation" | "statement" | "scenario" | "retire";
+            kind: "account" | "expense" | "income" | "transfer" | "reverse" | "employment" | "shift" | "obligation" | "earning" | "reconciliation" | "statement" | "scenario" | "alert" | "preferences" | "retire";
             name?: string;
             accountKind?: components["schemas"]["AccountKind"];
             currency?: components["schemas"]["Currency"];
@@ -503,6 +520,18 @@ export interface components {
             reconciliation?: components["schemas"]["PaychequeLink"];
             statement?: components["schemas"]["PayStatement"];
             scenario?: components["schemas"]["Scenario"];
+            /** @description The user's decision about a finding; the server derives the record ID from the fingerprint. */
+            alert?: {
+                fingerprint: string;
+                /** @enum {string} */
+                status: "open" | "dismissed" | "snoozed" | "resolved";
+                /**
+                 * Format: date
+                 * @description Required when snoozed
+                 */
+                until?: string;
+            };
+            preferences?: components["schemas"]["SentinelPreferences"];
             retire?: {
                 /** @enum {string} */
                 kind: "employment" | "shift" | "obligation" | "earning" | "reconciliation" | "statement" | "scenario";
@@ -563,51 +592,52 @@ export interface components {
             walletVersion: number;
             /** Format: date */
             anchorDate: string;
-            paycheques: {
+            paycheques: components["schemas"]["PaychequeStatus"][];
+        };
+        PaychequeStatus: {
+            /** Format: uuid */
+            employmentId: string;
+            employer: string;
+            /** Format: date */
+            periodStart: string;
+            /** Format: date */
+            periodEnd: string;
+            /** Format: date */
+            payDate: string;
+            expectedNet: components["schemas"]["Amount"];
+            /**
+             * @description awaiting covers three days after the pay date; missing follows with no candidate deposit
+             * @enum {string}
+             */
+            status: "reconciled" | "candidates" | "upcoming" | "awaiting" | "missing";
+            link?: {
                 /** Format: uuid */
-                employmentId: string;
-                employer: string;
-                /** Format: date */
-                periodStart: string;
-                /** Format: date */
-                periodEnd: string;
-                /** Format: date */
-                payDate: string;
-                expectedNet: components["schemas"]["Amount"];
-                /**
-                 * @description awaiting covers three days after the pay date; missing follows with no candidate deposit
-                 * @enum {string}
-                 */
-                status: "reconciled" | "candidates" | "upcoming" | "awaiting" | "missing";
-                link?: {
-                    /** Format: uuid */
-                    id: string;
-                    entryIds: string[];
-                    actual: components["schemas"]["Amount"];
-                    /** @description Actual minus expected */
-                    difference: components["schemas"]["Amount"];
-                };
-                statement?: {
-                    /** Format: uuid */
-                    statementId: string;
-                    lines: {
-                        name: string;
-                        expected: components["schemas"]["Amount"];
-                        statement: components["schemas"]["Amount"];
-                        /** @description Differs by more than $1.00 and 1% */
-                        flagged: boolean;
-                    }[];
-                };
-                candidates: {
-                    entryIds: string[];
-                    actual: components["schemas"]["Amount"];
-                    difference: components["schemas"]["Amount"];
-                    dayOffset: number;
-                    score: number;
-                    /** @enum {string} */
-                    confidence: "strong" | "possible";
-                    reasons: string[];
+                id: string;
+                entryIds: string[];
+                actual: components["schemas"]["Amount"];
+                /** @description Actual minus expected */
+                difference: components["schemas"]["Amount"];
+            };
+            statement?: {
+                /** Format: uuid */
+                statementId: string;
+                lines: {
+                    name: string;
+                    expected: components["schemas"]["Amount"];
+                    statement: components["schemas"]["Amount"];
+                    /** @description Differs by more than $1.00 and 1% */
+                    flagged: boolean;
                 }[];
+            };
+            candidates: {
+                entryIds: string[];
+                actual: components["schemas"]["Amount"];
+                difference: components["schemas"]["Amount"];
+                dayOffset: number;
+                score: number;
+                /** @enum {string} */
+                confidence: "strong" | "possible";
+                reasons: string[];
             }[];
         };
         ParsedStatement: {
@@ -755,6 +785,62 @@ export interface components {
                     runwayDaysAfter: number;
                 };
             }[];
+        };
+        SentinelPreferences: {
+            disabled: ("missing_paycheque" | "payroll_discrepancy" | "cash_shortfall" | "duplicate_charge" | "subscription_increase" | "large_recurring" | "unusual_spending" | "income_change")[];
+            /** @description Warn when projected cash falls below this amount */
+            lowBalance?: components["schemas"]["Amount"];
+        };
+        Finding: {
+            /** @description Stable identity used for de-duplication and decisions */
+            fingerprint: string;
+            rule: string;
+            /** @enum {string} */
+            severity: "critical" | "warning" | "info";
+            /** @description What happened */
+            title: string;
+            /** @description Why it matters */
+            why: string;
+            impact?: components["schemas"]["Amount"];
+            /** @enum {string} */
+            confidence: "certain" | "likely" | "possible";
+            limitations: string;
+            records: {
+                kind: string;
+                id?: string;
+                /** Format: date */
+                date?: string;
+                description: string;
+                amount?: components["schemas"]["Amount"];
+            }[];
+            actions: {
+                /** @enum {string} */
+                kind: "review_paycheques" | "import_statement" | "dismiss" | "resolve" | "snooze" | "edit_employment" | "open_forecast" | "decision" | "review_entry";
+                label: string;
+            }[];
+            /** @enum {string} */
+            status: "open" | "dismissed" | "snoozed" | "resolved";
+            /** Format: date */
+            snoozedUntil?: string;
+        };
+        Inbox: {
+            walletVersion: number;
+            /** @constant */
+            calculationVersion: "sentinel-v1";
+            /** Format: date */
+            anchorDate: string;
+            findings: components["schemas"]["Finding"][];
+            /** @description Paycheques with candidate deposits awaiting a decision */
+            paycheques: components["schemas"]["PaychequeStatus"][];
+            bills: {
+                /** Format: uuid */
+                id: string;
+                /** Format: date */
+                date: string;
+                description: string;
+                amount: components["schemas"]["Amount"];
+            }[];
+            preferences: components["schemas"]["SentinelPreferences"];
         };
         ForecastRequest: {
             currency: components["schemas"]["Currency"];
@@ -1319,6 +1405,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DecisionResult"];
+                };
+            };
+            default: components["responses"]["ApiError"];
+        };
+    };
+    financialInbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date */
+                    anchorDate: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Financial inbox */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Inbox"];
                 };
             };
             default: components["responses"]["ApiError"];

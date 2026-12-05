@@ -45,26 +45,28 @@ type entry struct {
 }
 
 type mutation struct {
-	ID              string         `json:"id"`
-	ExpectedVersion *int64         `json:"expectedVersion"`
-	Kind            string         `json:"kind"`
-	Name            string         `json:"name,omitempty"`
-	AccountKind     string         `json:"accountKind,omitempty"`
-	Currency        string         `json:"currency,omitempty"`
-	Amount          string         `json:"amount,omitempty"`
-	Description     string         `json:"description,omitempty"`
-	Date            string         `json:"date,omitempty"`
-	AccountID       string         `json:"accountId,omitempty"`
-	CounterpartyID  string         `json:"counterpartyId,omitempty"`
-	EntryID         string         `json:"entryId,omitempty"`
-	Employment      *employment    `json:"employment,omitempty"`
-	Shifts          []shift        `json:"shifts,omitempty"`
-	Obligation      *obligation    `json:"obligation,omitempty"`
-	Earning         *earning       `json:"earning,omitempty"`
-	Reconciliation  *paychequeLink `json:"reconciliation,omitempty"`
-	Statement       *payStatement  `json:"statement,omitempty"`
-	Scenario        *savedScenario `json:"scenario,omitempty"`
-	Retire          *retirement    `json:"retire,omitempty"`
+	ID              string               `json:"id"`
+	ExpectedVersion *int64               `json:"expectedVersion"`
+	Kind            string               `json:"kind"`
+	Name            string               `json:"name,omitempty"`
+	AccountKind     string               `json:"accountKind,omitempty"`
+	Currency        string               `json:"currency,omitempty"`
+	Amount          string               `json:"amount,omitempty"`
+	Description     string               `json:"description,omitempty"`
+	Date            string               `json:"date,omitempty"`
+	AccountID       string               `json:"accountId,omitempty"`
+	CounterpartyID  string               `json:"counterpartyId,omitempty"`
+	EntryID         string               `json:"entryId,omitempty"`
+	Employment      *employment          `json:"employment,omitempty"`
+	Shifts          []shift              `json:"shifts,omitempty"`
+	Obligation      *obligation          `json:"obligation,omitempty"`
+	Earning         *earning             `json:"earning,omitempty"`
+	Reconciliation  *paychequeLink       `json:"reconciliation,omitempty"`
+	Statement       *payStatement        `json:"statement,omitempty"`
+	Scenario        *savedScenario       `json:"scenario,omitempty"`
+	Alert           *alertState          `json:"alert,omitempty"`
+	Preferences     *sentinelPreferences `json:"preferences,omitempty"`
+	Retire          *retirement          `json:"retire,omitempty"`
 }
 
 func moneyMinor(value string) (int64, error) {
@@ -153,12 +155,12 @@ func (m *mutation) validate() (int64, error) {
 	}
 
 	nested := 0
-	for _, present := range []bool{m.Employment != nil, m.Shifts != nil, m.Obligation != nil, m.Earning != nil, m.Reconciliation != nil, m.Statement != nil, m.Scenario != nil, m.Retire != nil} {
+	for _, present := range []bool{m.Employment != nil, m.Shifts != nil, m.Obligation != nil, m.Earning != nil, m.Reconciliation != nil, m.Statement != nil, m.Scenario != nil, m.Alert != nil, m.Preferences != nil, m.Retire != nil} {
 		if present {
 			nested++
 		}
 	}
-	plan := planTables[m.Kind] != "" || m.Kind == "retire"
+	plan := planTables[m.Kind] != "" || m.Kind == "retire" || m.Kind == "alert" || m.Kind == "preferences"
 	if plan != (nested == 1) || nested > 1 {
 		return 0, errors.New("send exactly the record that matches the operation")
 	}
@@ -239,6 +241,16 @@ func (m *mutation) validate() (int64, error) {
 			return 0, errors.New("send the scenario")
 		}
 		return 0, m.Scenario.validate()
+	case "alert":
+		if m.Alert == nil {
+			return 0, errors.New("send the finding decision")
+		}
+		return 0, m.Alert.validate()
+	case "preferences":
+		if m.Preferences == nil {
+			return 0, errors.New("send the Sentinel preferences")
+		}
+		return 0, m.Preferences.validate()
 	case "retire":
 		if m.Retire == nil {
 			return 0, errors.New("choose a record to remove")

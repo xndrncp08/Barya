@@ -298,4 +298,52 @@ func TestShiftChangesPropagateToForecast(t *testing.T) {
 	if finance.Branch.Metrics.Debt == "0.00" || cash.Branch.Metrics.Debt != "0.00" || finance.Impact.WorkMinutes <= 0 {
 		t.Fatalf("decision metrics %+v %+v", finance.Branch.Metrics, finance.Impact)
 	}
+
+	// Inbox and Sentinel: a possible duplicate appears once, a dismissal syncs, and a new revision
+	// reruns only the rules that read the changed kind of record.
+	inbox := func() inboxResult {
+		t.Helper()
+		response := perform(h, http.MethodPost, "/v1/inbox", "worker", `{"anchorDate":"2026-12-04"}`)
+		ok(response)
+		var result inboxResult
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	v := current().Version
+	charge := func(id int, version int64, date string) {
+		ok(submit("worker", id, version, fmt.Sprintf(`"kind":"expense","accountId":%q,"description":"Corner Café","amount":"6.25","date":%q`, account, date)))
+	}
+	charge(780, v, "2026-12-02")
+	charge(781, v+1, "2026-12-03")
+	duplicateOf := func(r inboxResult) *finding {
+		for i := range r.Findings {
+			if r.Findings[i].Rule == "duplicate_charge" {
+				return &r.Findings[i]
+			}
+		}
+		return nil
+	}
+	found := duplicateOf(inbox())
+	if found == nil || found.Status != "open" || len(found.Records) != 2 || found.Confidence != "possible" {
+		t.Fatalf("duplicate finding %+v", found)
+	}
+	runs := sentinelResults.runs
+	if again := inbox(); duplicateOf(again) == nil || sentinelResults.runs != runs {
+		t.Fatalf("an unchanged wallet reran %d rules", sentinelResults.runs-runs)
+	}
+	ok(submit("worker", 782, v+2, fmt.Sprintf(`"kind":"alert","alert":{"fingerprint":%q,"status":"dismissed"}`, found.Fingerprint)))
+	if dismissed := duplicateOf(inbox()); dismissed == nil || dismissed.Status != "dismissed" {
+		t.Fatalf("dismissal %+v", dismissed)
+	}
+	// The alert decision is a settings change: no rule reads it, so no rule reran.
+	if sentinelResults.runs != runs {
+		t.Fatalf("a dismissal reran %d rules", sentinelResults.runs-runs)
+	}
+	ok(submit("worker", 783, v+3, `"kind":"shift","shifts":[`+shift(784, "2026-12-07")+`]`))
+	inbox()
+	if reran := sentinelResults.runs - runs; reran != 5 {
+		t.Fatalf("a shift change reran %d rules, want the 5 that read plans", reran)
+	}
 }
