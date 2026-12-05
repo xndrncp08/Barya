@@ -417,7 +417,7 @@ test("adds another employer with terms and a bonus, both shown in Next paycheque
   await expect(page.getByRole("region", { name: "Irregular pay" })).toContainText("Year-end bonus", { timeout: 15_000 });
   const cheque = page.locator(".paycheque-list > li").filter({ hasText: "includes irregular pay" });
   await expect(cheque).toBeVisible({ timeout: 15_000 });
-  await cheque.locator("summary").click();
+  await cheque.locator("summary").first().click();
   await expect(cheque.getByRole("definition").filter({ hasText: "$500.00" }).first()).toBeVisible();
   await expect(cheque.getByText("Bonus and irregular pay")).toBeVisible();
   await expect(cheque.getByText("Union dues · before tax")).toBeVisible();
@@ -427,7 +427,7 @@ test("adds another employer with terms and a bonus, both shown in Next paycheque
   await page.getByRole("group", { name: "Employers" }).getByRole("button", { name: "Riverside Grocery" }).click();
   await expect(page.getByRole("heading", { name: "Riverside Grocery" })).toBeVisible();
   const riverside = page.locator(".paycheque-list > li").first();
-  await riverside.locator("summary").click();
+  await riverside.locator("summary").first().click();
   await expect(riverside.getByText(/Estimated with Alberta \d{4} tables/)).toBeVisible();
   await capture(page, info.outputPath("paycheque-detail"));
 });

@@ -100,8 +100,8 @@ export function ChartFrame({ label, dates, series, markers = [], currency, index
   const count = narrow ? 3 : width < 900 ? 5 : 7;
   const labels = Array.from({ length: count }, (_, k) => Math.round(k * last / (count - 1)))
     .filter((i, k, all) => all.indexOf(i) === k && (today === undefined || i === today || Math.abs(i - today) > last / (count * 1.6)));
-  // One marker per day, or per week when days are under 5px apart; the most significant kind shows, with a count.
-  const bin = (width - inset) / last < 5 ? 7 : 1;
+  // One marker per day, or per week when days are under 8px apart; the most significant kind shows, with a count.
+  const bin = (width - inset) / last < 8 ? 7 : 1;
   const groups = new Map<number, ChartMarker[]>();
   for (const marker of markers) {
     const key = bin === 1 ? marker.index : Math.min(dates.length - 1, Math.floor(marker.index / bin) * bin + 3);
@@ -125,7 +125,7 @@ export function ChartFrame({ label, dates, series, markers = [], currency, index
           <path d={`M${inset},${y(tick).toFixed(1)}H${width}`} />
           <text x={inset - 8} y={y(tick) + 4} textAnchor="end">{compactMoney(tick, currency)}</text>
         </g>)}
-        {today !== undefined && <g className="today-rule"><path d={`M${x(today)},${top - 6}V${bottom}`} /><text x={x(today) + 5} y={top - 8}>Today</text></g>}
+        {today !== undefined && <g className="today-rule"><path d={`M${x(today)},${top - 6}V${bottom}`} />{annotation?.index !== today && <text x={x(today) + 5} y={top - 8}>Today</text>}</g>}
         {series.map((item) => {
           const d = linePath(item.values, x, y);
           return d && <path key={item.id} className={`ln ln-${item.line} tone-${item.tone ?? "text"}`} d={d}
@@ -135,7 +135,7 @@ export function ChartFrame({ label, dates, series, markers = [], currency, index
         {shown.map((marker) => <g key={marker.index}><Marker mark={marker.mark} basis={marker.basis} cx={x(marker.index)} cy={bottom + 11} small={false} />
           {marker.count > 1 && <text className="mk-count" x={x(marker.index) + 6} y={bottom + 22}>{marker.count}</text>}</g>)}
         {annotation && <g className="annotation"><circle cx={x(annotation.index)} cy={y(annotation.value)} r={5} />
-          <text x={Math.min(Math.max(x(annotation.index), inset + 60), width - 60)} y={y(annotation.value) - 12} textAnchor="middle">{annotation.label}</text></g>}
+          <text x={Math.min(Math.max(x(annotation.index), inset + 80), width - 80)} y={y(annotation.value) - 12 < top ? y(annotation.value) + 22 : y(annotation.value) - 12} textAnchor="middle">{annotation.label}</text></g>}
         {labels.map((i) => <text key={i} className="axis" x={x(i)} y={h - 5} textAnchor={i === 0 ? "start" : i === last ? "end" : "middle"}>{i === today ? "" : dateLabel(dates[i], true)}</text>)}
         {crosshair && <g className="crosshair" style={{ transform: `translateX(${x(selected).toFixed(1)}px)` }}>
           <path d={`M0,${top - 6}V${bottom}`} />
