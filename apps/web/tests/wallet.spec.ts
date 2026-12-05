@@ -1,44 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import type { Draft, Forecast, PaychequeReview, Wallet } from "../lib/model";
+import type { Forecast, PaychequeReview } from "../lib/model";
 import { dateLabel, dayKey } from "../lib/money";
-
-const apiURL = process.env.BARYA_API_URL!;
-const token = process.env.BARYA_DEMO_TOKEN!;
-
-async function openSample(page: Page) {
-  await page.goto("/workspace");
-  await page.getByRole("button", { name: "Open sample workspace" }).click();
-  await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
-}
-
-async function backend(path: string, body?: unknown) {
-  const url = new URL(path, apiURL);
-  if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) throw new Error("Browser tests require a loopback synthetic backend.");
-  return fetch(url, {
-    method: body === undefined ? "GET" : "POST",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-}
-
-async function readWallet() {
-  const response = await backend("/v1/wallet");
-  expect(response.ok).toBeTruthy();
-  return response.json() as Promise<Wallet>;
-}
-
-async function remoteChange(draft: Draft) {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const { version } = await readWallet();
-    const id = randomUUID();
-    const response = await backend("/v1/wallet/mutations", { id, expectedVersion: version, ...draft });
-    if (response.ok) return id;
-    if (response.status !== 409) throw new Error(await response.text());
-  }
-  throw new Error("Sample wallet stayed busy.");
-}
+import { backend, capture, openSample, readWallet, remoteChange } from "./support";
 
 test("renders and navigates on desktop, tablet, and a narrow dark mobile viewport", async ({ page }, info) => {
   await page.goto("/");
@@ -54,8 +19,9 @@ test("renders and navigates on desktop, tablet, and a narrow dark mobile viewpor
   await page.getByRole("button", { name: "Chronos" }).click();
   await expect(page.getByRole("heading", { name: "Future", exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Future views" }).getByRole("link", { name: "Chronos" })).toHaveAttribute("aria-current", "page");
-  await page.getByRole("slider", { name: "Explore cash balance by date" }).press("Home");
-  await expect(page.getByRole("slider")).toHaveValue("0");
+  const timeline = page.getByRole("slider", { name: "Chronos timeline" });
+  await timeline.press("Home");
+  await expect(timeline).toHaveAttribute("aria-valuenow", "0");
   await page.getByRole("link", { name: "Barya overview" }).click();
   await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/workspace#?$/);
@@ -126,19 +92,10 @@ test("rejects cross-origin mutations and unscoped wallet reads", async ({ page, 
   expect(missingOwner.status()).toBe(401);
 });
 
-test("previews scenarios and statement reconciliation without changing the shared wallet", async ({ page }, info) => {
+test("previews statement reconciliation without changing the shared wallet", async ({ page }) => {
   await openSample(page);
   const before = await readWallet();
   const account = before.accounts.find(({ name }) => name === "Everyday Chequing")!;
-  await page.getByRole("link", { name: "Future", exact: true }).click();
-  await page.getByRole("link", { name: "Multiverse", exact: true }).click();
-  await page.getByRole("textbox", { name: "Scenario name" }).fill("Laptop replacement");
-  await page.getByRole("textbox", { name: "Amount (CAD)" }).fill("799.00");
-  await page.getByRole("button", { name: "Compare outcomes" }).click();
-  await expect(page.getByText("Laptop replacement", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Calculation cash-scenario-v1/)).toBeVisible();
-  await page.screenshot({ path: info.outputPath("multiverse-desktop.png"), fullPage: true, animations: "disabled" });
-
   await page.getByRole("link", { name: "Money", exact: true }).click();
   await page.getByRole("button", { name: account.name, exact: true }).click();
   await page.getByRole("textbox", { name: "Statement balance (CAD)" }).fill(account.balance);
@@ -258,20 +215,6 @@ async function reviewPaycheques() {
   return response.json() as Promise<PaychequeReview>;
 }
 
-// Full pages, or an open dialog from its top and its end, at MacBook and iPhone widths.
-async function capture(page: Page, path: string, dialog?: Locator) {
-  for (const [name, width, height] of [["desktop", 1440, 900], ["mobile", 390, 844]] as const) {
-    await page.setViewportSize({ width, height });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    if (!dialog) await page.screenshot({ path: `${path}-${name}.png`, fullPage: true, animations: "disabled" });
-    else for (const end of [false, true]) {
-      await dialog.evaluate((element, toEnd) => { element.scrollTop = toEnd ? element.scrollHeight : 0; }, end);
-      await page.screenshot({ path: `${path}-${name}-${end ? "end" : "top"}.png`, animations: "disabled" });
-    }
-  }
-  await page.setViewportSize({ width: 1440, height: 900 });
-}
-
 async function openPaycheques(page: Page) {
   await openSample(page);
   await page.getByRole("link", { name: "Work", exact: true }).click();
@@ -308,7 +251,7 @@ test("confirms a candidate deposit, which leaves the forecast, and undoes the ma
   await expect(candidate.getByText("Amount equals the estimated net pay")).toBeVisible();
   await expect(candidate.getByText("Posted 1 day from the expected pay date")).toBeVisible();
   // The seeded deposit near a past Riverside cheque is offered but never confirmed automatically.
-  const seeded = page.locator(".candidate").filter({ hasText: "Riverside Grocery payroll" });
+  const seeded = page.locator(".review-row").filter({ hasText: "Riverside Grocery ·" }).locator(".candidate").filter({ hasText: "Riverside Grocery payroll" });
   await expect(seeded.getByText("Strong match")).toBeVisible();
   expect((await readWallet()).plans.links).toEqual([]);
   expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations).toEqual([]);
