@@ -163,8 +163,48 @@ final class WalletUITests: XCTestCase {
         }
         XCTAssertTrue(posted)
         XCTAssertTrue(scrolledTo(app, "47 min unpaid break"), app.debugDescription)
-        XCTAssertTrue(scrolledTo(app, "Estimated paycheque"), app.debugDescription)
         keepScreenshot(of: app, named: "Barya Work")
+
+        // A bonus is added, shown as pending until it syncs, then removed.
+        let bonusName = "Synthetic bonus " + UUID().uuidString.prefix(4)
+        XCTAssertTrue(scrolledTo(app, "Add bonus"), app.debugDescription)
+        element(app, containing: "Add bonus").tap()
+        let earning = app.textFields["earning-amount"]
+        XCTAssertTrue(earning.waitForExistence(timeout: 5))
+        earning.tap()
+        earning.typeText("250")
+        let description = app.textFields["earning-description"]
+        description.tap()
+        description.typeText(bonusName)
+        app.buttons["save-earning"].tap()
+        XCTAssertTrue(scrolledTo(app, bonusName), app.debugDescription)
+        let bonusRow = element(app, containing: bonusName)
+        // Removal is offered once the server confirms the bonus.
+        XCTAssertTrue(element(app, containing: "Pending").waitForNonExistence(timeout: 15), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Work Bonus")
+        bonusRow.swipeLeft()
+        app.buttons["Remove"].firstMatch.tap()
+        XCTAssertTrue(element(app, containing: bonusName).waitForNonExistence(timeout: 10), app.debugDescription)
+
+        XCTAssertTrue(scrolledTo(app, "Estimated net pay"), app.debugDescription)
+        app.buttons.matching(identifier: "paycheque-row").firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Estimate, not a payroll statement"].waitForExistence(timeout: 5), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Paycheque Detail")
+        XCTAssertTrue(scrolledTo(app, "Payroll rules"), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Paycheque Detail Lines")
+        goBack(app)
+
+        XCTAssertTrue(scrolledTo(app, "Edit employment", up: true), app.debugDescription)
+        // A tap while the list is still decelerating only stops the scroll.
+        for _ in 0..<3 where !app.textFields["employer-name"].exists {
+            app.buttons["Edit employment"].firstMatch.tap()
+            _ = app.textFields["employer-name"].waitForExistence(timeout: 3)
+        }
+        XCTAssertTrue(scrolledTo(app, "Tax claims"), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Employment Terms")
+        XCTAssertTrue(scrolledTo(app, "second job"), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Employment Terms Claims")
+        app.buttons["Cancel"].tap()
 
         app.tabBars.buttons["Chronos"].tap()
         app.buttons["Future"].tap()
@@ -183,14 +223,19 @@ final class WalletUITests: XCTestCase {
         keepScreenshot(of: app, named: "Barya Future")
     }
 
-    /// Form rows load lazily, so scroll until the row exists.
-    @MainActor private func scrolledTo(_ app: XCUIApplication, _ text: String) -> Bool {
+    /// Form rows load lazily, so scroll until the row is on screen.
+    @MainActor private func scrolledTo(_ app: XCUIApplication, _ text: String, up: Bool = false) -> Bool {
         let target = element(app, containing: text)
-        for _ in 0..<6 {
-            if target.waitForExistence(timeout: 2) { return true }
-            app.swipeUp()
+        for _ in 0..<8 {
+            if target.waitForExistence(timeout: 2) && target.isHittable { return true }
+            if up { app.swipeDown() } else { app.swipeUp() }
         }
         return target.waitForExistence(timeout: 2)
+    }
+
+    @MainActor private func goBack(_ app: XCUIApplication) {
+        let back = app.navigationBars.buttons["BackButton"]
+        if back.exists { back.tap() } else { app.navigationBars.buttons.element(boundBy: 0).tap() }
     }
 
     private func element(_ app: XCUIApplication, containing text: String) -> XCUIElement {

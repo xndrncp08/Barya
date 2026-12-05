@@ -596,6 +596,38 @@ struct LocalWallet: Codable, Equatable {
     }
 }
 
+extension LocalWallet {
+    /// Confirmed records with queued drafts applied and queued removals taken out, in first-seen order.
+    private func effective<Record: Identifiable>(
+        _ confirmed: [Record], _ kind: Mutation.Retirement.Kind, _ drafts: (Mutation) -> [Record]
+    ) -> [Record] where Record.ID == UUID {
+        var order = confirmed.map(\.id)
+        var records = Dictionary(confirmed.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for item in queue {
+            for record in drafts(item.mutation) {
+                if records[record.id] == nil && !order.contains(record.id) { order.append(record.id) }
+                records[record.id] = record
+            }
+            if let retire = item.mutation.retire, retire.kind == kind { records[retire.id] = nil }
+        }
+        return order.compactMap { records[$0] }
+    }
+
+    var effectiveEmployments: [Employment] { effective(wallet?.plans.employments ?? [], .employment) { $0.employment.map { [$0] } ?? [] } }
+    var effectiveShifts: [Shift] { effective(wallet?.plans.shifts ?? [], .shift) { $0.shifts ?? [] } }
+    var effectiveEarnings: [Earning] { effective(wallet?.plans.earnings ?? [], .earning) { $0.earning.map { [$0] } ?? [] } }
+    var effectiveLinks: [PaychequeLink] { effective(wallet?.plans.links ?? [], .reconciliation) { $0.reconciliation.map { [$0] } ?? [] } }
+    var effectiveStatements: [PayStatement] { effective(wallet?.plans.statements ?? [], .statement) { $0.statement.map { [$0] } ?? [] } }
+
+    /// Records with a draft still waiting to sync.
+    var pendingRecordIDs: Set<UUID> {
+        Set(queue.flatMap { item -> [UUID] in
+            let m = item.mutation
+            return (m.shifts ?? []).map(\.id) + [m.employment?.id, m.earning?.id, m.reconciliation?.id, m.statement?.id, m.obligation?.id].compactMap { $0 }
+        })
+    }
+}
+
 func ledgerDay(_ date: Date) -> String {
     date.formatted(Date.VerbatimFormatStyle(
         format: "\(year: .padded(4))-\(month: .twoDigits)-\(day: .twoDigits)",

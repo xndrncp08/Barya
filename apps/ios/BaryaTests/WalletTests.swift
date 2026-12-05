@@ -361,6 +361,73 @@ struct WalletTests {
         #expect(parsed.fields.first?.ytd == "20500.00" && parsed.checks.first?.passed == false)
     }
 
+    private func termsDraft(
+        rates: [(String, String)] = [("21.50", "2026-01-01")], payType: Employment.PayType = .hourly, weeklyHours: String = "",
+        vacation: Employment.Vacation.Treatment = .none, percent: String = "4", federal: String = "", provincial: String = "",
+        deductions: [(String, Employment.Deduction.Kind, String, Employment.Deduction.Timing)] = [], keeping: Employment? = nil
+    ) -> Result<Employment, DraftProblem> {
+        EmploymentDraft.build(id: nil, name: "Synthetic Grocer", accountId: Self.account, payType: payType,
+                              rates: rates.map { (amount: $0.0, from: $0.1) }, weeklyHours: weeklyHours, frequency: .biweekly,
+                              periodEnd: "2026-11-28", payDelay: 6, payDateRule: .nextBusinessDay, vacation: vacation,
+                              percent: percent, holidayEligible: true, normalDays: [5, 1], federalClaim: federal,
+                              provincialClaim: provincial, deductions: deductions.map { (name: $0.0, kind: $0.1, amount: $0.2, timing: $0.3) },
+                              keeping: keeping, locale: Locale(identifier: "en_CA"))
+    }
+
+    @Test func termsEditorBuildsExactTermsWithinTheAPILimits() throws {
+        let job = try termsDraft(rates: [("22.25", "2027-01-04"), ("21.5", "2026-01-01")], vacation: .perCheque, percent: "6",
+                                 federal: "0", provincial: "0", deductions: [("Union dues", .percent, "1.5", .pretax)]).get()
+        #expect(job.rates == [.init(from: "2026-01-01", amount: "21.5"), .init(from: "2027-01-04", amount: "22.25")])
+        #expect(job.vacation == .init(treatment: .perCheque, percent: "6") && job.payDateRule == .nextBusinessDay)
+        #expect(job.holiday.normalDays == [1, 5] && job.federalClaim == "0" && job.provincialClaim == "0")
+        #expect(job.deductions == [.init(name: "Union dues", kind: .percent, amount: "1.5", timing: .pretax)])
+        #expect(try termsDraft().get().federalClaim == nil)
+
+        let ytd = YearToDate(asOf: "2026-11-20", pensionable: "1.00", cpp: "0.05", cpp2: "0.00", ei: "0.02")
+        var existing = job
+        existing.ytd = ytd
+        #expect(try termsDraft(keeping: existing).get().ytd == ytd)
+    }
+
+    @Test(arguments: [
+        ("rate", "Enter each hourly rate"), ("dates", "own effective date"), ("salary", "weekly hours"),
+        ("vacation", "vacation pay"), ("claim", "TD1 claim"), ("deduction", "deduction")
+    ])
+    func termsEditorRejectsWhatTheAPIRejects(_ input: (String, String)) {
+        let result = switch input.0 {
+        case "rate": termsDraft(rates: [("10000.01", "2026-01-01")])
+        case "dates": termsDraft(rates: [("20", "2026-01-01"), ("21", "2026-01-01")])
+        case "salary": termsDraft(rates: [("52000", "2026-01-01")], payType: .salary)
+        case "vacation": termsDraft(vacation: .accrued, percent: "20.5")
+        case "claim": termsDraft(federal: "-1")
+        default: termsDraft(deductions: [("Pension", .percent, "101", .pretax)])
+        }
+        guard case .failure(let problem) = result else {
+            Issue.record("Expected \(input.0) to be rejected")
+            return
+        }
+        #expect(problem.message.contains(input.1))
+    }
+
+    @Test func effectiveRecordsApplyQueuedDraftsAndRemovals() throws {
+        let plans = try JSONDecoder().decode(Plans.self, from: Data(Self.fullPlansJSON.utf8))
+        var local = LocalWallet(wallet: Wallet(version: 1, accounts: [], entries: [], plans: plans))
+        var renamed = plans.employments[0]
+        renamed.name = "Renamed"
+        let second = Employment(name: "Second job", accountId: Self.account, rates: [.init(from: "2026-01-01", amount: "18.00")],
+                                frequency: .weekly, periodEnd: "2026-11-28", payDelayDays: 3)
+        let bonus = Earning(employmentId: second.id, payDate: "2026-12-20", kind: .bonus, amount: "100.00")
+        _ = local.enqueue(Mutation(kind: .employment, employment: renamed))
+        _ = local.enqueue(Mutation(kind: .employment, employment: second))
+        _ = local.enqueue(Mutation(kind: .earning, earning: bonus))
+        _ = local.enqueue(Mutation(kind: .retire, retire: .init(kind: .earning, id: plans.earnings[0].id)))
+        _ = local.enqueue(Mutation(kind: .retire, retire: .init(kind: .reconciliation, id: plans.links[0].id)))
+        #expect(local.effectiveEmployments.map(\.name) == ["Renamed", "Second job"])
+        #expect(local.effectiveEarnings == [bonus])
+        #expect(local.effectiveLinks.isEmpty && local.effectiveStatements == plans.statements)
+        #expect(local.pendingRecordIDs == [renamed.id, second.id, bonus.id])
+    }
+
     @Test func urlRejectsCredentialsAndInsecureRemoteHosts() {
         #expect(API.validatedBase("https://API.BARYA.test:443/")?.absoluteString == "https://api.barya.test")
         #expect(API.validatedBase("https://name:secret@barya.test") == nil)
