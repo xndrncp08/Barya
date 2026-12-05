@@ -503,6 +503,9 @@ final class WalletUITests: XCTestCase {
         XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
         sleep(2)
         keepScreenshot(of: XCUIScreen.main, named: "Barya Live Lock Screen")
+        // Wake and unlock (the simulator has no passcode) so later runs do not start on a locked device.
+        XCUIDevice.shared.press(.home)
+        XCUIApplication(bundleIdentifier: "com.apple.springboard").swipeUp()
         app.activate()
         let end = app.buttons["end-session"]
         if scrolledTo(app, end) { end.tap() }
