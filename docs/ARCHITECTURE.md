@@ -29,6 +29,80 @@ Every input is read as of a wallet version in one repeatable-read transaction. W
 
 Known limits: holiday pay, bonuses, tips, benefits, non-Alberta provinces, multiple jobs' combined tax, prior-employer year-to-date amounts and holiday-adjusted pay dates are not modelled. Estimates name their rule version and are not a substitute for an employer's statement.
 
+## Reconciliation and statements
+
+`POST /v1/paycheques/review` lists the paycheques paid from 60 days before to 14 days after the anchor.
+
+- **Statuses:** reconciled, candidates, upcoming, awaiting (three days of grace) or missing.
+- **Scoring:** candidate deposits (CAD income, not reversed, within five days of the pay date) are scored from:
+  - the amount difference in basis points of the expected net;
+  - the date offset;
+  - the employer name in the description;
+  - the pay account.
+
+  Every point has a stated reason. Pairs are offered for split payments. Only a single deposit within 2% and two days, with a name or account match, rates as strong. Nothing is applied automatically.
+- **Decisions:** a `reconciliation` mutation records a match or a rejection.
+  - A deposit can pay one paycheque, and a paycheque is matched once.
+  - These checks run under the wallet row lock, so they cannot race.
+  - Rejected pairings are not suggested again.
+  - Matched paycheques leave the forecast, so posted income is not counted twice.
+
+Earning statements are read on the device: PDF text, or on-device OCR for images. Only the extracted text reaches `POST /v1/statements/parse`, which stores nothing.
+
+- **Parsing:** one parser (`statement-text-v1`) serves every client. It returns each field with its source line and a confidence. Numeric day/month dates are accepted only when unambiguous. A check reports any amount between gross and net that the fields found do not explain.
+- **Import:** the user reviews the figures, then a `statement` mutation stores them once per SHA-256 of the text and once per employment and pay date.
+- **Effect:** statement year-to-date figures supersede estimates for later cheques. Each reviewed period is compared line by line with its estimate.
+
+## Scenarios, Multiverse and Decision Lab
+
+The forecast is a loader (`loadForecast`, all inputs at one wallet version) plus a pure projection (`projectForecast`). Scenarios apply hypothetical changes to a copy of the loaded inputs. The changes are:
+
+- one-time purchases and deposits, and recurring costs or income;
+- job offers (optionally replacing a job), job endings and raises;
+- extra, fewer or patterned shifts;
+- financed purchases, amortized monthly in exact arithmetic with the final payment settling the balance;
+- bill changes.
+
+They never write to the ledger or the plans.
+
+**Refresh policy.** Saved scenarios are versioned records. A *pinned* scenario evaluates against the wallet as it was at its base version, so its results never drift. A *live* one follows the current wallet.
+
+**Metrics.** Each branch reports ending and lowest cash, shortfall days, runway, scenario debt, net worth (ending cash plus credit card balances less scenario debt), income and outflow. Runway is ending cash divided by the greater of:
+
+- the recent 90-day posted spending rate, or
+- the branch's recurring outflows, meaning bills and hypothetical recurring costs and loan payments.
+
+Projections reach 365 days. Pay dates after the latest published CRA edition carry those rules forward, marked `-projected` in the paycheque and in the assumptions.
+
+**Decision Lab** turns a decision into server-side option templates; a financed purchase is compared with paying cash. Each option is evaluated against the same 365-day baseline. It reports the cash difference:
+
+- immediately;
+- the day before the next estimated paycheque;
+- at 30, 90 and 365 days.
+
+It also reports hypothetical spending in the first 30 days as working time at the baseline's estimated net pay per minute, plus shortfall and runway changes. Options return their scenario changes so a client can save them. Promoting a scenario creates planned records only after the user confirms.
+
+## Sentinel, inbox and Autopilot
+
+Sentinel rules are deterministic functions of the wallet, plans, a 60-day forecast, the forecast as recorded seven days earlier, and the paycheque review. Each finding has:
+
+- a stable fingerprint, a severity and a title (what happened);
+- why it matters, the impact and the supporting records;
+- a confidence (certain, likely or possible) and its limitations;
+- actions.
+
+Possible duplicates are never called fraud.
+
+- **Decisions:** dismissals, snoozes and resolutions are versioned `alert` settings whose IDs derive from the fingerprint, so devices converge. Preferences disable rules or set a low-balance threshold.
+- **Targeted reevaluation:** each rule declares the mutation kinds it reads. A per-instance cache keeps the last results per user; at a new revision only rules whose dependencies changed are rerun. A change of anchor date reruns everything.
+- **`POST /v1/inbox`:** combines findings, paycheques awaiting a decision, bills due in seven days and recent Autopilot messages, read at one version. Clients add their own queued changes and sync conflicts.
+
+Autopilot rules (`automation` settings) pair a trigger with conditions and actions.
+
+- **Triggers:** a reconciled paycheque, a shift change, a recorded transaction, an upcoming bill, a projected balance below a threshold, or a savings milestone.
+- **Actions:** these only create virtual records: envelope allocations, bill reserves, categories, summaries, inbox items and notification requests. Autopilot never creates ledger entries or moves money.
+- **Execution:** a dry run previews through the same code path. A real run is written as one server-authored `autopilot` revision, which clients cannot submit. Each (rule, event) pair runs once, and failed runs are retried. Triggers never read Autopilot's own outputs, so rules cannot trigger themselves or each other.
+
 ## Synchronization
 
 Clients persist a confirmed wallet snapshot and pending queue scoped to the authenticated identity. The initial load reads `GET /v1/wallet`. Foreground refresh requests `GET /v1/wallet/feed?after=<version>`, which returns a contiguous page of at most 100 mutations. Each page contains the new immutable journal entries and the latest balances of affected accounts through that page's revision. Account and entry order stays consistent with the full snapshot. The feed reads existing mutation and journal history in one tenant-scoped, repeatable-read database transaction.
@@ -37,7 +111,7 @@ A client verifies a page before saving the updated wallet and revision together.
 
 Clients send the oldest queued mutation with its saved ID and expected revision. An interrupted response can be retried with the identical request. A conflict pauses the queue for explicit review. Applying a rejected change to the latest wallet uses a new ID and version. Browser tabs coordinate replay using Web Locks where available. The browser service worker caches the public app shell and static assets for offline reopening.
 
-Plan records travel in the same feed. A page reports `planChanges`, the number of plan mutations in its range. When that is non-zero, the page carries the complete plan state at its version, which replaces the cached plans. Clients count account and entry mutations plus `planChanges` against the page's revision span, so a page cannot silently drop a revision.
+Plan records travel in the same feed. A page reports `planChanges`: the number of non-ledger mutations in its range (plans, reconciliations, statements, scenarios, alert decisions, preferences, automations and Autopilot runs). When that is non-zero, the page carries the complete plan state at its version, which replaces the cached plans. Clients count account and entry mutations plus `planChanges` against the page's revision span, so a page cannot silently drop a revision.
 
 Foreground delivery still uses polling. Supabase Realtime wakeups, paginated historical browsing, and partial mutation acknowledgements remain open. The initial snapshot and successful mutation replies currently contain complete wallet history. Deploy the additive Go endpoint before updating clients.
 

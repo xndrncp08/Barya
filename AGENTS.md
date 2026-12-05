@@ -35,6 +35,6 @@ Engineering conventions for everyone working in this repository. `docs/BUILD_STA
 ```sh
 npm run check && npm test && npm run build
 supabase/tests/local-postgres.sh          # migrations, RLS policy tests, Go race and integration tests
-scripts/with-local-wallet.sh npm run test:e2e
+scripts/with-local-wallet.sh npm run test:e2e   # BARYA_LOCAL_PORT and BARYA_BROWSER_PORT isolate concurrent runs
 xcodebuild -project apps/ios/Barya.xcodeproj -scheme Barya -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -only-testing:BaryaTests test
 ```
