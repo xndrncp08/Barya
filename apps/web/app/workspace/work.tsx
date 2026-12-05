@@ -5,11 +5,11 @@ import { ArrowRight, BriefcaseBusiness, CalendarPlus, ChevronRight, Clock3, Gift
 import type { Account, Draft, Earning, Employment, Forecast, ForecastEvent, Paycheck, Plans, Shift } from "@/lib/model";
 import { cents, dateLabel, dayKey, money } from "@/lib/money";
 import { addDays, daysBetween } from "@/lib/intelligence";
-import { Figure, InstrumentLabel, Readout, UnitTag } from "../ui/figure";
+import { Figure, InstrumentLabel, Provenance, Readout, UnitTag } from "../ui/figure";
 import { EmptyState, IconButton, Skeleton } from "../ui/controls";
 import { useWidth } from "../ui/chart";
 import { readCalendar, shiftIdentity, type CalendarShift } from "@/lib/ics";
-import { draftOf, employmentOf, openingRateDate, type TermsDraft } from "@/lib/payroll";
+import { draftOf, employmentOf, openingRateDate, ruleLabel, type TermsDraft } from "@/lib/payroll";
 import { Dialog } from "./forms";
 
 type Submit = (draft: Draft) => Promise<void>;
@@ -108,22 +108,21 @@ export function Work({ plans, accounts, forecast, submit, loading }: {
           !forecast ? <EmptyState>Connect to Barya to estimate paycheques. The calculation runs on the server so every device agrees.</EmptyState> :
           paycheques.length ? <ol className="paycheque-list">{paycheques.map((event) => <PaychequeRow key={event.paycheck!.periodEnd} pay={event.paycheck!} job={job} />)}</ol> :
           <EmptyState>{salary ? "No paycheques fall in the forecast window yet." : "No paycheques fall in the forecast window yet. Add shifts in a current pay period."}</EmptyState>}
+        <section className={`earning-strip${earnings.length ? "" : " empty-strip"}`} aria-labelledby="earning-heading">
+          <header><h3 id="earning-heading">Irregular pay</h3>
+            {!earnings.length && <span className="form-note">Bonuses, commission and retroactive pay join the first cheque paid on or after their date.</span>}
+            <button className="text-button" onClick={() => setDialog("earning")}><Plus size={14} strokeWidth={1.5} aria-hidden="true" /> Add</button></header>
+          {earnings.length > 0 && <EarningList earnings={earnings} submit={submit} />}
+        </section>
       </section>
       <CostInTime events={paycheques} />
     </div>
 
-    <div className="work-grid">
-      {!salary && <section className="pane shift-panel" aria-labelledby="shifts-heading">
-        <header className="pane-head"><h2 id="shifts-heading">Shifts</h2><InstrumentLabel>{upcoming.length} upcoming</InstrumentLabel></header>
-        <ShiftList shifts={upcoming} empty="No upcoming shifts. Add one or import your work calendar." submit={submit} />
-        {past.length > 0 && <details className="past-shifts"><summary>Recent shifts</summary><ShiftList shifts={past} submit={submit} /></details>}
-      </section>}
-      <section className="pane earning-panel" aria-labelledby="earning-heading">
-        <header className="pane-head"><h2 id="earning-heading">Irregular pay</h2>
-          <button className="text-button" onClick={() => setDialog("earning")}><Plus size={14} strokeWidth={1.5} aria-hidden="true" /> Add</button></header>
-        <EarningList earnings={earnings} submit={submit} />
-      </section>
-    </div>
+    {!salary && <section className="pane shift-panel" aria-labelledby="shifts-heading">
+      <header className="pane-head"><h2 id="shifts-heading">Shifts</h2><InstrumentLabel>{upcoming.length} upcoming</InstrumentLabel></header>
+      <ShiftList shifts={upcoming} empty="No upcoming shifts. Add one or import your work calendar." submit={submit} />
+      {past.length > 0 && <details className="past-shifts"><summary>Recent shifts</summary><ShiftList shifts={past} submit={submit} /></details>}
+    </section>}
 
     {dialog === "terms" && <Dialog title="Employment terms" close={close} className="dialog-wide">
       <TermsForm key={job.id} accounts={deposit} current={job} submit={async (draft) => { await submit(draft); close(); }} />
@@ -194,7 +193,7 @@ function PayPeriod({ pay, shifts, salary }: { pay: Paycheck; shifts: Shift[]; sa
       <Readout className="pay-readout" items={[
         { key: "hours", label: "Hours", value: <span className="fig fig-m">{hours(total)}</span>, note: pay.overtimeMinutes ? `incl. ${hours(pay.overtimeMinutes)} overtime` : `${pay.shiftCount} shifts` },
         { key: "gross", label: "Gross", value: <Figure value={cents(pay.gross)} currency="CAD" size="m" /> },
-        { key: "deductions", label: "Deductions", value: <Figure value={-deductions} currency="CAD" size="m" />, note: pay.rules === "unsupported" ? "Not estimated" : pay.rules },
+        { key: "deductions", label: "Deductions", value: <Figure value={-deductions} currency="CAD" size="m" />, note: ruleLabel(pay.rules) },
         { key: "net", label: "Net pay", value: <Figure value={cents(pay.net)} currency="CAD" size="m" tone="positive" />, note: <>Estimate · {dateLabel(pay.payDate, true)}</> },
       ]} />
     </div>
@@ -229,7 +228,8 @@ export function PaychequeRow({ pay, job, open }: { pay: Paycheck; job: Employmen
       </dl>
       <p className="form-note">{moved ? <>Scheduled for {dateLabel(pay.scheduledPayDate, true)}, moved to {dateLabel(pay.payDate, true)} by the employer’s weekend and holiday rule. </> : null}
         {pay.rules === "unsupported" ? "No published payroll rules cover this pay date yet, so deductions are not estimated." :
-          `Estimated with rules ${pay.rules} and ${job.federalClaim === undefined ? "basic TD1 claims (claim code 1)" : "your TD1 claim amounts"}. Your employer’s statement is authoritative.`}</p>
+          `Estimated with ${ruleLabel(pay.rules)} and ${job.federalClaim === undefined ? "basic TD1 claims (claim code 1)" : "your TD1 claim amounts"}. Your employer’s statement is authoritative. `}
+        <Provenance items={[["Payroll rules", pay.rules], ["Pay period", `${pay.periodStart} to ${pay.periodEnd}`]]} /></p>
     </details>
   </li>;
 }
@@ -487,9 +487,12 @@ function shiftDay(day: string, days: number) {
 
 /** Cost in time: a price measured in hours and shifts of estimated take-home pay. */
 function CostInTime({ events }: { events: ForecastEvent[] }) {
-  const [price, setPrice] = useState("");
+  const [typed, setPrice] = useState("");
   const [commute, setCommute] = useState("");
   const rate = earningRate(events);
+  // An example price keeps the instrument readable before anything is typed; it is labelled as an example.
+  const example = !typed;
+  const price = typed || "120.00";
   const valid = /^\d{1,9}(\.\d{1,2})?$/.test(price) && cents(price) > 0n;
   const commuteValid = commute === "" || /^\d{1,5}(\.\d{1,2})?$/.test(commute);
   let result: ReactNode = <p className="time-hint">Enter a price to see what it costs in working time.</p>;
@@ -502,6 +505,7 @@ function CostInTime({ events }: { events: ForecastEvent[] }) {
       const perShift = rate.shifts > 0n ? rate.minutes / rate.shifts : 0n;
       const tenths = perShift > 0n ? (minutes * 10n + perShift / 2n) / perShift : 0n;
       result = <div className="time-cost" aria-live="polite">
+        {example && <span className="unit">Example · {money(cents(price), "CAD")}</span>}
         <strong className="fig fig-xl">{hours(Number(minutes))}</strong>
         <span>of work{perShift > 0n ? <>, about <strong className="fig">{`${tenths / 10n}.${tenths % 10n}`}</strong> shifts</> : ""}</span>
       </div>;
@@ -511,8 +515,8 @@ function CostInTime({ events }: { events: ForecastEvent[] }) {
     <header className="pane-head"><h2 id="time-heading">Cost in time</h2>{rate && <InstrumentLabel>{money(rate.net * 60n / rate.minutes, "CAD")} take-home per hour</InstrumentLabel>}</header>
     <div className="time-body">
       <div className="time-inputs">
-        <Field label="Price (CAD)"><input className="time-price" inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value.trim())} placeholder="e.g. 249.99" /></Field>
-        <Field label="Work costs per shift" note="Transit, parking, fuel"><input inputMode="decimal" value={commute} onChange={(event) => setCommute(event.target.value.trim())} placeholder="0.00" /></Field>
+        <Field label="Price (CAD)"><input className="time-price" inputMode="decimal" value={typed} onChange={(event) => setPrice(event.target.value.trim())} placeholder="120.00" /></Field>
+        <Field label="Work costs per shift" note="Transit, parking, fuel"><input className="time-price" inputMode="decimal" value={commute} onChange={(event) => setCommute(event.target.value.trim())} placeholder="0.00" /></Field>
       </div>
       {result}
       {rate && <p className="form-note">Take-home is estimated net pay after CPP, EI and income tax, across the paycheques in the forecast.</p>}

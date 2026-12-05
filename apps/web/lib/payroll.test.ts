@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { draftOf, employmentOf, sha256Hex, statementOf } from "./payroll";
+import { draftOf, employmentOf, ruleLabel, sha256Hex, statementOf } from "./payroll";
 
 const account = "024d3af1-5379-49aa-9d89-ec8dc2869f08";
 const id = "77b41ecb-21b7-4978-80d4-6dfad79e001e";
@@ -51,4 +51,10 @@ test("a reviewed statement keeps only the figures that were on it", () => {
 
 test("document hashes are lowercase SHA-256 hex", async () => {
   assert.equal(await sha256Hex("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+});
+
+test("rule sets have human labels", () => {
+  assert.equal(ruleLabel("ca-ab-2026-01"), "Alberta 2026 tables");
+  assert.equal(ruleLabel("ca-ab-2028-01-projected"), "Alberta 2028 tables (projected)");
+  assert.equal(ruleLabel("unsupported"), "No published tables");
 });

@@ -67,8 +67,8 @@ export function Money({ accounts, entries, filter, setFilter, entryFilter, setEn
         <button className="account-link" onClick={() => reconcile(account)} title="Compare with a statement">{account.name}</button>
         <Figure value={cents(account.balance)} currency={account.currency} size="l" tone={cents(account.balance) < 0n ? "negative" : undefined} />
       </li>)}
-        <li className="strip-add"><Button variant="ghost" icon={Plus} onClick={addAccount}>Add account</Button></li>
       </ul>
+      <Button variant="ghost" icon={Plus} onClick={addAccount} className="strip-add">Add account</Button>
     </section>
 
     <div className={`ledger-layout${current ? " with-inspector" : ""}`} onKeyDown={(event) => { if (event.key === "Escape" && current) setSelected(undefined); }}>

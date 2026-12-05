@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ArrowRight, CircleAlert, History, Plus, Trash2 } from "lucide-react";
-import type { Account, Currency, Draft, Forecast, Obligation, Wallet } from "@/lib/model";
-import { cents, dateLabel, dayKey, history, money } from "@/lib/money";
-import { earlierProjection } from "@/lib/intelligence";
-import { Figure, InstrumentLabel, UnitTag } from "../ui/figure";
-import { ChartFrame, ChartLegend, type ChartMarker } from "../ui/chart";
+import { api, type Account, type Currency, type Draft, type Forecast, type MultiverseResult, type Obligation, type Wallet } from "@/lib/model";
+import { cents, dateLabel, dayKey, dayLabel, history, money, proseDates } from "@/lib/money";
+import { daysBetween, earlierProjection, pastForecast } from "@/lib/intelligence";
+import { Figure, InstrumentLabel, Provenance, UnitTag } from "../ui/figure";
+import { ChartFrame, ChartLegend, type ChartMarker, type ChartSeries } from "../ui/chart";
+import { readLog } from "./queries";
 import { EmptyState, IconButton, SegmentedControl, Skeleton } from "../ui/controls";
 import { Dialog } from "./forms";
 import { EventRows, markOf } from "./figures";
@@ -16,13 +18,13 @@ export const causeNames: Record<string, string> = {
   account: "Account added", expense: "Expense", income: "Income", transfer: "Transfer", reverse: "Reversal",
   employment: "Job updated", shift: "Shifts changed", obligation: "Bill updated", retire: "Removed",
 };
-const history30 = 30;
 
-export function ForecastView({ forecast, wallet, currency, loading, offline, horizon, setHorizon, acknowledge, obligations, accounts, submit }: {
-  forecast?: Forecast; wallet: Wallet; currency: Currency; loading: boolean; offline: boolean; horizon: number; setHorizon: (days: number) => void;
+export function ForecastView({ owner, forecast, wallet, currency, loading, offline, horizon, setHorizon, acknowledge, obligations, accounts, submit }: {
+  owner: string; forecast?: Forecast; wallet: Wallet; currency: Currency; loading: boolean; offline: boolean; horizon: number; setHorizon: (days: number) => void;
   acknowledge: () => void; obligations: Obligation[]; accounts: Account[]; submit: Submit;
 }) {
   const [adding, setAdding] = useState(false);
+  const deck = useDeck(owner, wallet, currency, horizon, offline);
   if (!forecast || forecast.currency !== currency) {
     return <section className="pane opening" aria-labelledby="forecast-wait"><h2 id="forecast-wait">{offline ? "Forecast needs a connection" : "Projecting your cash"}</h2>
       <p>{offline ? "Forecasts are calculated by Barya’s server so every device shows the same result. Your saved ledger is still available." : loading ? "Combining posted entries, estimated paycheques and bills…" : "The forecast is unavailable right now."}</p>
@@ -30,31 +32,35 @@ export function ForecastView({ forecast, wallet, currency, loading, offline, hor
   }
   const lowest = cents(forecast.lowestBalance);
   const paying = accounts.filter((account) => account.currency === currency);
-  const end = forecast.points.at(-1)!.date;
+  const year = horizon === 365 ? deck.multiverse : undefined;
+  const end = year ? year.baseline.points.at(-1)!.date : forecast.points.at(-1)!.date;
+  const ending = year ? cents(year.baseline.metrics.endingBalance) : cents(forecast.endingBalance);
+  const yearLow = year ? cents(year.baseline.metrics.lowestBalance) : lowest;
+  const shortfall = year ? year.baseline.metrics.firstShortfall : forecast.firstShortfall;
   return <div className="flight-deck">
     <section className="deck-head" aria-labelledby="forecast-heading">
       <div className="deck-primary">
         <h2 id="forecast-heading" className="instrument-label">Projected cash on {dateLabel(end)}</h2>
-        <Figure value={cents(forecast.endingBalance)} currency={currency} size="xl" tone={cents(forecast.endingBalance) < 0n ? "negative" : undefined} />
+        <Figure value={ending} currency={currency} size="xl" tone={ending < 0n ? "negative" : undefined} />
       </div>
       <dl className="readout deck-readout">
         <div><dt>Today</dt><dd><Figure value={cents(forecast.openingBalance)} currency={currency} /></dd></div>
-        <div><dt>Lowest point</dt><dd><Figure value={lowest} currency={currency} tone={lowest < 0n ? "negative" : undefined} /></dd></div>
-        <div><dt>First shortfall</dt><dd>{forecast.firstShortfall ? <span className="negative mono">{dateLabel(forecast.firstShortfall, true)}</span> : <span className="mono">None</span>}</dd></div>
+        <div><dt>Lowest point</dt><dd><Figure value={yearLow} currency={currency} tone={yearLow < 0n ? "negative" : undefined} /></dd></div>
+        <div><dt>First shortfall</dt><dd>{shortfall ? <span className="negative mono">{dayLabel(shortfall)}</span> : <span className="mono">None</span>}</dd></div>
         <div><dt>Events</dt><dd className="mono">{forecast.events.length}</dd></div>
       </dl>
-      <SegmentedControl label="Forecast horizon" value={horizon} onChange={setHorizon} options={[30, 60, 120].map((days) => ({ value: days, label: `${days}D` }))} />
+      <SegmentedControl label="Forecast horizon" value={horizon} onChange={setHorizon} options={[{ value: 30, label: "30D" }, { value: 90, label: "90D" }, { value: 365, label: "1Y" }]} />
     </section>
 
-    {forecast.firstShortfall && <p className="notice notice-negative" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden="true" /> Cash is projected to fall below zero on {dateLabel(forecast.firstShortfall)}.</p>}
+    {shortfall && <p className="notice notice-negative" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden="true" /> Cash is projected to fall below zero on {dateLabel(shortfall)}.</p>}
 
-    <ForecastChart forecast={forecast} wallet={wallet} />
+    <FlightDeck forecast={forecast} wallet={wallet} horizon={horizon} deck={deck} />
 
     {forecast.comparison && <ChangeLog forecast={forecast} acknowledge={acknowledge} />}
 
     <div className="deck-columns">
       <section className="pane" aria-labelledby="ahead-heading">
-        <header className="pane-head"><h2 id="ahead-heading">Ahead</h2><InstrumentLabel>{forecast.events.length} events</InstrumentLabel></header>
+        <header className="pane-head"><h2 id="ahead-heading">Ahead</h2><InstrumentLabel>{forecast.events.length} events{horizon === 365 ? " · first 120 days" : ""}</InstrumentLabel></header>
         <EventRows events={forecast.events} currency={currency} empty="Nothing is scheduled yet. Add shifts in Work or a recurring bill here." />
       </section>
       <section className="pane" aria-labelledby="bills-heading">
@@ -66,7 +72,8 @@ export function ForecastView({ forecast, wallet, currency, loading, offline, hor
     <details className="assumptions">
       <summary>How this forecast is calculated</summary>
       <ul>{forecast.assumptions.map((line) => <li key={line}>{line}</li>)}</ul>
-      <p className="form-note mono">Ledger v{forecast.walletVersion} · {forecast.calculationVersion}. The same version always produces the same forecast.</p>
+      <Provenance items={[["Ledger version", `v${forecast.walletVersion}`], ["Calculation", forecast.calculationVersion]]} />
+      <p className="form-note">The same ledger version always produces the same forecast.</p>
     </details>
 
     {adding && <Dialog title="Add a recurring bill" close={() => setAdding(false)}>
@@ -75,39 +82,87 @@ export function ForecastView({ forecast, wallet, currency, loading, offline, hor
   </div>;
 }
 
-/** Posted cash for the last 30 days, the projection, and the reviewed projection when it differs. */
-function ForecastChart({ forecast, wallet }: { forecast: Forecast; wallet: Wallet }) {
+/**
+ * The flight deck's extra sources: a year from Multiverse's baseline, saved branches to overlay, and the
+ * oldest forecast this device recorded a week or more ago, recomputed for forecast-versus-actual.
+ */
+function useDeck(owner: string, wallet: Wallet, currency: Currency, horizon: number, offline: boolean) {
+  const today = dayKey();
+  const [branches, setBranches] = useState(true);
+  const [actual, setActual] = useState(true);
+  const scenarios = wallet.plans.scenarios.filter((scenario) => !scenario.archived).slice(0, 3);
+  const ids = branches ? scenarios.map(({ id }) => id) : [];
+  const multiverse = useQuery({
+    queryKey: ["deck", owner, currency, today, wallet.version, horizon === 365 ? 365 : 120, ids],
+    enabled: !offline && (horizon === 365 || ids.length > 0),
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) => api<MultiverseResult>("multiverse/evaluate", { owner, signal, body: { currency, anchorDate: today, days: horizon === 365 ? 365 : 120, scenarioIds: ids } }),
+  });
+  const [past] = useState(() => pastForecast(readLog(owner, currency), today));
+  const earlier = useQuery({
+    queryKey: ["deck-past", owner, currency, past, wallet.version],
+    enabled: !offline && !!past,
+    queryFn: ({ signal }) => api<Forecast>("forecast", { owner, signal, body: {
+      currency, anchorDate: past![0], days: Math.min(120, Math.max(7, daysBetween(past![0], today))),
+      ...(past![1] < wallet.version ? { compareVersion: past![1] } : {}),
+    } }),
+  });
+  return {
+    multiverse: multiverse.data?.currency === currency ? multiverse.data : undefined, scenarios, branches, setBranches,
+    past, earlier: earlier.data?.currency === currency ? earlier.data : undefined, actual, setActual,
+  };
+}
+
+/** Posted history joined to the projection, with the reviewed forecast, earlier forecasts and branches overlaid. */
+function FlightDeck({ forecast, wallet, horizon, deck }: { forecast: Forecast; wallet: Wallet; horizon: number; deck: ReturnType<typeof useDeck> }) {
   const currency = forecast.currency;
-  const posted = history(wallet, currency, history30 + 1, forecast.anchorDate);
-  const dates = [...posted.map(({ date }) => date), ...forecast.points.map(({ date }) => date)];
-  const gap = forecast.points.map(() => undefined);
+  const back = horizon === 365 ? 90 : 30;
+  const posted = history(wallet, currency, back + 1, forecast.anchorDate);
+  const ahead = horizon === 365 && deck.multiverse ? deck.multiverse.baseline.points : forecast.points.slice(0, horizon);
+  const dates = [...posted.map(({ date }) => date), ...ahead.map(({ date }) => date)];
+  const gap = ahead.map(() => undefined);
+  const lead = posted.slice(1).map(() => undefined);
   const postedValues = [...posted.map(({ balance }) => balance), ...gap];
-  const projected = [...posted.map((_, i) => i === history30 ? cents(forecast.openingBalance) : undefined), ...forecast.points.map(({ balance }) => cents(balance))];
-  const earlier = forecast.comparison ? [...posted.slice(1).map(() => undefined), ...earlierProjection(forecast).map(({ balance }) => balance)] : undefined;
+  const projected = [...lead, cents(forecast.openingBalance), ...ahead.map(({ balance }) => cents(balance))];
+  const reviewed = forecast.comparison && horizon !== 365 ? [...lead, ...earlierProjection(forecast).slice(0, ahead.length + 1).map(({ balance }) => balance)] : undefined;
+  const predictedByDate = new Map((deck.earlier ? earlierProjection(deck.earlier) : []).map(({ date, balance }) => [date, balance]));
+  const predicted = deck.actual && predictedByDate.size ? posted.map(({ date }) => predictedByDate.get(date)).concat(gap) : undefined;
+  const branchLines = (deck.branches ? deck.multiverse?.branches ?? [] : []).map((branch, i): ChartSeries => {
+    const byDate = new Map(branch.points.map(({ date, balance }) => [date, cents(balance)]));
+    return { id: branch.id, label: branch.name, line: "dotted", tone: "hypothetical", dash: ["1.5 3", "6 3", "1.5 3 6 3"][i],
+      values: [...lead, cents(forecast.openingBalance), ...ahead.map(({ date }) => byDate.get(date))] };
+  });
   const positions = new Map(dates.map((date, i) => [date, i]));
   const markers: ChartMarker[] = forecast.events.flatMap((event) => positions.has(event.date) ? [{ index: positions.get(event.date)!, mark: markOf(event), basis: event.basis }] : []);
-  const [cursor, setCursor] = useState(history30);
-  const index = Math.min(cursor, dates.length - 1);
+  const [cursor, setCursor] = useState<number>();
+  const index = Math.min(cursor ?? back, dates.length - 1);
   const value = postedValues[index] ?? projected[index] ?? 0n;
   const events = forecast.events.filter((event) => event.date === dates[index]);
-  const offset = index - history30;
+  const offset = index - back;
   return <section className="pane trajectory" aria-labelledby="trajectory-heading">
-    <header className="pane-head"><h2 id="trajectory-heading">Trajectory</h2><InstrumentLabel>Drag, or focus and use ← →; T returns to today</InstrumentLabel></header>
+    <header className="pane-head"><h2 id="trajectory-heading">Flight deck</h2>
+      <div className="deck-toggles">
+        {deck.scenarios.length > 0 && <label className="check"><input type="checkbox" checked={deck.branches} onChange={(event) => deck.setBranches(event.target.checked)} />Branches</label>}
+        {deck.past && <label className="check"><input type="checkbox" checked={deck.actual} onChange={(event) => deck.setActual(event.target.checked)} />Forecast vs actual</label>}
+      </div></header>
     <div className="chart-readout">
-      <InstrumentLabel>{offset === 0 ? "Today" : offset < 0 ? `${-offset} days ago` : `In ${offset} days`} · {dateLabel(dates[index])}</InstrumentLabel>
+      <InstrumentLabel>{offset === 0 ? "Today" : offset < 0 ? `${-offset} days ago` : `In ${offset} days`} · {dayLabel(dates[index])}</InstrumentLabel>
       <Figure value={value} currency={currency} size="m" tone={value < 0n ? "negative" : undefined} />
       <UnitTag tone={offset <= 0 ? "confirmed" : "estimated"}>{offset <= 0 ? "Posted" : "Projected"}</UnitTag>
-      {earlier?.[index] !== undefined && offset > 0 && <span className="inst">Reviewed forecast <Figure value={earlier[index]!} currency={currency} /></span>}
+      {predicted?.[index] !== undefined && <span className="inst">Forecast then <Figure value={predicted[index]!} currency={currency} /></span>}
+      {branchLines.map((line) => line.values[index] !== undefined && offset > 0 && <span key={line.id} className="inst hypothetical">{line.label} <Figure value={line.values[index]!} currency={currency} tone="hypothetical" /></span>)}
       <span className="readout-events">{events.length ? events.map((event) => `${event.description} ${cents(event.amount) > 0n ? "+" : ""}${money(cents(event.amount), currency)}`).join(" · ") : "No scheduled changes"}</span>
     </div>
-    <ChartFrame label="Projected cash" dates={dates} currency={currency} index={index} onIndex={setCursor} today={history30} height={300} compactHeight={200} markers={markers}
+    <ChartFrame label="Projected cash" dates={dates} currency={currency} index={index} onIndex={setCursor} today={back} height={320} compactHeight={210} markers={markers}
       series={[
-        ...(earlier ? [{ id: "earlier", label: "Reviewed forecast", values: earlier, line: "dashed" as const, tone: "muted" as const, dash: "1 4" }] : []),
+        ...(reviewed ? [{ id: "reviewed", label: "Reviewed forecast", values: reviewed, line: "dashed" as const, tone: "muted" as const, dash: "1 4" }] : []),
+        ...(predicted ? [{ id: "predicted", label: "Earlier forecast", values: predicted, line: "dashed" as const, tone: "warning" as const, dash: "1 4" }] : []),
+        ...branchLines,
         { id: "posted", label: "Posted cash", values: postedValues, line: "solid" },
         { id: "projected", label: "Projected cash", values: projected, line: "dashed" },
       ]}
       valueText={(i) => `${dateLabel(dates[i])}, ${money(postedValues[i] ?? projected[i] ?? 0n, currency)}`} />
-    <ChartLegend predicted={!!earlier} />
+    <ChartLegend predicted={!!reviewed || !!predicted} hypothetical={branchLines.length > 0} />
   </section>;
 }
 
@@ -151,7 +206,7 @@ export function ChangeLog({ forecast, acknowledge }: { forecast: Forecast; ackno
         <span className="wf-track" aria-hidden="true"><span className="wf-bar" style={bar(low < 0n ? 0n : low, current)} /></span><Figure value={current} currency={currency} /></li>
     </ol>
     <h3 className="inst">Source records</h3>
-    <ul className="cause-list">{comparison.causes.map((cause) => <li key={cause.version}><span className="unit">v{cause.version}</span><span>{causeNames[cause.kind] ?? cause.kind}</span>{cause.summary && <strong>{cause.summary}</strong>}</li>)}</ul>
+    <ul className="cause-list">{comparison.causes.map((cause) => <li key={cause.version}><span className="unit">v{cause.version}</span><span>{causeNames[cause.kind] ?? cause.kind}</span>{cause.summary && <strong>{proseDates(cause.summary)}</strong>}</li>)}</ul>
   </section>;
 }
 

@@ -140,3 +140,10 @@ export async function sha256Hex(text: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
+
+/** A payroll rule set as people read it: "ca-ab-2026-01" is "Alberta 2026 tables". */
+export function ruleLabel(rules: string) {
+  const match = /^ca-ab-(\d{4})-\d{2}(-projected)?$/.exec(rules);
+  if (!match) return rules === "unsupported" ? "No published tables" : rules;
+  return `Alberta ${match[1]} tables${match[2] ? " (projected)" : ""}`;
+}

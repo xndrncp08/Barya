@@ -6,14 +6,15 @@ import { Archive, ArchiveRestore, ArrowRight, Copy, GitFork, Pencil, Plus, Rocke
 import { api, type Account, type Branch, type Currency, type Draft, type MultiverseResult, type Plans, type Scenario, type ScenarioChange, type Wallet } from "@/lib/model";
 import { cents, dateLabel, dayKey, money } from "@/lib/money";
 import { addDays, changeNames, jobOffer, promotion } from "@/lib/intelligence";
-import { Figure, InstrumentLabel, UnitTag } from "../ui/figure";
+import { Figure, InstrumentLabel, Provenance, UnitTag } from "../ui/figure";
 import { ChartFrame } from "../ui/chart";
 import { EmptyState, SegmentedControl, Skeleton } from "../ui/controls";
 import { Dialog } from "./forms";
 
 type Submit = (draft: Draft) => Promise<void>;
 // Branches are hypothetical: one hue, told apart by dash pattern and name, never by colour alone.
-const dashes = ["", "1.5 3", "6 3", "1.5 3 6 3", "10 3 2 3"];
+// The current plan is projected (dashed); branches are hypothetical (dotted patterns in their own hue).
+const dashes = ["5 4", "1.5 3", "6 3", "1.5 3 6 3", "10 3 2 3"];
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** One line of a change, e.g. “Gym · $45.00 monthly from Jan 3, 2027”. */
@@ -94,7 +95,7 @@ export function Multiverse({ owner, wallet, currency, offline, submit, openBills
         !data ? <Skeleton lines={4} label="Projecting branches" /> : <>
           <BranchChart branches={branches} dash={dash} currency={currency} />
           <MetricsTable branches={branches} dash={dash} currency={currency} />
-          <p className="form-note mono">Every branch starts from the same snapshot at ledger v{data.walletVersion}; pinned scenarios use the wallet as it was at their base version. Nothing is written. {data.calculationVersion}.</p>
+          <p className="form-note">Every branch starts from the same snapshot of your ledger; pinned scenarios use the wallet as it was at their base version. Nothing is written. <Provenance items={[["Ledger version", `v${data.walletVersion}`], ["Calculation", data.calculationVersion]]} /></p>
         </>}
       {!ids.length && <p className="form-note">Choose up to four branches to compare with your current plan.</p>}
     </section>
@@ -187,7 +188,7 @@ function LineageGraph({ rows, focus, ids, color, choose, toggle }: {
 }
 
 function SeriesKey({ dash }: { dash: string }) {
-  return <svg className="series-key" width="22" height="8" aria-hidden="true"><path d="M1,4H21" strokeDasharray={dash || undefined} className={dash ? "hypothetical" : ""} /></svg>;
+  return <svg className="series-key" width="22" height="8" aria-hidden="true"><path d="M1,4H21" strokeDasharray={dash} className={dash === dashes[0] ? "" : "hypothetical"} /></svg>;
 }
 
 /** Every branch on one trajectory: the current plan solid, each scenario dotted in the hypothetical hue. */
@@ -204,7 +205,7 @@ function BranchChart({ branches, dash, currency }: { branches: Branch[]; dash: (
     </div>
     <ChartFrame label="Branch comparison" dates={points.map(({ date }) => date)} currency={currency} index={index} onIndex={setCursor} height={260} compactHeight={200}
       series={branches.map((branch) => ({ id: branch.id, label: branch.name, values: branch.points.map(({ balance }) => cents(balance)),
-        line: branch.id === "baseline" ? "solid" as const : "dotted" as const, tone: branch.id === "baseline" ? "text" as const : "hypothetical" as const, dash: dash(branch.id) || undefined }))}
+        line: branch.id === "baseline" ? "dashed" as const : "dotted" as const, tone: branch.id === "baseline" ? "text" as const : "hypothetical" as const, dash: dash(branch.id) }))}
       valueText={(i) => `${dateLabel(points[i].date)}: ${branches.map((branch) => `${branch.name} ${money(cents(branch.points[i]?.balance ?? "0"), currency)}`).join(", ")}`} />
   </div>;
 }

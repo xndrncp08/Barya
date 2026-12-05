@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { CalendarRange, Pause, Rewind } from "lucide-react";
 import { api, type Currency, type Entry, type Forecast, type ForecastEvent, type MultiverseResult, type Wallet } from "@/lib/model";
-import { cents, dateLabel, dayKey, history, money } from "@/lib/money";
+import { cents, dateLabel, dayKey, dayLabel, history, money } from "@/lib/money";
 import { daysBetween, earlierProjection, pastForecast } from "@/lib/intelligence";
 import { Figure, InstrumentLabel, UnitTag } from "../ui/figure";
 import { ChartFrame, ChartLegend, type ChartMarker } from "../ui/chart";
@@ -131,6 +131,26 @@ export function Chronos({ owner, wallet, currency, offline, chooseEntry, go }: {
           if (entry) chooseEntry(entry); else setEvent(item);
         }} />}
       {!selected.past && daysBetween(today, selected.date) > 120 && <p className="form-note">Balances reach 365 days; individual events are listed for the first 120.</p>}
+    </section>
+
+    <section className="pane chronos-nearby" aria-labelledby="nearby-heading">
+      <header className="pane-head"><h2 id="nearby-heading">Around this day</h2><InstrumentLabel>Seven days either side</InstrumentLabel></header>
+      <div className="table-wrap"><table className="data-table nearby-table">
+        <caption className="visually-hidden">Balances and activity around {dateLabel(selected.date)}</caption>
+        <thead><tr><th scope="col">Day</th><th scope="col">Balance</th><th scope="col">Change</th><th scope="col">Activity</th></tr></thead>
+        <tbody>{days.slice(Math.max(0, index - 7), index + 8).map((day, offset) => {
+          const at = Math.max(0, index - 7) + offset;
+          const previous = at > 0 ? days[at - 1].balance : day.balance;
+          const change = day.balance - previous;
+          const activity = day.past ? day.entries.length : day.events.length;
+          return <tr key={day.date} aria-current={at === index ? "date" : undefined} className={day.date === today ? "is-today" : undefined}>
+            <th scope="row"><button className="text-button" onClick={() => move(at)}>{day.date === today ? "Today" : dayLabel(day.date)}</button></th>
+            <td><Figure value={day.balance} currency={currency} tone={day.balance < 0n ? "negative" : undefined} /></td>
+            <td>{change === 0n ? "–" : <Figure value={change} currency={currency} signed tone="auto" />}</td>
+            <td>{activity ? `${activity} ${day.past ? "posted" : "expected"}` : "–"}</td>
+          </tr>;
+        })}</tbody>
+      </table></div>
     </section>
 
     <details className="assumptions chronos-notes">

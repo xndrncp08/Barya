@@ -89,12 +89,40 @@ export function Autopilot({ owner, wallet, offline, submit }: { owner: string; w
     return () => window.clearTimeout(timer);
   }, [target]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const blank = (): Automation => ({ id: crypto.randomUUID(), name: "", enabled: false, since: wallet.version, trigger: { kind: "paycheque_reconciled" }, conditions: [], actions: [{ kind: "allocate", envelope: "", mode: "percent", amount: "10" }] });
+  const sample: Automation = { ...blank(), name: "Payday savings", actions: [{ kind: "allocate", envelope: "Savings", mode: "percent", amount: "10" }] };
+  const fresh = state.data && !rules.length && !state.data.history.length && !state.data.envelopes.length;
+  if (fresh) return <div className="autopilot">
+    <section className="pane autopilot-start" aria-labelledby="rules-heading">
+      <div className="start-copy">
+        <h2 id="rules-heading">Rules</h2>
+        <p>Autopilot never moves money and never creates ledger entries. A rule pairs a trigger with optional conditions and virtual actions: envelope allocations, categories and inbox messages. You preview every rule before it is enabled.</p>
+        <div className="form-actions start-actions">
+          <button className="button button-primary" onClick={() => setEditing(sample)}>Use this example</button>
+          <button className="button button-outline" onClick={() => setEditing(blank())}><Plus size={16} strokeWidth={1.5} aria-hidden="true" /> New rule</button>
+        </div>
+      </div>
+      <figure className="start-example">
+        <figcaption className="inst">Example rule</figcaption>
+        <ol className="rule-sentence">
+          <li><span className="inst">When</span>a paycheque is confirmed</li>
+          <li><span className="inst">If</span>always</li>
+          <li><span className="inst">Then</span>set aside 10% in Savings</li>
+        </ol>
+        <p className="form-note">{describeRule(sample)}</p>
+      </figure>
+    </section>
+    {editing && <Dialog title="New rule" close={() => setEditing(undefined)} className="dialog-wide">
+      <RuleEditor initial={editing} version={wallet.version} submit={async (automation) => { await submit({ kind: "automation", automation }); setEditing(undefined); }} />
+    </Dialog>}
+  </div>;
+
   return <div className="autopilot">
     <p className="privacy-note"><ShieldCheck size={16} strokeWidth={1.5} aria-hidden="true" />Autopilot never moves money and never creates ledger entries. Its actions are virtual: envelope allocations, categories and inbox messages. Enabled rules run after each sync while Barya is open, and each event runs a rule only once.</p>
 
     <section className="pane autopilot-rules" aria-labelledby="rules-heading">
       <header className="pane-head"><h2 id="rules-heading">Rules</h2>
-        <button className="button button-outline" onClick={() => setEditing({ id: crypto.randomUUID(), name: "", enabled: false, since: wallet.version, trigger: { kind: "paycheque_reconciled" }, conditions: [], actions: [{ kind: "allocate", envelope: "", mode: "percent", amount: "10" }] })}><Plus size={16} strokeWidth={1.5} aria-hidden="true" /> New rule</button></header>
+        <button className="button button-outline" onClick={() => setEditing(blank())}><Plus size={16} strokeWidth={1.5} aria-hidden="true" /> New rule</button></header>
       {!state.data ? (offline || state.isError ? <EmptyState>{offline ? "Reconnect to manage Autopilot." : state.error?.message}</EmptyState> : <Skeleton lines={3} label="Loading rules" />) :
         !rules.length ? <EmptyState>No rules yet. A rule pairs a trigger with optional conditions and one or more actions.</EmptyState> :
         <ul className="rule-list">{rules.map((rule) => <li key={rule.id} className={rule.enabled ? "enabled" : "disabled"}>

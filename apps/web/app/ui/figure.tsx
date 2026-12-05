@@ -46,3 +46,9 @@ export function Readout({ items, className = "" }: { items: ReadoutItem[]; class
   return <dl className={`readout ${className}`}>{items.map((item, index) =>
     <div key={item.key ?? index}><dt>{item.label}</dt><dd>{item.value}{item.note && <small>{item.note}</small>}</dd></div>)}</dl>;
 }
+
+/** Versions and calculations behind a figure, one click away instead of in the reading line. */
+export function Provenance({ items, label = "Provenance" }: { items: [string, ReactNode][]; label?: string }) {
+  return <details className="provenance-pop"><summary>{label}</summary>
+    <dl>{items.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl></details>;
+}

@@ -6,7 +6,8 @@ import { Save } from "lucide-react";
 import { api, type Branch, type Currency, type DecisionResult, type Draft, type MultiverseResult, type ScenarioChange, type Wallet } from "@/lib/model";
 import { cents, dateLabel, dayKey, money } from "@/lib/money";
 import { addDays, impactOf, jobOffer } from "@/lib/intelligence";
-import { Figure, UnitTag } from "../ui/figure";
+import { Figure, InstrumentLabel, Provenance, UnitTag } from "../ui/figure";
+import { ChartFrame } from "../ui/chart";
 import { EmptyState, Skeleton } from "../ui/controls";
 
 type Submit = (draft: Draft) => Promise<void>;
@@ -19,6 +20,10 @@ const templates: { key: Template; title: string }[] = [
   { key: "fewer", title: "Work fewer hours" },
   { key: "extra", title: "Take an extra shift" },
 ];
+const blurbs: Record<Template, string> = {
+  purchase: "A one-time cost on a date", job: "Pay, shifts and a start date", move: "Rent, deposit and running costs",
+  vehicle: "Financing against paying cash", fewer: "Drop weekdays from a job", extra: "One more shift and its pay",
+};
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const amount = /^\d{1,11}(\.\d{1,2})?$/;
 type Option = DecisionResult["options"][number];
@@ -99,6 +104,12 @@ export function DecisionLab({ owner, wallet, currency, offline, payday, submit }
         options: [{ name: ready!.name, changes: ready!.changes, branch, impact: impactOf(evaluated.baseline, branch, today, payday) }] };
     },
   });
+  // The current plan, drawn before any decision is entered.
+  const base = useQuery({
+    queryKey: ["decision-base", owner, currency, today, wallet.version],
+    enabled: !offline,
+    queryFn: ({ signal }) => api<MultiverseResult>("multiverse/evaluate", { owner, signal, body: { currency, anchorDate: today, days: 365 } }),
+  });
   const set = (name: string) => (event: { target: { value: string } }) => setFields({ ...fields, [name]: event.target.value });
   const input = (name: string, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) =>
     <label>{label}<input value={fields[name]} onChange={set(name)} {...props} /></label>;
@@ -109,8 +120,9 @@ export function DecisionLab({ owner, wallet, currency, offline, payday, submit }
   const stale = result.isPlaceholderData || (typeof built === "object" && JSON.stringify(built) !== JSON.stringify(settled));
 
   return <div className="decision-lab">
+    <div className="decision-input">
     <nav className="decision-templates" aria-label="Decisions">{templates.map(({ key, title }) =>
-      <button key={key} type="button" aria-pressed={template === key} onClick={() => setTemplate(key)}>{title}</button>)}</nav>
+      <button key={key} type="button" aria-pressed={template === key} onClick={() => setTemplate(key)}><span>{title}</span><small>{blurbs[key]}</small></button>)}</nav>
 
     <form className="stack-form decision-form" aria-label={templates.find(({ key }) => key === template)!.title} onSubmit={(event) => event.preventDefault()}>
       {template === "purchase" && <div className="field-grid">{input("what", "What", { placeholder: "e.g. Laptop" })}{input("price", `Price (${currency})`, money$)}{input("date", "When", { type: "date" })}</div>}
@@ -142,12 +154,14 @@ export function DecisionLab({ owner, wallet, currency, offline, payday, submit }
       </>}
       {typeof built === "string" && <p className="form-note" role="status">{built}</p>}
     </form>
+    </div>
 
     <section className="decision-result" aria-labelledby="decision-heading" aria-busy={result.isFetching}>
       <h2 id="decision-heading" className="visually-hidden">Impact</h2>
+      <DecisionChart baseline={result.data?.baseline ?? base.data?.baseline} options={result.data?.options ?? []} currency={currency} />
       {offline ? <p className="empty">Reconnect to evaluate decisions. They run on Barya’s server so every device agrees.</p> :
         result.isError ? <p className="field-error" role="alert">{result.error.message}</p> :
-        !result.data ? (ready ? <Skeleton lines={4} label="Evaluating against your plan" /> : <EmptyState>Fill in the decision to see its effect.</EmptyState>) : <>
+        !result.data ? (ready ? <Skeleton lines={4} label="Evaluating against your plan" /> : <EmptyState>The line is your current plan for the next year. Fill in the decision to draw it as a branch and measure the difference.</EmptyState>) : <>
           {stale && <p className="form-note" role="status">Recalculating…</p>}
           {result.data.options.map((option) => <Impact key={option.name} option={option} currency={currency} saved={saved.includes(option.name)} save={async () => {
             await submit({ kind: "scenario", scenario: { id: crypto.randomUUID(), name: option.name.slice(0, 80), baseVersion: result.data!.walletVersion, refresh: "live", archived: false, changes: option.changes } });
@@ -155,7 +169,7 @@ export function DecisionLab({ owner, wallet, currency, offline, payday, submit }
           }} />)}
           <details className="assumptions"><summary>Assumptions and notes</summary>
             <ul>{[...result.data.notes, ...result.data.baseline.assumptions, ...(result.data.options[0]?.branch.assumptions.filter((line) => !result.data!.baseline.assumptions.includes(line)) ?? [])].map((line) => <li key={line}>{line}</li>)}</ul>
-            <p className="form-note">Ledger version {result.data.walletVersion} · multiverse-v1.</p></details>
+            <Provenance items={[["Ledger version", `v${result.data.walletVersion}`], ["Calculation", "multiverse-v1"]]} /></details>
         </>}
     </section>
   </div>;
@@ -181,4 +195,25 @@ function Impact({ option, currency, saved, save }: { option: Option; currency: C
     <p className="form-note">Ending cash {money(cents(option.branch.metrics.endingBalance), currency)} · lowest {money(cents(option.branch.metrics.lowestBalance), currency)}{cents(option.branch.metrics.debt) > 0n ? ` · debt ${money(cents(option.branch.metrics.debt), currency)} at a year` : ""}.</p>
     <ul className="decision-changes">{option.changes.map((change, index) => <li key={index}>{change.description || change.kind}</li>)}</ul>
   </article>;
+}
+
+/** The current plan for a year, dashed; each evaluated option is a dotted hypothetical branch over it. */
+function DecisionChart({ baseline, options, currency }: { baseline?: Branch; options: Option[]; currency: Currency }) {
+  const [cursor, setCursor] = useState(0);
+  if (!baseline) return <Skeleton lines={5} label="Projecting your current plan" />;
+  const dates = baseline.points.map(({ date }) => date);
+  const index = Math.min(cursor, dates.length - 1);
+  const lines = [{ id: "baseline", label: "Current plan", values: baseline.points.map(({ balance }) => cents(balance)), line: "dashed" as const },
+    ...options.map((option, i) => {
+      const byDate = new Map(option.branch.points.map(({ date, balance }) => [date, cents(balance)]));
+      return { id: option.name, label: option.name, values: dates.map((date) => byDate.get(date)), line: "dotted" as const, tone: "hypothetical" as const, dash: ["1.5 3", "6 3"][i] };
+    })];
+  return <div className="decision-chart">
+    <div className="chart-readout">
+      <InstrumentLabel>{dateLabel(dates[index])}</InstrumentLabel>
+      {lines.map((line) => line.values[index] !== undefined && <span key={line.id} className={line.id === "baseline" ? "inst" : "inst hypothetical"}>{line.label} <Figure value={line.values[index]!} currency={currency} tone={line.id === "baseline" ? undefined : "hypothetical"} /></span>)}
+    </div>
+    <ChartFrame label="Current plan and options" dates={dates} currency={currency} index={index} onIndex={setCursor} today={0} height={240} compactHeight={180} series={lines}
+      valueText={(i) => lines.map((line) => `${line.label} ${line.values[i] === undefined ? "–" : money(line.values[i]!, currency)}`).join(", ")} />
+  </div>;
 }

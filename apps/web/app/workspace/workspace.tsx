@@ -137,7 +137,9 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
   const [cacheError, setCacheError] = useState(false);
   const [destination, setDestination] = useState<Destination>("overview");
   const page = pageOf(destination);
-  const [horizon, setHorizon] = useState(60);
+  const [horizon, setHorizon] = useState(90);
+  // The forecast API reaches 120 days; the flight deck extends to a year from Multiverse.
+  const forecastDays = Math.min(horizon, 120);
   const [reviewed, setReviewed] = useState<Record<string, number>>({});
   const [currency, setCurrency] = useState<Currency>("CAD");
   const [filter, setFilter] = useState("");
@@ -249,13 +251,13 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
   const seen = wallet ? Math.min(reviewed[seenKey] ?? storedVersion(seenKey) ?? wallet.version, wallet.version) : undefined;
   const compareVersion = wallet && seen !== undefined && seen < wallet.version ? seen : undefined;
   const forecast = useQuery({
-    queryKey: ["forecast", user.id, currency, horizon, day, wallet?.version, compareVersion],
+    queryKey: ["forecast", user.id, currency, forecastDays, day, wallet?.version, compareVersion],
     enabled: !!wallet && !offline,
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) => {
       if (storedVersion(seenKey) === undefined && seen !== undefined) rememberVersion(seenKey, seen);
       return api<Forecast>("forecast", { owner: user.id, signal, body: {
-      currency, anchorDate: day, days: horizon, ...(compareVersion === undefined ? {} : { compareVersion }),
+      currency, anchorDate: day, days: forecastDays, ...(compareVersion === undefined ? {} : { compareVersion }),
     } });
     },
   });
@@ -312,6 +314,8 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
           <h1>{active.label}</h1>
           <time className="topbar-date inst" dateTime={day}>{new Intl.DateTimeFormat("en-CA", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`))}</time>
           <span className="topbar-spacer" />
+          {(page === "overview" || page === "future") && destination !== "inbox" && <label className="currency-picker"><span className="inst" aria-hidden="true">Currency</span>
+            <select aria-label="Currency" value={currency} onChange={(event) => setCurrency(event.target.value as Currency)}>{currencies.map((unit) => <option key={unit}>{unit}</option>)}</select></label>}
           <StatusIndicator state={syncState} label={syncLabel} pending={pending} />
           <button className="search-trigger" onClick={openCommand} aria-keyshortcuts="Meta+K Control+K">
             <Search size={16} strokeWidth={1.5} aria-hidden="true" /><span className="search-label">Search or jump to</span><kbd aria-hidden="true">⌘K</kbd>
@@ -323,8 +327,7 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
         <div className="topbar-sub">
           <Tabs label={`${active.label} views`} current={destination} onSelect={(key) => go(key as Destination)}
             items={views[page].map(({ key, label }) => ({ key, label, href: href(key), ...(key === "inbox" && inboxCount !== undefined ? { count: inboxCount } : {}) }))} />
-          {(page === "overview" || page === "future") && destination !== "inbox" && <label className="currency-picker"><span className="inst" aria-hidden="true">Currency</span>
-            <select aria-label="Currency" value={currency} onChange={(event) => setCurrency(event.target.value as Currency)}>{currencies.map((unit) => <option key={unit}>{unit}</option>)}</select></label>}
+
         </div>
       </header>
 
@@ -361,7 +364,7 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
           {destination === "paycheques" && <Paycheques owner={user.id} wallet={wallet} submit={submit} offline={offline} />}
           {destination === "work" && <Work plans={plans} accounts={accounts} forecast={forecast.data?.currency === "CAD" ? forecast.data : undefined}
             loading={forecast.isFetching} submit={submit} />}
-          {destination === "future" && <ForecastView forecast={forecast.data} wallet={wallet} currency={currency} loading={forecast.isFetching} offline={offline || forecast.isError}
+          {destination === "future" && <ForecastView owner={user.id} forecast={forecast.data} wallet={wallet} currency={currency} loading={forecast.isFetching} offline={offline || forecast.isError}
             horizon={horizon} setHorizon={setHorizon} acknowledge={acknowledge} obligations={plans.obligations}
             accounts={accounts.filter((account) => account.kind !== "credit")} submit={submit} />}
           {destination === "multiverse" && <Multiverse owner={user.id} wallet={wallet} currency={currency} offline={offline} submit={submit} openBills={() => go("future")} />}

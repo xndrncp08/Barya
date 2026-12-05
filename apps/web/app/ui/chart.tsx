@@ -57,10 +57,13 @@ function Marker({ mark, basis, cx, cy, small }: { mark: Mark; basis: Basis; cx: 
  * and shortfall band, event markers by basis, a crosshair that follows the pointer or the keyboard, and a
  * data table for assistive technology. The frame is a slider; the parent renders the readout.
  */
-export function ChartFrame({ label, dates, series, markers = [], currency, index, onIndex, today, height = 280, compactHeight = 200, valueText, caption }: {
+export function ChartFrame({ label, dates, series, markers = [], currency, index, onIndex, today, height = 280, compactHeight = 200, valueText, caption, annotation, crosshair = true }: {
   label: string; dates: string[]; series: ChartSeries[]; markers?: ChartMarker[]; currency: Currency;
   index: number; onIndex: (index: number) => void; today?: number; height?: number; compactHeight?: number;
   valueText: (index: number) => string; caption?: string;
+  /** One marked point, such as the low point before payday. */
+  annotation?: { index: number; value: bigint; label: string };
+  crosshair?: boolean;
 }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const pattern = useId();
@@ -71,15 +74,16 @@ export function ChartFrame({ label, dates, series, markers = [], currency, index
   const top = 20;
   const bottom = h - lane - 22;
   const last = Math.max(1, dates.length - 1);
-  const inset = 1;
-  const x = (i: number) => inset + i * (width - inset * 2) / last;
+  // A gutter keeps value labels clear of the lines.
+  const inset = narrow ? 44 : 56;
+  const x = (i: number) => inset + i * (width - inset - 2) / last;
   const { y, ticks, min } = scale(series.flatMap((item) => item.values.filter((value): value is bigint => value !== undefined)), top, bottom);
   const zero = y(0n);
   const selected = Math.min(Math.max(0, index), dates.length - 1);
 
   const at = (clientX: number) => {
     const box = ref.current!.getBoundingClientRect();
-    onIndex(Math.min(dates.length - 1, Math.max(0, Math.round((clientX - box.left - inset) / (box.width - inset * 2) * last))));
+    onIndex(Math.min(dates.length - 1, Math.max(0, Math.round((clientX - box.left - inset) / (box.width - inset - 2) * last))));
   };
   const keys = (event: KeyboardEvent) => {
     const steps: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowDown: -1, ArrowUp: 1, PageDown: -30, PageUp: 30 };
@@ -96,12 +100,18 @@ export function ChartFrame({ label, dates, series, markers = [], currency, index
   const count = narrow ? 3 : width < 900 ? 5 : 7;
   const labels = Array.from({ length: count }, (_, k) => Math.round(k * last / (count - 1)))
     .filter((i, k, all) => all.indexOf(i) === k && (today === undefined || i === today || Math.abs(i - today) > last / (count * 1.6)));
-  const stacks = new Map<number, number>();
-  const shown = markers.map((marker) => {
-    const level = stacks.get(marker.index) ?? 0;
-    stacks.set(marker.index, level + 1);
-    return { ...marker, level };
-  }).filter(({ level }) => level < 2);
+  // One marker per day, or per week when days are under 5px apart; the most significant kind shows, with a count.
+  const bin = (width - inset) / last < 5 ? 7 : 1;
+  const groups = new Map<number, ChartMarker[]>();
+  for (const marker of markers) {
+    const key = bin === 1 ? marker.index : Math.min(dates.length - 1, Math.floor(marker.index / bin) * bin + 3);
+    groups.set(key, [...(groups.get(key) ?? []), marker]);
+  }
+  const rank: Mark[] = ["pay", "bill", "out", "in", "move"];
+  const shown = [...groups].map(([at, group]) => {
+    const lead = [...group].sort((a, b) => rank.indexOf(a.mark) - rank.indexOf(b.mark))[0];
+    return { index: at, mark: lead.mark, basis: group.some(({ basis }) => basis === "confirmed") ? "confirmed" as Basis : lead.basis, count: group.length };
+  });
 
   return <figure className="chart">
     <div ref={ref} className="chart-frame" role="slider" tabIndex={0} aria-label={label} aria-valuemin={0} aria-valuemax={dates.length - 1} aria-valuenow={selected}
@@ -110,24 +120,27 @@ export function ChartFrame({ label, dates, series, markers = [], currency, index
       onPointerMove={(event: PointerEvent) => { if (event.buttons) at(event.clientX); }}>
       <svg viewBox={`0 0 ${width} ${h}`} style={{ width: "100%", height: h }} aria-hidden="true">
         <defs><pattern id={pattern} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0,0V6" className="hatch" /></pattern></defs>
-        {min < 0n && <rect className="shortfall" x={0} y={zero} width={width} height={Math.max(0, bottom - zero)} fill={`url(#${pattern})`} />}
+        {min < 0n && <rect className="shortfall" x={inset} y={zero} width={width - inset} height={Math.max(0, bottom - zero)} fill={`url(#${pattern})`} />}
         {ticks.map((tick) => <g key={String(tick)} className={tick === 0n ? "grid zero" : "grid"}>
-          <path d={`M0,${y(tick).toFixed(1)}H${width}`} />
-          <text x={0} y={y(tick) - 5}>{compactMoney(tick, currency)}</text>
+          <path d={`M${inset},${y(tick).toFixed(1)}H${width}`} />
+          <text x={inset - 8} y={y(tick) + 4} textAnchor="end">{compactMoney(tick, currency)}</text>
         </g>)}
-        {today !== undefined && <g className="today-rule"><path d={`M${x(today)},${top - 6}V${bottom}`} /><text x={x(today) + 5} y={top - 9}>Today</text></g>}
+        {today !== undefined && <g className="today-rule"><path d={`M${x(today)},${top - 6}V${bottom}`} /><text x={x(today) + 5} y={top - 8}>Today</text></g>}
         {series.map((item) => {
           const d = linePath(item.values, x, y);
           return d && <path key={item.id} className={`ln ln-${item.line} tone-${item.tone ?? "text"}`} d={d}
             style={{ d: `path("${d}")`, ...(item.dash ? { strokeDasharray: item.dash } : {}) } as React.CSSProperties} />;
         })}
-        {lane > 0 && <path className="lane" d={`M0,${bottom + 0.5}H${width}`} />}
-        {shown.map((marker, i) => <Marker key={i} mark={marker.mark} basis={marker.basis} cx={x(marker.index)} cy={bottom + 8 + marker.level * 9} small={dates.length > 200} />)}
+        {lane > 0 && <path className="lane" d={`M${inset},${bottom + 0.5}H${width}`} />}
+        {shown.map((marker) => <g key={marker.index}><Marker mark={marker.mark} basis={marker.basis} cx={x(marker.index)} cy={bottom + 11} small={false} />
+          {marker.count > 1 && <text className="mk-count" x={x(marker.index) + 6} y={bottom + 22}>{marker.count}</text>}</g>)}
+        {annotation && <g className="annotation"><circle cx={x(annotation.index)} cy={y(annotation.value)} r={5} />
+          <text x={Math.min(Math.max(x(annotation.index), inset + 60), width - 60)} y={y(annotation.value) - 12} textAnchor="middle">{annotation.label}</text></g>}
         {labels.map((i) => <text key={i} className="axis" x={x(i)} y={h - 5} textAnchor={i === 0 ? "start" : i === last ? "end" : "middle"}>{i === today ? "" : dateLabel(dates[i], true)}</text>)}
-        <g className="crosshair" style={{ transform: `translateX(${x(selected).toFixed(1)}px)` }}>
+        {crosshair && <g className="crosshair" style={{ transform: `translateX(${x(selected).toFixed(1)}px)` }}>
           <path d={`M0,${top - 6}V${bottom}`} />
           {series.map((item) => item.values[selected] !== undefined && <circle key={item.id} className={`tone-${item.tone ?? "text"}`} cy={y(item.values[selected]!)} r={3.5} />)}
-        </g>
+        </g>}
       </svg>
     </div>
     <details className="chart-data" onToggle={(event) => setTableOpen(event.currentTarget.open)}>

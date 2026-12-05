@@ -27,6 +27,12 @@ export function SignIn({ sampleAvailable, signedIn, expired }: { sampleAvailable
   }
 
   return <main className="signin">
+    <div className="signin-brand" aria-hidden="true">
+      <OrbitMark size={220} reveal />
+      <p className="signin-motto">Money meets time.</p>
+      <p className="signin-brand-note">Your accounts, the hours you work and the cash ahead, on one instrument.</p>
+    </div>
+    <div className="signin-main">
     <header className="signin-top">
       <Link href="/" className="signin-home" aria-label="Barya home"><OrbitMark size={24} /><Wordmark height={16} /></Link>
     </header>
@@ -72,5 +78,6 @@ export function SignIn({ sampleAvailable, signedIn, expired }: { sampleAvailable
       </>}
       <p className="signin-foot">Accounts are created by the administrator.</p>
     </section>
+    </div>
   </main>;
 }

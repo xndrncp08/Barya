@@ -55,6 +55,7 @@ export function Paycheques({ owner, wallet, submit, offline }: { owner: string; 
       {review.isError ? <p className="empty">{offline ? "Reconnect to review paycheques against your deposits." : review.error.message}</p> :
         !review.data ? <p className="empty" role="status">Comparing paycheques with your deposits…</p> :
         !review.data.paycheques.length ? <p className="empty">No estimated paycheques fall in this window yet.</p> :
+        <><div className="review-columns" aria-hidden="true"><span>Status</span><span>Paycheque</span><span>Estimated net</span></div>
         <ol className="review-list">{review.data.paycheques.map((item, index, all) => {
           const key = `${item.employmentId}:${item.periodEnd}`;
           return <ReviewRow key={key} item={item} entries={entries} busy={busy(key)} employers={employers.length}
@@ -63,7 +64,7 @@ export function Paycheques({ owner, wallet, submit, offline }: { owner: string; 
               id: crypto.randomUUID(), employmentId: item.employmentId, periodEnd: item.periodEnd, decision, entryIds: candidate.entryIds,
             } })}
             undo={(id) => act(key, { kind: "retire", retire: { kind: "reconciliation", id } })} />;
-        })}</ol>}
+        })}</ol></>}
     </section>
 
     <StatementList wallet={wallet} submit={submit} />
@@ -106,13 +107,12 @@ export function ReviewRow({ item, entries, busy, employers, explain, confirm, un
 
     {candidates.length > 0 && <ol className="candidate-list" aria-label={`Possible deposits for ${dateLabel(item.payDate)}`}>
       {candidates.map((candidate) => <li key={candidate.entryIds.join()} className={`candidate confidence-${candidate.confidence}`}>
-        <div className="candidate-figures">
-          <span className="confidence">{candidate.confidence === "strong" ? "Strong match" : "Possible match"}</span>
-          <span className="figure"><strong>{cad(candidate.actual)}</strong> actual · {cad(item.expectedNet)} expected</span>
-          <span className="figure muted">{signed(candidate.difference)} · {days(candidate.dayOffset)}</span>
+        <span className="confidence">{candidate.confidence === "strong" ? "Strong match" : "Possible match"}</span>
+        <div className="candidate-main">
+          <Deposits ids={candidate.entryIds} entries={entries} />
+          <span className="figure candidate-figures"><strong>{cad(candidate.actual)}</strong> actual · {cad(item.expectedNet)} expected · <span className="muted">{signed(candidate.difference)} · {days(candidate.dayOffset)}</span></span>
+          <ul className="reasons">{candidate.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
         </div>
-        <Deposits ids={candidate.entryIds} entries={entries} />
-        <ul className="reasons">{candidate.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
         <div className="candidate-actions">
           <button className="button button-outline" disabled={busy} onClick={() => void confirm(candidate, "matched")}>Confirm match</button>
           <button className="text-button" disabled={busy} onClick={() => void confirm(candidate, "rejected")}>Not this deposit</button>

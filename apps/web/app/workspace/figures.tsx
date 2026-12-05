@@ -96,7 +96,6 @@ export function EntryRows({ entries, accounts, choose, selected, full = false, m
       {full && <th scope="col" className="col-date">Date</th>}
       <th scope="col">Transaction</th>
       {full && <th scope="col" className="col-account">Account</th>}
-      {full && <th scope="col" className="col-type">Type</th>}
       <th scope="col" className="col-amount">Amount</th>
     </tr></thead>
     <tbody onKeyDown={(event) => rowKeys(event, (index) => moved?.(entries[index]))}>{entries.map((entry) => <tr key={entry.id} data-selected={entry.id === selected || undefined}
@@ -105,11 +104,11 @@ export function EntryRows({ entries, accounts, choose, selected, full = false, m
       <th scope="row"><button onClick={() => choose(entry)} className="entry-link" aria-current={entry.id === selected ? "true" : undefined}>
         <span className={`row-icon entry-${entry.kind}`}><EntryIcon kind={entry.kind} /></span>
         <span className="entry-text"><span className="entry-title">{entry.description}</span>
-          <small>{names.get(entry.accountId) ?? entryNames[entry.kind]}{full ? <span className="mobile-only"> · {dateLabel(entry.date, true)}</span> : ` · ${dateLabel(entry.date, true)}`}</small></span>
+          <small>{names.get(entry.accountId) ?? entryNames[entry.kind]}{entry.kind === "transfer" && entry.counterpartyId ? ` → ${names.get(entry.counterpartyId)}` : ""}{full ? <span className="mobile-only"> · {dateLabel(entry.date, true)}</span> : ` · ${dateLabel(entry.date, true)}`}</small></span>
       </button></th>
       {full && <td className="col-account">{names.get(entry.accountId) ?? "–"}{entry.counterpartyId && <> → {names.get(entry.counterpartyId)}</>}</td>}
-      {full && <td className="col-type">{entryNames[entry.kind]}</td>}
-      <td className="col-amount"><EntryAmount entry={entry} /></td>
+      <td className="col-amount">{entry.kind === "transfer" ? <span className="transfer-amount"><span><ArrowRightLeft size={12} strokeWidth={1.5} aria-label="Transfer" /> <EntryAmount entry={entry} /></span>
+        <small>to {names.get(entry.counterpartyId ?? "") ?? "another account"}</small></span> : <EntryAmount entry={entry} />}</td>
     </tr>)}</tbody>
   </table></div>;
 }

@@ -80,3 +80,15 @@ export function monthActivity(wallet: Wallet, currency: Currency, today = dayKey
   }
   return { inflow, outflow };
 }
+
+/** "Fri Nov 20", with the year when it differs from the reference date's year. */
+export function dayLabel(date: string, reference = dayKey()) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "UTC", weekday: "short", month: "short", day: "numeric", ...(date.slice(0, 4) === reference.slice(0, 4) ? {} : { year: "numeric" }),
+  }).format(new Date(`${date}T12:00:00Z`)).replace(/,(?= \d{4})/, "").replace(/^(\w+),/, "$1");
+}
+
+/** Rewrites ISO dates inside server prose ("due 2026-11-20") as readable dates ("due Fri Nov 20"). */
+export function proseDates(text: string, reference = dayKey()) {
+  return text.replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (date) => Number.isNaN(Date.parse(`${date}T12:00:00Z`)) ? date : dayLabel(date, reference));
+}
