@@ -312,6 +312,42 @@ final class WalletUITests: XCTestCase {
         XCTAssertTrue(scrolledTo(app, "Nothing to import"), app.debugDescription)
     }
 
+    /// A synthetic PDF arrives through the App Group inbox, as the Share Extension delivers it, and opens the review.
+    @MainActor func testSharedStatementIsReadOnDeviceReviewedAndQueued() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API to run this test.")
+        let token = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "synthetic-statement", withExtension: "pdf", subdirectory: "Fixtures"))
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = address
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
+        app.launchEnvironment["BARYA_SHARED_STATEMENT"] = fixture.path
+        app.launch()
+        XCTAssertTrue(element(app, containing: "The document stays on this iPhone").waitForExistence(timeout: 20), app.debugDescription)
+        let net = app.textFields["statement-net"]
+        XCTAssertTrue(scrolledTo(app, net), app.debugDescription)
+        XCTAssertEqual(net.value as? String, "825.73")
+        XCTAssertTrue(element(app, containing: "Net Pay 825.73 16,514.60").exists, app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Statement Review")
+        let save = app.buttons["save-statement"]
+        XCTAssertTrue(scrolledTo(app, save), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Statement Review Checks")
+        save.tap()
+        XCTAssertTrue(element(app, containing: "Statement queued").waitForExistence(timeout: 5), app.debugDescription)
+
+        var statements: [StatementRecords.Statement] = []
+        for _ in 0..<15 where statements.isEmpty {
+            let wallet: StatementRecords = try await request(address, "/v1/wallet", token: token)
+            statements = wallet.plans.statements
+            if statements.isEmpty { try await Task.sleep(for: .seconds(1)) }
+        }
+        let statement = try XCTUnwrap(statements.first)
+        XCTAssertEqual(statement.net, "825.73")
+        XCTAssertEqual(statement.gross, "1000.00")
+        XCTAssertEqual(statement.source, "pdf")
+        XCTAssertEqual(statement.documentHash?.count, 64)
+    }
+
     private func request<Result: Decodable>(_ address: String, _ path: String, token: String, body: [String: Any]? = nil) async throws -> Result {
         var request = URLRequest(url: try XCTUnwrap(URL(string: address + path)))
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -378,6 +414,11 @@ final class WalletUITests: XCTestCase {
         let shifts: [Shift]
     }
     private struct WalletRecords: Decodable { let version: Int; let accounts: [AccountRecord] }
+    private struct StatementRecords: Decodable {
+        struct Plans: Decodable { let statements: [Statement] }
+        struct Statement: Decodable { let gross, net, source: String; let documentHash: String? }
+        let plans: Plans
+    }
     private struct ShiftRecords: Decodable {
         struct Plans: Decodable { let shifts: [Shift] }
         struct Shift: Decodable { let source: String }

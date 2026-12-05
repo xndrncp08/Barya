@@ -32,6 +32,7 @@ struct WorkView: View {
             switch route {
             case .review: PaychequeReviewView(store: store)
             case .calendar: CalendarImportView(store: store, employmentId: employment?.id)
+            case .statement(let file): StatementImportView(store: store, sharedFile: file)
             }
         }
         .toolbar {
@@ -87,6 +88,7 @@ struct WorkView: View {
                 paycheques(employment)
                 Section("Pay records") {
                     Button("Review paycheques", systemImage: "checklist") { route = .review }
+                    Button("Import pay statement", systemImage: "doc.text.viewfinder") { route = .statement(nil) }
                     Button("Import from Calendar", systemImage: "calendar.badge.plus") { route = .calendar }
                 }
             } else {
@@ -272,6 +274,7 @@ struct WorkView: View {
 /// Destinations inside Work, reachable from its rows and from other parts of the app.
 enum WorkRoute: Hashable {
     case review, calendar
+    case statement(URL?)
 }
 
 struct PendingBadge: View {

@@ -9,6 +9,7 @@ struct WalletTabs: View {
     @State private var showQueue = false
     @State private var feedback = 0
     @State private var workRoute: WorkRoute?
+    @Environment(\.scenePhase) private var phase
 
     private enum Tab { case home, wallet, work, chronos, scenario }
 
@@ -43,6 +44,19 @@ struct WalletTabs: View {
         }
         .sheet(isPresented: $showQueue) { QueueView(store: store).presentationDragIndicator(.visible) }
         .sensoryFeedback(.success, trigger: feedback)
+        .onChange(of: phase, initial: true) { openSharedStatement() }
+        .onChange(of: store.wallet?.version) { openSharedStatement() }
+    }
+
+    /// A PDF shared to Barya waits in the App Group inbox until the app opens its review.
+    private func openSharedStatement() {
+        #if DEBUG
+        SharedInbox.seedForTesting()
+        #endif
+        guard phase == .active, let file = SharedInbox.next(), store.wallet?.plans.employments.isEmpty == false else { return }
+        if case .statement(file) = workRoute { return }
+        selection = .work
+        workRoute = .statement(file)
     }
 
     private func open(_ kind: Mutation.Kind) { edit = kind }

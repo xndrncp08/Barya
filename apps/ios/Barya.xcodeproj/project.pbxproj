@@ -7,12 +7,14 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		016D92869DC8D46A9EBEA4EC /* BaryaShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C143056FC51C47B778DF8D52 /* BaryaShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		1A9B92AFBEB4265FA40225C2 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 387CB616A4A7828FA8A4D12A /* Assets.xcassets */; };
 		1EA933D6484CB0830EA85E16 /* CalendarSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21893FBB64EAACCEF753A3E8 /* CalendarSync.swift */; };
 		2936CFEAA333683E14A15470 /* WalletTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A7175CFA49C513A1DFDE9A9 /* WalletTests.swift */; };
 		2D1977FE7F4C3116D9A7C5E2 /* FutureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B944195EC5360F1AE0F4B0D4 /* FutureView.swift */; };
 		3605D502DC21259B5D257461 /* CalendarImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21C9A54F4759CA26C0747E26 /* CalendarImportView.swift */; };
 		3E594C9D24292789CDAE8928 /* libsqlite3.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 9C3A9274A6935B4CFFAC0D19 /* libsqlite3.tbd */; };
+		441D3BE76FD5A94996BB8C0C /* StatementText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81CC8A2BE4315FDD38D833BA /* StatementText.swift */; };
 		5457E9780FA0F2B9B074A6DF /* Scenarios.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3CF9B2795CB64A0EF94F6C8 /* Scenarios.swift */; };
 		5614F2F4DED568B5C7544AA0 /* ReconciliationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9205F2692D2EFA4EF9F1DFA4 /* ReconciliationView.swift */; };
 		567678741F46F50D175D1EDF /* MutationForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 178C9973C8D0CBE08ED435CF /* MutationForm.swift */; };
@@ -20,7 +22,11 @@
 		7332902DD7FB14FCED86DCE9 /* Dashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B7A30584EB8891DD32DBB61 /* Dashboard.swift */; };
 		7E0601A9883DDEC151D645DE /* API.swift in Sources */ = {isa = PBXBuildFile; fileRef = E80F71B160944708076CBDF1 /* API.swift */; };
 		85339F37151818A1388B8ED5 /* PaychequeReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E91C86C762ADFFD034982CC /* PaychequeReviewView.swift */; };
+		87C631FA729A8C0DA51721C4 /* Fixtures in Resources */ = {isa = PBXBuildFile; fileRef = AEF93D364DC241CFB2206EA0 /* Fixtures */; };
+		9A57531C7DB0407DED848831 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06BC4F3001471CA22C9BA3FE /* ShareViewController.swift */; };
 		9CB46992F5AE8C18B1E1D643 /* WalletStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79D230AE271D1ABDD09886C4 /* WalletStore.swift */; };
+		A4A0AE177C06ADAAD6AD11AB /* StatementImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 500E6BFCA1D7BE86FC455F94 /* StatementImportTests.swift */; };
+		A7849B9C6ACF1B5F146C9334 /* StatementImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53F45FD04966BC7AFBB25E43 /* StatementImportView.swift */; };
 		AD0AEFA241D59FC0EC6038B1 /* Wallet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8D8316A51873E0D92B7775B /* Wallet.swift */; };
 		B2D139E150778ADD458E5C8C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AA828656E972249592629AA7 /* PrivacyInfo.xcprivacy */; };
 		B3CF657CE8EBA7A990C415F7 /* WalletTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01F2991524B98B9E7537008D /* WalletTabs.swift */; };
@@ -33,9 +39,17 @@
 		E254E0DC0BE12FA6B1538E68 /* ScenarioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECAE1911472CADD7D63A5974 /* ScenarioView.swift */; };
 		E96BE466FE184B636D588164 /* ChronosView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04D16BC8F65366DCD920320A /* ChronosView.swift */; };
 		F63BD9C828E22D6C0823325E /* LedgerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08D9CC4B51056DA375827324 /* LedgerView.swift */; };
+		F7FBFA6012435B675935DAC0 /* synthetic-statement.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 25D859C9C04728668075A24A /* synthetic-statement.pdf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		C9DB6EE7F3E58CF8C18BF202 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0B0084513AF91CC6E0A486F8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 9115D4ED951E5B664905C3BD;
+			remoteInfo = BaryaShare;
+		};
 		D04866C4A03697A8A978F355 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 0B0084513AF91CC6E0A486F8 /* Project object */;
@@ -52,19 +66,38 @@
 		};
 /* End PBXContainerItemProxy section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		76B7FB762ACF68B36FD94361 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				016D92869DC8D46A9EBEA4EC /* BaryaShare.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		01F2991524B98B9E7537008D /* WalletTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletTabs.swift; sourceTree = "<group>"; };
 		04D16BC8F65366DCD920320A /* ChronosView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChronosView.swift; sourceTree = "<group>"; };
+		06BC4F3001471CA22C9BA3FE /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		08D9CC4B51056DA375827324 /* LedgerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerView.swift; sourceTree = "<group>"; };
 		178C9973C8D0CBE08ED435CF /* MutationForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MutationForm.swift; sourceTree = "<group>"; };
 		21893FBB64EAACCEF753A3E8 /* CalendarSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarSync.swift; sourceTree = "<group>"; };
 		21C9A54F4759CA26C0747E26 /* CalendarImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarImportView.swift; sourceTree = "<group>"; };
+		25D859C9C04728668075A24A /* synthetic-statement.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = "synthetic-statement.pdf"; sourceTree = "<group>"; };
 		2B7A55A6ACEF3DF3500B300E /* BaryaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaryaApp.swift; sourceTree = "<group>"; };
 		387CB616A4A7828FA8A4D12A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		4B7A30584EB8891DD32DBB61 /* Dashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dashboard.swift; sourceTree = "<group>"; };
+		500E6BFCA1D7BE86FC455F94 /* StatementImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatementImportTests.swift; sourceTree = "<group>"; };
+		53F45FD04966BC7AFBB25E43 /* StatementImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatementImportView.swift; sourceTree = "<group>"; };
 		79D230AE271D1ABDD09886C4 /* WalletStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletStore.swift; sourceTree = "<group>"; };
 		7E91C86C762ADFFD034982CC /* PaychequeReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaychequeReviewView.swift; sourceTree = "<group>"; };
 		7F21F0E41E639CC6E434BE92 /* Barya.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Barya.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		81CC8A2BE4315FDD38D833BA /* StatementText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatementText.swift; sourceTree = "<group>"; };
 		9205F2692D2EFA4EF9F1DFA4 /* ReconciliationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReconciliationView.swift; sourceTree = "<group>"; };
 		934A46F13A65DF6DB92CF7C8 /* WalletUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletUITests.swift; sourceTree = "<group>"; };
 		971A692295755ABC1C9A58C6 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
@@ -74,7 +107,9 @@
 		A39B0148D8FAE7CE75B08BF9 /* QueueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueueView.swift; sourceTree = "<group>"; };
 		AA828656E972249592629AA7 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		AD3A8B1E20885B1617B35EC6 /* WorkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkView.swift; sourceTree = "<group>"; };
+		AEF93D364DC241CFB2206EA0 /* Fixtures */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Fixtures; path = BaryaUITests/Fixtures; sourceTree = SOURCE_ROOT; };
 		B944195EC5360F1AE0F4B0D4 /* FutureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FutureView.swift; sourceTree = "<group>"; };
+		C143056FC51C47B778DF8D52 /* BaryaShare.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = BaryaShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		CC74C942CDEBE6EA65B4B6E1 /* BaryaTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BaryaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		CF927DD8B1C78525EBF16A39 /* SecureWallet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecureWallet.swift; sourceTree = "<group>"; };
 		D3CF9B2795CB64A0EF94F6C8 /* Scenarios.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scenarios.swift; sourceTree = "<group>"; };
@@ -101,16 +136,27 @@
 			isa = PBXGroup;
 			children = (
 				7F21F0E41E639CC6E434BE92 /* Barya.app */,
+				C143056FC51C47B778DF8D52 /* BaryaShare.appex */,
 				CC74C942CDEBE6EA65B4B6E1 /* BaryaTests.xctest */,
 				9BF5F20CEB4113EB549E5CC3 /* BaryaUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
 		};
+		0C4157EFDF253649F62DA42D /* BaryaShare */ = {
+			isa = PBXGroup;
+			children = (
+				06BC4F3001471CA22C9BA3FE /* ShareViewController.swift */,
+			);
+			path = BaryaShare;
+			sourceTree = "<group>";
+		};
 		244C78DFF5AD0240C5094B8B = {
 			isa = PBXGroup;
 			children = (
+				AEF93D364DC241CFB2206EA0 /* Fixtures */,
 				B56708E71ED0A750D663FF3C /* Barya */,
+				0C4157EFDF253649F62DA42D /* BaryaShare */,
 				3F1D05F75FA76C0F95454D32 /* BaryaTests */,
 				A1C1C3D4CE545D4A11383B0F /* BaryaUITests */,
 				677A4886B6384393A6F16679 /* generated */,
@@ -124,9 +170,18 @@
 			isa = PBXGroup;
 			children = (
 				FFCC054AA1943DBD06FD264B /* CalendarImportTests.swift */,
+				500E6BFCA1D7BE86FC455F94 /* StatementImportTests.swift */,
 				9A7175CFA49C513A1DFDE9A9 /* WalletTests.swift */,
 			);
 			path = BaryaTests;
+			sourceTree = "<group>";
+		};
+		4B4D601D4937BDC6766C452F /* Fixtures */ = {
+			isa = PBXGroup;
+			children = (
+				25D859C9C04728668075A24A /* synthetic-statement.pdf */,
+			);
+			path = Fixtures;
 			sourceTree = "<group>";
 		};
 		5AD1953D203E0B0844BA3942 /* ios */ = {
@@ -159,6 +214,7 @@
 			isa = PBXGroup;
 			children = (
 				934A46F13A65DF6DB92CF7C8 /* WalletUITests.swift */,
+				4B4D601D4937BDC6766C452F /* Fixtures */,
 			);
 			path = BaryaUITests;
 			sourceTree = "<group>";
@@ -183,6 +239,8 @@
 				D3CF9B2795CB64A0EF94F6C8 /* Scenarios.swift */,
 				ECAE1911472CADD7D63A5974 /* ScenarioView.swift */,
 				CF927DD8B1C78525EBF16A39 /* SecureWallet.swift */,
+				53F45FD04966BC7AFBB25E43 /* StatementImportView.swift */,
+				81CC8A2BE4315FDD38D833BA /* StatementText.swift */,
 				D8D8316A51873E0D92B7775B /* Wallet.swift */,
 				79D230AE271D1ABDD09886C4 /* WalletStore.swift */,
 				01F2991524B98B9E7537008D /* WalletTabs.swift */,
@@ -201,10 +259,12 @@
 				F391E19D81C81DB9E4118CDA /* Sources */,
 				D94E9EB0C00EE4A94E757F89 /* Resources */,
 				97CA7505E3E95F00B46AE3A1 /* Frameworks */,
+				76B7FB762ACF68B36FD94361 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				E311183BD0D4E64DCB4F74E8 /* PBXTargetDependency */,
 			);
 			name = Barya;
 			packageProductDependencies = (
@@ -231,11 +291,29 @@
 			productReference = CC74C942CDEBE6EA65B4B6E1 /* BaryaTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		9115D4ED951E5B664905C3BD /* BaryaShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 88043E95509463C901BC3495 /* Build configuration list for PBXNativeTarget "BaryaShare" */;
+			buildPhases = (
+				44CE0FFDB5CE182C57F80AEF /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = BaryaShare;
+			packageProductDependencies = (
+			);
+			productName = BaryaShare;
+			productReference = C143056FC51C47B778DF8D52 /* BaryaShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		DD6F683A16BD7003AD33498F /* BaryaUITests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 44B8C3E589BA3E32630D749F /* Build configuration list for PBXNativeTarget "BaryaUITests" */;
 			buildPhases = (
 				928F3E457E0B8B3D4D9C11ED /* Sources */,
+				BAC44311533BDA3D85AECF9C /* Resources */,
 			);
 			buildRules = (
 			);
@@ -278,6 +356,7 @@
 			projectRoot = "";
 			targets = (
 				3D6CF3813F4F21606750168D /* Barya */,
+				9115D4ED951E5B664905C3BD /* BaryaShare */,
 				75113D7E19E3F9CD1643BECA /* BaryaTests */,
 				DD6F683A16BD7003AD33498F /* BaryaUITests */,
 			);
@@ -285,6 +364,15 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		BAC44311533BDA3D85AECF9C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				87C631FA729A8C0DA51721C4 /* Fixtures in Resources */,
+				F7FBFA6012435B675935DAC0 /* synthetic-statement.pdf in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		D94E9EB0C00EE4A94E757F89 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -302,7 +390,16 @@
 			buildActionMask = 2147483647;
 			files = (
 				B428D2BE8092C1F408F849C0 /* CalendarImportTests.swift in Sources */,
+				A4A0AE177C06ADAAD6AD11AB /* StatementImportTests.swift in Sources */,
 				2936CFEAA333683E14A15470 /* WalletTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		44CE0FFDB5CE182C57F80AEF /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9A57531C7DB0407DED848831 /* ShareViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -334,6 +431,8 @@
 				E254E0DC0BE12FA6B1538E68 /* ScenarioView.swift in Sources */,
 				5457E9780FA0F2B9B074A6DF /* Scenarios.swift in Sources */,
 				CDDB8D17579A33BB776A6116 /* SecureWallet.swift in Sources */,
+				A7849B9C6ACF1B5F146C9334 /* StatementImportView.swift in Sources */,
+				441D3BE76FD5A94996BB8C0C /* StatementText.swift in Sources */,
 				AD0AEFA241D59FC0EC6038B1 /* Wallet.swift in Sources */,
 				9CB46992F5AE8C18B1E1D643 /* WalletStore.swift in Sources */,
 				B3CF657CE8EBA7A990C415F7 /* WalletTabs.swift in Sources */,
@@ -353,6 +452,11 @@
 			isa = PBXTargetDependency;
 			target = 3D6CF3813F4F21606750168D /* Barya */;
 			targetProxy = DE79DDBE01577043D2F50287 /* PBXContainerItemProxy */;
+		};
+		E311183BD0D4E64DCB4F74E8 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 9115D4ED951E5B664905C3BD /* BaryaShare */;
+			targetProxy = C9DB6EE7F3E58CF8C18BF202 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -442,6 +546,24 @@
 			};
 			name = Debug;
 		};
+		49106ABE05BDE01E79FB9530 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = BaryaShare/BaryaShare.entitlements;
+				INFOPLIST_FILE = BaryaShare/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.barya.ios.share;
+				SDKROOT = iphoneos;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 		594BA60D433BE6BF0A209917 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -464,6 +586,7 @@
 			baseConfigurationReference = 971A692295755ABC1C9A58C6 /* Config.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Barya/Barya.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = Barya/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -577,6 +700,7 @@
 			baseConfigurationReference = 971A692295755ABC1C9A58C6 /* Config.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Barya/Barya.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = Barya/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -584,6 +708,24 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.barya.ios;
+				SDKROOT = iphoneos;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		F6296E0EA7DBA5487879736F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = BaryaShare/BaryaShare.entitlements;
+				INFOPLIST_FILE = BaryaShare/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.barya.ios.share;
 				SDKROOT = iphoneos;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -616,6 +758,15 @@
 			buildConfigurations = (
 				C21891C523BD5F0F4D9C8DA1 /* Debug */,
 				594BA60D433BE6BF0A209917 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		88043E95509463C901BC3495 /* Build configuration list for PBXNativeTarget "BaryaShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F6296E0EA7DBA5487879736F /* Debug */,
+				49106ABE05BDE01E79FB9530 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
