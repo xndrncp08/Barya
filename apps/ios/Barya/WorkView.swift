@@ -81,6 +81,18 @@ struct WorkView: View {
     private func content(_ wallet: Wallet) -> some View {
         List {
             if let employment {
+                payPeriod(employment)
+                Section {
+                    WorkSessionPanel(store: store, employment: employment)
+                } header: {
+                    Text("Work session")
+                }
+                .orbitalRows()
+                Section {
+                    CostInTimeCard(rate: forecast.flatMap { CostInTime.rate($0.events) }, prominent: true)
+                        .padding(.vertical, 4)
+                }
+                .orbitalRows()
                 employers
                 terms(employment, wallet)
                 shifts(employment)
@@ -91,6 +103,7 @@ struct WorkView: View {
                     Button("Import pay statement", systemImage: "doc.text.viewfinder") { route = .statement(nil) }
                     Button("Import from Calendar", systemImage: "calendar.badge.plus") { route = .calendar }
                 }
+                .orbitalRows()
             } else {
                 Section {
                     Text("Add your employer, pay schedule and rate. Barya estimates each paycheque from the shifts you record.")
@@ -100,10 +113,46 @@ struct WorkView: View {
                 } footer: {
                     Text("Paycheques deposit into a CAD cash, chequing or savings account.")
                 }
+                .orbitalRows()
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(BaryaTokens.canvas)
+        .orbitalList()
+    }
+
+    /// The selected employer's current pay period: the track, then hours, gross, deductions and net.
+    private func payPeriod(_ job: Employment) -> some View {
+        let check = forecast?.events.compactMap(\.paycheck).first { $0.employmentId == job.id }
+        return Section {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(job.name).font(.headline)
+                    Text(rateSummary(job)).font(.caption.monospacedDigit()).foregroundStyle(BaryaTokens.instrument)
+                }
+                Spacer()
+                Button("Edit employment", systemImage: "pencil") { sheet = .editEmployment }
+                    .buttonStyle(.borderless)
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            if let check {
+                PayPeriodTrack(paycheck: check, shifts: store.local.effectiveShifts.filter { $0.employmentId == job.id },
+                               zone: TimeZone(identifier: job.timezone) ?? .current, now: .now)
+                    .padding(.vertical, 4)
+                PayReadout(paycheck: check)
+                    .padding(.vertical, 4)
+            } else if let problem {
+                Text(problem).foregroundStyle(BaryaTokens.negative)
+            } else {
+                Text(forecast == nil ? "Estimating this pay period" : "No paycheque in the next 60 days. Record shifts to estimate pay.")
+                    .foregroundStyle(BaryaTokens.muted)
+            }
+        } header: {
+            HStack(spacing: 6) {
+                Text("This pay period")
+                if check != nil { UnitTag("Est") }
+            }
+        }
+        .orbitalRows()
     }
 
     private var employers: some View {
@@ -135,17 +184,18 @@ struct WorkView: View {
         } footer: {
             Text("Each employer withholds tax on its own pay. Select one to see its shifts and paycheques.")
         }
+        .orbitalRows()
     }
 
     private func terms(_ job: Employment, _ wallet: Wallet) -> some View {
         let today = ledgerDay(.now)
         let upcoming = job.rates.first { $0.from > today }
-        return Section(job.name) {
+        return Section("Terms") {
             LabeledContent(job.payType == .hourly ? "Hourly rate" : "Annual salary") {
-                Text(Money.label(job.rate(on: today) ?? "0", currency: .CAD)).monospacedDigit()
+                Figure(CostInTime.cents(job.rate(on: today) ?? "0") ?? 0)
             }
             if let upcoming {
-                LabeledContent("From \(displayDay(upcoming.from))") { Text(Money.label(upcoming.amount, currency: .CAD)).monospacedDigit() }
+                LabeledContent("From \(displayDay(upcoming.from))") { Figure(CostInTime.cents(upcoming.amount) ?? 0) }
             }
             LabeledContent("Pay schedule", value: "\(job.frequency.title), paid \(job.payDelayDays) days after period end")
             LabeledContent("Vacation pay", value: job.vacation.treatment == .none ? "None"
@@ -154,9 +204,9 @@ struct WorkView: View {
             if !job.deductions.isEmpty {
                 LabeledContent("Deductions", value: job.deductions.map(\.name).formatted(.list(type: .and)))
             }
-            LabeledContent("Deposits to", value: wallet.accounts.first { $0.id == job.accountId }?.name ?? "Pending account")
-            Button("Edit employment", systemImage: "pencil") { sheet = .editEmployment }
+            LabeledContent("Deposits to", value: wallet.accounts.first { $0.id == job.accountId }?.name ?? "Account not yet synced")
         }
+        .orbitalRows()
     }
 
     private func shifts(_ job: Employment) -> some View {
@@ -181,6 +231,7 @@ struct WorkView: View {
         } footer: {
             Text("Swipe a confirmed shift to remove it.")
         }
+        .orbitalRows()
     }
 
     private func earnings(_ job: Employment) -> some View {
@@ -188,7 +239,7 @@ struct WorkView: View {
         return Section {
             ForEach(rows) { earning in
                 LabeledContent {
-                    Text(Money.label(earning.amount, currency: .CAD)).monospacedDigit()
+                    Figure(CostInTime.cents(earning.amount) ?? 0)
                 } label: {
                     HStack {
                         Text(earning.description.flatMap { $0.isEmpty ? nil : $0 } ?? earning.kind.title)
@@ -210,6 +261,7 @@ struct WorkView: View {
         } footer: {
             Text("Taxed with the CRA bonus method on the first cheque paid on or after its date. Swipe a confirmed bonus to remove it.")
         }
+        .orbitalRows()
     }
 
     @ViewBuilder private func paycheques(_ job: Employment) -> some View {
@@ -228,7 +280,7 @@ struct WorkView: View {
                     PaychequeDetail(paycheck: check, employer: job.name)
                 } label: {
                     LabeledContent {
-                        Text(Money.label(check.net, currency: .CAD)).monospacedDigit().fontWeight(.semibold)
+                        Figure(CostInTime.cents(check.net) ?? 0, scale: .emphasis)
                     } label: {
                         Text(displayDay(check.payDate))
                         Label("Estimated net pay", systemImage: Forecast.Basis.estimated.icon)
@@ -241,6 +293,7 @@ struct WorkView: View {
         } footer: {
             Text("Estimates from recorded shifts and your terms, not payroll statements. Changes made on this device are included once they sync.")
         }
+        .orbitalRows()
     }
 
     private func rateSummary(_ job: Employment) -> String {

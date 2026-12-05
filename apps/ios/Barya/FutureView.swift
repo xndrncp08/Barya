@@ -1,42 +1,70 @@
-import Charts
 import SwiftUI
 
-/// The forward cash forecast. Every amount shown comes from the server response.
+/// The forward cash forecast: one trajectory from recorded to projected cash. Every amount comes from the server.
 struct FutureView: View {
     let store: WalletStore
     @State private var currency = Currency.CAD
+    @State private var horizon = 60
     @State private var forecast: Forecast?
     @State private var change: (currency: Currency, version: Int, comparison: Forecast.Comparison)?
     @State private var problem: String?
-    @State private var paycheck: Forecast.Paycheck?
+    @State private var inspecting: Inspection?
     @State private var addingBill = false
     @State private var feedback = 0
+    @State private var selected: Trajectory.Point?
+    @State private var basis = BasisFilter.all
 
     private struct Request: Equatable {
         let currency: Currency
         let version: Int?
+        let horizon: Int
+    }
+
+    private enum BasisFilter: String, CaseIterable, Identifiable {
+        case all = "All", confirmed = "Confirmed", estimated = "Estimated", planned = "Planned"
+        var id: Self { self }
+        func includes(_ basis: Forecast.Basis) -> Bool { self == .all || rawValue == basis.title }
+    }
+
+    private enum Inspection: Identifiable {
+        case paycheck(Forecast.Paycheck)
+        case event(Int)
+        var id: String {
+            switch self {
+            case .paycheck(let check): "p" + check.id
+            case .event(let index): "e\(index)"
+            }
+        }
     }
 
     var body: some View {
-        Form {
+        List {
             Section {
                 Picker("Currency", selection: $currency) {
                     ForEach(Currency.allCases) { item in Text(item.rawValue).tag(item) }
                 }
-                Button("Add bill", systemImage: Mutation.Kind.obligation.icon) { addingBill = true }
-                    .disabled(store.wallet?.accounts.contains { $0.kind != .credit } != true)
+                Picker("Horizon", selection: $horizon) {
+                    ForEach([30, 60, 120], id: \.self) { Text("\($0) days").tag($0) }
+                }
+                .pickerStyle(.segmented)
             }
-            if let problem { Text(problem).foregroundStyle(BaryaTokens.negative) }
+            .orbitalRows()
+            if let problem { Text(problem).foregroundStyle(BaryaTokens.negative).orbitalRows() }
             if let forecast, forecast.currency == currency {
                 results(forecast)
             } else if problem == nil {
                 // A spinner here makes SwiftUI render on its async thread, where the main-actor color tokens trap.
-                Text("Projecting cash").foregroundStyle(BaryaTokens.muted)
+                Text("Projecting cash").foregroundStyle(BaryaTokens.muted).orbitalRows()
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(BaryaTokens.canvas)
-        .task(id: Request(currency: currency, version: store.wallet?.version)) { await load() }
+        .orbitalList()
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Add bill", systemImage: Mutation.Kind.obligation.icon) { addingBill = true }
+                    .disabled(store.wallet?.accounts.contains { $0.kind != .credit } != true)
+            }
+        }
+        .task(id: Request(currency: currency, version: store.wallet?.version, horizon: horizon)) { await load() }
         .refreshable {
             await store.sync()
             await load()
@@ -46,62 +74,60 @@ struct FutureView: View {
                 ObligationForm(wallet: wallet, currency: currency, save: save).presentationDragIndicator(.visible)
             }
         }
-        .sheet(item: $paycheck) { check in
-            NavigationStack {
-                Form {
-                    Section {
-                        PaycheckBreakdown(paycheck: check, currency: .CAD)
-                    } footer: {
-                        Text("An estimate from recorded shifts, not a payroll statement.")
-                    }
-                }
-                .navigationTitle("Estimated paycheque")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { paycheck = nil } } }
-            }
-            .presentationDragIndicator(.visible)
+        .sheet(item: $inspecting) { item in
+            NavigationStack { inspection(item) }.presentationDragIndicator(.visible)
         }
         .sensoryFeedback(.success, trigger: feedback)
+        .sensoryFeedback(.selection, trigger: selected?.civil)
+        // Scrubbing across zero is a threshold worth feeling.
+        .sensoryFeedback(.warning, trigger: selected.map { $0.cents < 0 } ?? false) { old, new in new && !old }
     }
 
     @ViewBuilder private func results(_ forecast: Forecast) -> some View {
-        let byDate = Dictionary(forecast.points.map { ($0.date, $0) }, uniquingKeysWith: { first, _ in first })
+        let trajectory = Trajectory(history: store.wallet?.cashHistory(in: forecast.currency, days: 30) ?? [], forecast: forecast,
+                                    code: forecast.currency.rawValue)
+        let code = forecast.currency.rawValue
+        let shown = selected ?? trajectory.projection.first
         Section {
             if store.wallet?.version != forecast.walletVersion {
                 Label("The wallet changed since this projection. Pull to refresh.", systemImage: "exclamationmark.circle")
                     .foregroundStyle(BaryaTokens.pending)
             }
-            Chart {
-                ForEach(forecast.points) { point in
-                    LineMark(x: .value("Date", day(point.date), unit: .day), y: .value("Projected balance", chartValue(point.balance)))
-                        .foregroundStyle(BaryaTokens.chartProjection)
-                        .accessibilityLabel(Text(displayDay(point.date)))
-                        .accessibilityValue(Text(Money.label(point.balance, currency: forecast.currency)))
-                }
-                ForEach(Array(forecast.events.enumerated()), id: \.offset) { _, event in
-                    if let point = byDate[event.date] {
-                        PointMark(x: .value("Date", day(point.date), unit: .day), y: .value("Projected balance", chartValue(point.balance)))
-                            .foregroundStyle(by: .value("Basis", event.basis.title))
-                            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 10) {
+                if let shown {
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(shown.civil == forecast.anchorDate ? "Today, \(displayDay(shown.civil))" : displayDay(shown.civil))
+                                .font(.subheadline.monospaced()).foregroundStyle(BaryaTokens.instrument)
+                            UnitTag(shown.projected ? (shown.civil == forecast.anchorDate ? "Posted" : "Projected") : "Recorded")
+                        }
+                        Spacer()
+                        Figure(Int64(shown.cents), code: code, scale: .workspace,
+                               tone: shown.cents < 0 ? BaryaTokens.negative : BaryaTokens.text)
                     }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("trajectory-readout")
                 }
-                if forecast.firstShortfall != nil {
-                    RuleMark(y: .value("Zero", 0)).foregroundStyle(BaryaTokens.negative).lineStyle(StrokeStyle(dash: [4, 3]))
+                TrajectoryChart(trajectory: trajectory, height: 220, selection: $selected)
+                HStack(spacing: 12) {
+                    TrajectoryLegend()
+                    Spacer()
+                    Text("● confirmed  ◆ estimated  ▲ planned").font(.caption2).foregroundStyle(BaryaTokens.instrument)
+                        .accessibilityHidden(true)
+                }
+                Text("Drag across the chart to read any day.").font(.caption).foregroundStyle(BaryaTokens.muted)
+            }
+            .padding(.vertical, 4)
+            if let shown {
+                let dayEvents = forecast.events.enumerated().filter { $0.element.date == shown.civil }
+                ForEach(dayEvents, id: \.offset) { index, event in
+                    Button { inspect(index, event) } label: { EventLine(event: event, currency: forecast.currency) }
+                        .accessibilityHint("Inspects this event")
                 }
             }
-            .chartForegroundStyleScale(["Confirmed": BaryaTokens.chartIncome, "Estimated": BaryaTokens.primary,
-                                        "Planned": BaryaTokens.chartExpense])
-            .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 4)) {
-                    AxisGridLine()
-                    AxisValueLabel(format: .dateTime.month(.abbreviated).day())
-                }
-            }
-            .frame(height: 220)
-            .accessibilityLabel("Projected \(forecast.currency.rawValue) balance over \(forecast.points.count) days")
-            LabeledContent("Today, \(displayDay(forecast.anchorDate))", value: Money.label(forecast.openingBalance, currency: forecast.currency))
-            LabeledContent("Ending, \(forecast.points.last?.date ?? "")", value: Money.label(forecast.endingBalance, currency: forecast.currency))
-            LabeledContent("Lowest", value: Money.label(forecast.lowestBalance, currency: forecast.currency))
+            readout("Today, \(displayDay(forecast.anchorDate))", forecast.openingBalance, code)
+            readout("Ending, \(displayDay(forecast.points.last?.date ?? forecast.anchorDate))", forecast.endingBalance, code)
+            readout("Lowest", forecast.lowestBalance, code)
             if let shortfall = forecast.firstShortfall {
                 Label("Cash first falls below zero on \(displayDay(shortfall))", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(BaryaTokens.negative)
@@ -109,28 +135,87 @@ struct FutureView: View {
         } header: {
             Text("Projected cash balance")
         } footer: {
-            Text("Cash, chequing and savings in \(forecast.currency.rawValue). Wallet revision \(forecast.walletVersion) · Rule \(forecast.calculationVersion)")
+            Text("Cash, chequing and savings in \(code). Wallet revision \(forecast.walletVersion) · Rule \(forecast.calculationVersion)")
         }
+        .orbitalRows()
         if let change, change.currency == forecast.currency, change.version == forecast.walletVersion {
             whatChanged(change.comparison, in: forecast)
         }
-        Section("Upcoming events") {
-            if forecast.events.isEmpty {
-                Text("No dated entries, paycheques or bills in the next 60 days.").foregroundStyle(BaryaTokens.muted)
+        Section {
+            Picker("Basis", selection: $basis) {
+                ForEach(BasisFilter.allCases) { Text($0.rawValue).tag($0) }
             }
-            ForEach(Array(forecast.events.enumerated()), id: \.offset) { _, event in
-                if let check = event.paycheck {
-                    Button { paycheck = check } label: { EventRow(event: event, currency: forecast.currency, detail: true) }
-                        .accessibilityHint("Shows the paycheque breakdown")
-                } else {
-                    EventRow(event: event, currency: forecast.currency, detail: false)
+            .pickerStyle(.segmented)
+            let rows = forecast.events.enumerated().filter { basis.includes($0.element.basis) }
+            if rows.isEmpty {
+                Text(forecast.events.isEmpty ? "No dated entries, paycheques or bills in the next \(forecast.points.count) days."
+                     : "No \(basis.rawValue.lowercased()) events in this horizon.").foregroundStyle(BaryaTokens.muted)
+            }
+            ForEach(rows, id: \.offset) { index, event in
+                Button { inspect(index, event) } label: {
+                    HStack {
+                        EventLine(event: event, currency: forecast.currency)
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(BaryaTokens.instrument).accessibilityHidden(true)
+                    }
                 }
+                .accessibilityHint(event.paycheck == nil ? "Inspects this event" : "Shows the paycheque breakdown")
             }
+        } header: {
+            Text("Upcoming events")
+        } footer: {
+            Text("Confirmed events are posted entries, estimated ones are calculated paycheques, and planned ones are your bills.")
         }
+        .orbitalRows()
         bills
         Section("Assumptions") {
             ForEach(forecast.assumptions, id: \.self) { Text($0).font(.footnote).foregroundStyle(BaryaTokens.muted) }
         }
+        .orbitalRows()
+    }
+
+    private func readout(_ title: String, _ amount: String, _ code: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).foregroundStyle(BaryaTokens.text)
+            Spacer()
+            Figure(CostInTime.cents(amount) ?? 0, code: code, scale: .body, tone: amount.hasPrefix("-") ? BaryaTokens.negative : BaryaTokens.text)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func inspect(_ index: Int, _ event: Forecast.Event) {
+        inspecting = event.paycheck.map(Inspection.paycheck) ?? .event(index)
+    }
+
+    @ViewBuilder private func inspection(_ item: Inspection) -> some View {
+        Form {
+            switch item {
+            case .paycheck(let check):
+                Section {
+                    PaycheckBreakdown(paycheck: check, currency: .CAD)
+                } footer: {
+                    Text("An estimate from recorded shifts, not a payroll statement.")
+                }
+            case .event(let index):
+                if let event = forecast?.events[safe: index], let code = forecast?.currency.rawValue {
+                    Section {
+                        LabeledContent("Date", value: displayDay(event.date))
+                        LabeledContent("Amount") { Figure(CostInTime.cents(event.amount) ?? 0, code: code, scale: .emphasis, signed: true) }
+                        LabeledContent("Basis") { Label(event.basis.title, systemImage: event.basis.icon) }
+                        LabeledContent("Source", value: event.kind == "obligation" ? "Bill" : event.kind == "entry" ? "Ledger entry" : event.kind.capitalized)
+                        LabeledContent("Record") { Text(event.sourceId.uuidString.prefix(8)).font(.footnote.monospaced()) }
+                    } header: {
+                        Text(event.description)
+                    } footer: {
+                        Text(event.basis == .confirmed ? "Posted in the ledger, so it is part of confirmed cash."
+                             : event.basis == .planned ? "A planned bill. It moves the projection on its due date until you remove it."
+                             : "Calculated by Barya; the actual amount may differ.")
+                    }
+                }
+            }
+        }
+        .navigationTitle(item.id.hasPrefix("p") ? "Estimated paycheque" : "Event")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { inspecting = nil } } }
     }
 
     @ViewBuilder private var bills: some View {
@@ -143,7 +228,7 @@ struct FutureView: View {
             Section {
                 ForEach(current) { bill in
                     LabeledContent {
-                        Text(Money.label(bill.amount, currency: currency)).monospacedDigit()
+                        Figure(CostInTime.cents(bill.amount) ?? 0, code: currency.rawValue)
                     } label: {
                         Text(bill.name)
                         Text("\(bill.cadence.title) from \(displayDay(bill.firstDue))")
@@ -159,34 +244,37 @@ struct FutureView: View {
             } footer: {
                 Text("Swipe a bill to remove it from future projections.")
             }
+            .orbitalRows()
         }
     }
 
+    /// The diagnostic: the earlier and current ending balance, and each contribution to the difference.
     private func whatChanged(_ comparison: Forecast.Comparison, in forecast: Forecast) -> some View {
-        let label = { (value: String) in Money.label(value, currency: forecast.currency) }
-        let signed = { (value: String) in Money.change(value, currency: forecast.currency) }
+        let code = forecast.currency.rawValue
+        let opening = CostInTime.cents(comparison.openingChange) ?? 0
+        let items = comparison.changes.map { (label: $0.description, date: $0.date, kind: $0.kind, before: $0.before, after: $0.after,
+                                              cents: CostInTime.cents($0.change) ?? 0) }
+        let scale = max(1, ([opening] + items.map(\.cents)).map { $0.magnitude }.max() ?? 1)
         return Section {
-            Text("Ending balance was \(label(comparison.endingBalance)) and is now \(label(forecast.endingBalance)), a change of \(signed(comparison.endingChange)).")
-            if Money.decimal(comparison.openingChange) != 0 {
-                Text("Today's balance changed by \(signed(comparison.openingChange)).")
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) { endings(comparison, forecast, code) }
+                VStack(alignment: .leading, spacing: 8) { endings(comparison, forecast, code) }
             }
-            ForEach(Array(comparison.changes.enumerated()), id: \.offset) { _, item in
-                Group {
-                    if Money.decimal(item.before) == 0 {
-                        Text("Added \(item.description) on \(displayDay(item.date)): \(signed(item.after)).")
-                    } else if Money.decimal(item.after) == 0 {
-                        Text("Removed \(item.description) on \(displayDay(item.date)), which was \(signed(item.before)).")
-                    } else {
-                        Text("\(item.description) on \(displayDay(item.date)) moved from \(signed(item.before)) to \(signed(item.after)), a change of \(signed(item.change)).")
-                    }
-                }
-                .monospacedDigit()
+            .accessibilityElement(children: .combine)
+            if opening != 0 {
+                ContributionRow(title: "Today's balance", detail: "Posted since the review", cents: opening, scale: scale, code: code)
+            }
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                let detail = Money.decimal(item.before) == 0 ? "Added, \(displayDay(item.date))"
+                    : Money.decimal(item.after) == 0 ? "Removed, \(displayDay(item.date))"
+                    : "\(Money.change(item.before, currency: forecast.currency)) to \(Money.change(item.after, currency: forecast.currency)), \(displayDay(item.date))"
+                ContributionRow(title: item.label, detail: detail, cents: item.cents, scale: scale, code: code)
             }
             if !comparison.causes.isEmpty {
                 DisclosureGroup("What you recorded") {
                     ForEach(comparison.causes, id: \.version) { cause in
                         LabeledContent {
-                            Text("Revision \(cause.version)").monospacedDigit()
+                            Text("Revision \(cause.version)").font(.footnote.monospaced())
                         } label: {
                             Text(Mutation.Kind(rawValue: cause.kind)?.title ?? cause.kind)
                             if !cause.summary.isEmpty { Text(cause.summary) }
@@ -196,6 +284,26 @@ struct FutureView: View {
             }
         } header: {
             Text("What changed since revision \(comparison.fromVersion)")
+        } footer: {
+            Text("Contributions add up to the change in the ending balance.")
+        }
+        .orbitalRows()
+    }
+
+    @ViewBuilder private func endings(_ comparison: Forecast.Comparison, _ forecast: Forecast, _ code: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            InstrumentLabel("Was")
+            Figure(CostInTime.cents(comparison.endingBalance) ?? 0, code: code, scale: .emphasis, tone: BaryaTokens.muted)
+        }
+        Image(systemName: "arrow.right").foregroundStyle(BaryaTokens.instrument).accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 2) {
+            InstrumentLabel("Now")
+            Figure(CostInTime.cents(forecast.endingBalance) ?? 0, code: code, scale: .emphasis)
+        }
+        Spacer(minLength: 0)
+        VStack(alignment: .trailing, spacing: 2) {
+            InstrumentLabel("Change")
+            Figure(CostInTime.cents(comparison.endingChange) ?? 0, code: code, scale: .emphasis, signed: true)
         }
     }
 
@@ -203,7 +311,7 @@ struct FutureView: View {
         guard let wallet = store.wallet, let user = store.session?.user.id else { return }
         let key = "forecast-seen-\(user.uuidString)-\(currency.rawValue)"
         let seen = UserDefaults.standard.object(forKey: key) as? Int
-        var request = ForecastRequest(currency: currency, anchorDate: ledgerDay(.now), days: 60)
+        var request = ForecastRequest(currency: currency, anchorDate: ledgerDay(.now), days: horizon)
         if let seen, seen < wallet.version { request.compareVersion = seen }
         do {
             let result: Forecast
@@ -215,6 +323,7 @@ struct FutureView: View {
             }
             forecast = result
             problem = nil
+            if selected.map({ point in !result.points.contains { $0.date == point.civil } && point.projected }) == true { selected = nil }
             if let comparison = result.comparison {
                 change = (result.currency, result.walletVersion, comparison)
             }
@@ -230,42 +339,43 @@ struct FutureView: View {
         Task { await store.sync() }
         return true
     }
+}
 
-    private func day(_ value: String) -> Date {
-        (try? Date(value, strategy: Date.ISO8601FormatStyle(timeZone: .current).year().month().day())) ?? .distantPast
-    }
+/// One contribution to a forecast change, drawn as a signed bar against the largest.
+private struct ContributionRow: View {
+    let title: String
+    let detail: String
+    let cents: Int64
+    let scale: UInt64
+    let code: String
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    private func chartValue(_ amount: String) -> Double {
-        NSDecimalNumber(decimal: Money.decimal(amount) ?? 0).doubleValue
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).foregroundStyle(BaryaTokens.text)
+                Text(detail).font(.caption.monospacedDigit()).foregroundStyle(BaryaTokens.instrument)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .trailing, spacing: 4) {
+                Figure(cents, code: code, scale: .body, signed: true, tone: cents < 0 ? BaryaTokens.negative : BaryaTokens.positive)
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    Rectangle()
+                        .fill(cents < 0 ? BaryaTokens.negative : BaryaTokens.positive)
+                        .frame(width: max(2, 88 * CGFloat(cents.magnitude) / CGFloat(scale)), height: 4)
+                }
+                .frame(width: 88)
+                .accessibilityHidden(true)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
-private struct EventRow: View {
-    let event: Forecast.Event
-    let currency: Currency
-    let detail: Bool
-
-    var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(event.description).foregroundStyle(BaryaTokens.text)
-                HStack(spacing: 6) {
-                    Text(displayDay(event.date)).monospacedDigit()
-                    Label(event.basis.title, systemImage: event.basis.icon)
-                }
-                .font(.caption).foregroundStyle(BaryaTokens.muted)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Text(Money.change(event.amount, currency: currency))
-                .font(.subheadline.weight(.semibold)).monospacedDigit()
-                .foregroundStyle(event.amount.hasPrefix("-") ? BaryaTokens.text : BaryaTokens.positive)
-            if detail {
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(BaryaTokens.muted).accessibilityHidden(true)
-            }
-        }
-        .padding(.vertical, 3)
-        .accessibilityElement(children: .combine)
-    }
+extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
 
 struct ObligationForm: View {

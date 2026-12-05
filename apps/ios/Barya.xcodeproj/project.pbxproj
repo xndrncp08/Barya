@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		016D92869DC8D46A9EBEA4EC /* BaryaShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C143056FC51C47B778DF8D52 /* BaryaShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		01B5D5F2EE7922A9EAF7EDF8 /* WorkInstruments.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79996661D3E8A5BF9A78A257 /* WorkInstruments.swift */; };
 		0380566E4A45133DCFADCE09 /* TodayBrief.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40A673ABF256744C923CB364 /* TodayBrief.swift */; };
 		190F60C04B34899DEBBB5385 /* BaryaWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7E0D66F16CC31A044456FA3 /* BaryaWidgets.swift */; };
 		1A9B92AFBEB4265FA40225C2 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 387CB616A4A7828FA8A4D12A /* Assets.xcassets */; };
@@ -33,6 +34,7 @@
 		8A7966C3DBC35AF5D1B4EBA4 /* BaryaTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = E22E62157021A91E2B4C5047 /* BaryaTokens.swift */; };
 		8E1D3D2D33A51065DADC7D2D /* Orbital.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D425AD5D0497A7C2DDD4FA2 /* Orbital.swift */; };
 		9A57531C7DB0407DED848831 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06BC4F3001471CA22C9BA3FE /* ShareViewController.swift */; };
+		9C426B6E9CE553F9F33B0C8A /* Trajectory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51BD21FCEF3A0EF66D2F6ACE /* Trajectory.swift */; };
 		9CB46992F5AE8C18B1E1D643 /* WalletStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79D230AE271D1ABDD09886C4 /* WalletStore.swift */; };
 		A4A0AE177C06ADAAD6AD11AB /* StatementImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 500E6BFCA1D7BE86FC455F94 /* StatementImportTests.swift */; };
 		A7849B9C6ACF1B5F146C9334 /* StatementImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53F45FD04966BC7AFBB25E43 /* StatementImportView.swift */; };
@@ -42,6 +44,7 @@
 		B2D139E150778ADD458E5C8C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AA828656E972249592629AA7 /* PrivacyInfo.xcprivacy */; };
 		B3CF657CE8EBA7A990C415F7 /* WalletTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01F2991524B98B9E7537008D /* WalletTabs.swift */; };
 		B428D2BE8092C1F408F849C0 /* CalendarImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFCC054AA1943DBD06FD264B /* CalendarImportTests.swift */; };
+		B80BFF4FBDE0CE5E1488C7E0 /* LiveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6F04B6AEBF385D256F0095A /* LiveTests.swift */; };
 		C3AD8ADB7106DFA19AC7F353 /* WorkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD3A8B1E20885B1617B35EC6 /* WorkView.swift */; };
 		CB869E12C8A5F8026CB9292C /* TodayBriefTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA38B9DAD29DB7416504994B /* TodayBriefTests.swift */; };
 		CDDB8D17579A33BB776A6116 /* SecureWallet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF927DD8B1C78525EBF16A39 /* SecureWallet.swift */; };
@@ -118,8 +121,10 @@
 		40A673ABF256744C923CB364 /* TodayBrief.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayBrief.swift; sourceTree = "<group>"; };
 		4B7A30584EB8891DD32DBB61 /* Dashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dashboard.swift; sourceTree = "<group>"; };
 		500E6BFCA1D7BE86FC455F94 /* StatementImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatementImportTests.swift; sourceTree = "<group>"; };
+		51BD21FCEF3A0EF66D2F6ACE /* Trajectory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Trajectory.swift; sourceTree = "<group>"; };
 		53F45FD04966BC7AFBB25E43 /* StatementImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatementImportView.swift; sourceTree = "<group>"; };
 		5974F495EAA4B60FABCD8067 /* LiveShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveShared.swift; sourceTree = "<group>"; };
+		79996661D3E8A5BF9A78A257 /* WorkInstruments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkInstruments.swift; sourceTree = "<group>"; };
 		79D230AE271D1ABDD09886C4 /* WalletStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletStore.swift; sourceTree = "<group>"; };
 		7D19F30037DA5907997628A1 /* WorkSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkSession.swift; sourceTree = "<group>"; };
 		7E91C86C762ADFFD034982CC /* PaychequeReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaychequeReviewView.swift; sourceTree = "<group>"; };
@@ -146,6 +151,7 @@
 		D3CF9B2795CB64A0EF94F6C8 /* Scenarios.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scenarios.swift; sourceTree = "<group>"; };
 		D8D8316A51873E0D92B7775B /* Wallet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Wallet.swift; sourceTree = "<group>"; };
 		E22E62157021A91E2B4C5047 /* BaryaTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaryaTokens.swift; sourceTree = "<group>"; };
+		E6F04B6AEBF385D256F0095A /* LiveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTests.swift; sourceTree = "<group>"; };
 		E7888A87433E34AA780F4378 /* BaryaWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = BaryaWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		E80F71B160944708076CBDF1 /* API.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = API.swift; sourceTree = "<group>"; };
 		ECAE1911472CADD7D63A5974 /* ScenarioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScenarioView.swift; sourceTree = "<group>"; };
@@ -213,6 +219,7 @@
 			isa = PBXGroup;
 			children = (
 				FFCC054AA1943DBD06FD264B /* CalendarImportTests.swift */,
+				E6F04B6AEBF385D256F0095A /* LiveTests.swift */,
 				500E6BFCA1D7BE86FC455F94 /* StatementImportTests.swift */,
 				BA38B9DAD29DB7416504994B /* TodayBriefTests.swift */,
 				9A7175CFA49C513A1DFDE9A9 /* WalletTests.swift */,
@@ -298,9 +305,11 @@
 				53F45FD04966BC7AFBB25E43 /* StatementImportView.swift */,
 				81CC8A2BE4315FDD38D833BA /* StatementText.swift */,
 				40A673ABF256744C923CB364 /* TodayBrief.swift */,
+				51BD21FCEF3A0EF66D2F6ACE /* Trajectory.swift */,
 				D8D8316A51873E0D92B7775B /* Wallet.swift */,
 				79D230AE271D1ABDD09886C4 /* WalletStore.swift */,
 				01F2991524B98B9E7537008D /* WalletTabs.swift */,
+				79996661D3E8A5BF9A78A257 /* WorkInstruments.swift */,
 				7D19F30037DA5907997628A1 /* WorkSession.swift */,
 				AD3A8B1E20885B1617B35EC6 /* WorkView.swift */,
 			);
@@ -467,6 +476,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B428D2BE8092C1F408F849C0 /* CalendarImportTests.swift in Sources */,
+				B80BFF4FBDE0CE5E1488C7E0 /* LiveTests.swift in Sources */,
 				A4A0AE177C06ADAAD6AD11AB /* StatementImportTests.swift in Sources */,
 				CB869E12C8A5F8026CB9292C /* TodayBriefTests.swift in Sources */,
 				2936CFEAA333683E14A15470 /* WalletTests.swift in Sources */,
@@ -529,9 +539,11 @@
 				A7849B9C6ACF1B5F146C9334 /* StatementImportView.swift in Sources */,
 				441D3BE76FD5A94996BB8C0C /* StatementText.swift in Sources */,
 				0380566E4A45133DCFADCE09 /* TodayBrief.swift in Sources */,
+				9C426B6E9CE553F9F33B0C8A /* Trajectory.swift in Sources */,
 				AD0AEFA241D59FC0EC6038B1 /* Wallet.swift in Sources */,
 				9CB46992F5AE8C18B1E1D643 /* WalletStore.swift in Sources */,
 				B3CF657CE8EBA7A990C415F7 /* WalletTabs.swift in Sources */,
+				01B5D5F2EE7922A9EAF7EDF8 /* WorkInstruments.swift in Sources */,
 				2A92D7965E0E4E52DEC32AA8 /* WorkSession.swift in Sources */,
 				C3AD8ADB7106DFA19AC7F353 /* WorkView.swift in Sources */,
 			);

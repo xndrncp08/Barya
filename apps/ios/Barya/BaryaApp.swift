@@ -130,7 +130,7 @@ struct AccountGate<Content: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 OrbitLockup().padding(.bottom, 26)
-                Text(title).font(.system(.largeTitle, design: .serif)).accessibilityAddTraits(.isHeader)
+                Text(title).font(.largeTitle.weight(.semibold)).accessibilityAddTraits(.isHeader)
                 Text(detail).foregroundStyle(BaryaTokens.muted)
                 content.padding(.top, 18)
             }
@@ -178,6 +178,7 @@ struct SignInView: View {
     }
 }
 
+/// The view's primary action: the one citron fill on screen.
 struct PrimaryAction: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
 
@@ -185,8 +186,23 @@ struct PrimaryAction: ButtonStyle {
         configuration.label.font(.headline)
             .frame(maxWidth: .infinity, minHeight: 44)
             .padding(.horizontal, 14)
-            .foregroundStyle(BaryaTokens.onPrimary)
-            .background(BaryaTokens.primary, in: RoundedRectangle(cornerRadius: 10))
+            .foregroundStyle(BaryaTokens.onAccent)
+            .background(BaryaTokens.accent, in: RoundedRectangle(cornerRadius: 4))
             .opacity(enabled ? (configuration.isPressed ? 0.80 : 1) : 0.48)
+    }
+}
+
+/// A secondary action: outlined on the surface, never filled.
+struct SecondaryAction: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.headline)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .padding(.horizontal, 14)
+            .foregroundStyle(BaryaTokens.text)
+            .background(configuration.isPressed ? BaryaTokens.surfaceRaised : BaryaTokens.surface, in: RoundedRectangle(cornerRadius: 4))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(BaryaTokens.border))
+            .opacity(enabled ? 1 : 0.48)
     }
 }

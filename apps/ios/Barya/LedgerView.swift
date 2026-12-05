@@ -1,10 +1,14 @@
+import Charts
 import SwiftUI
 
+/// Money: a precision ledger. Accounts read as one aligned readout, entries as dense rows.
 struct LedgerView: View {
     let store: WalletStore
     let showQueue: () -> Void
     let edit: (Mutation.Kind) -> Void
     @State private var search = ""
+    @State private var reversing: Entry?
+    @State private var feedback = 0
 
     var body: some View {
         Group {
@@ -15,7 +19,7 @@ struct LedgerView: View {
                 WalletUnavailable(store: store)
             }
         }
-        .navigationTitle("Wallet")
+        .navigationTitle("Money")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -28,6 +32,13 @@ struct LedgerView: View {
             }
         }
         .refreshable { await store.sync() }
+        .confirmationDialog("Reverse this entry?", isPresented: Binding(get: { reversing != nil }, set: { if !$0 { reversing = nil } }),
+                            titleVisibility: .visible, presenting: reversing) { entry in
+            Button("Queue reversal", role: .destructive) { reverse(entry) }
+        } message: { entry in
+            Text("\(entry.description) stays in the ledger and an offsetting entry is added.")
+        }
+        .sensoryFeedback(.success, trigger: feedback)
     }
 
     private func ledger(_ wallet: Wallet) -> some View {
@@ -37,33 +48,40 @@ struct LedgerView: View {
                 .contains { $0.localizedStandardContains(search) }
         }
         return List {
-            Section { SyncStatus(store: store, action: showQueue) }
+            Section { SyncStatus(store: store, action: showQueue) }.orbitalRows()
             if search.isEmpty {
-                Section("Accounts") {
+                Section {
                     if wallet.accounts.isEmpty {
                         Button("Add an account", systemImage: "plus.circle") { edit(.account) }
+                    } else {
+                        PositionReadout(accounts: wallet.accounts)
                     }
                     ForEach(wallet.accounts) { account in
                         NavigationLink {
                             ReconciliationView(account: account, store: store)
                         } label: {
-                            LabeledContent {
-                                Text(Money.label(account.balance, currency: account.currency))
-                                    .foregroundStyle(BaryaTokens.text).monospacedDigit()
-                            } label: {
-                                Label {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(account.name)
-                                        Text("\(account.kind.title) · \(account.currency.rawValue)")
-                                            .font(.caption).foregroundStyle(BaryaTokens.muted)
-                                    }
-                                } icon: { Image(systemName: account.kind.icon) }
-                            }
+                            AccountRow(account: account)
                         }
                     }
+                } header: {
+                    Text("Accounts")
+                } footer: {
+                    Text("Select an account to compare it with a statement.")
+                }
+                .orbitalRows()
+                let days = wallet.activity(in: .CAD)
+                if !days.isEmpty {
+                    Section {
+                        CashFlowChart(days: days)
+                    } header: {
+                        Text("Cash flow")
+                    } footer: {
+                        Text("Confirmed income and spending on the latest \(days.count) dates with activity, CAD.")
+                    }
+                    .orbitalRows()
                 }
             }
-            Section("Confirmed ledger") {
+            Section {
                 if visible.isEmpty {
                     Text(search.isEmpty ? "No confirmed entries" : "No entries match your search")
                         .foregroundStyle(BaryaTokens.muted)
@@ -71,12 +89,114 @@ struct LedgerView: View {
                 ForEach(visible) { entry in
                     NavigationLink {
                         EntryDetail(entry: entry, store: store)
-                    } label: { EntryRow(entry: entry) }
+                    } label: { EntryRow(entry: entry, accountName: accounts[entry.accountId]) }
+                    .swipeActions {
+                        if isReversible(entry, in: wallet) {
+                            Button("Reverse", systemImage: Entry.Kind.reversal.icon, role: .destructive) { reversing = entry }
+                        }
+                    }
                 }
+            } header: {
+                Text("Confirmed ledger")
+            } footer: {
+                if search.isEmpty && !visible.isEmpty { Text("Swipe an entry to reverse it. Reversals keep the original.") }
+            }
+            .orbitalRows()
+        }
+        .orbitalList()
+    }
+
+    private func isReversible(_ entry: Entry, in wallet: Wallet) -> Bool {
+        entry.kind != .reversal && !wallet.entries.contains { $0.reversalOf == entry.id }
+            && !store.local.queue.contains { $0.mutation.entryId == entry.id }
+    }
+
+    private func reverse(_ entry: Entry) {
+        if store.enqueue(Mutation(kind: .reverse, date: max(entry.date, ledgerDay(.now)), entryId: entry.id)) {
+            feedback += 1
+            Task { await store.sync() }
+        }
+    }
+}
+
+/// Totals per currency: cash, chequing and savings against card balances, in exact cents.
+private struct PositionReadout: View {
+    let accounts: [Account]
+
+    var body: some View {
+        let currencies = Currency.allCases.filter { code in accounts.contains { $0.currency == code } }
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(currencies) { code in
+                let held = accounts.filter { $0.currency == code }
+                let cash = held.filter { $0.kind != .credit }.reduce(Int64(0)) { $0 + (CostInTime.cents($1.balance) ?? 0) }
+                let credit = held.filter { $0.kind == .credit }.reduce(Int64(0)) { $0 + (CostInTime.cents($1.balance) ?? 0) }
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 16) { cells(code, cash, credit) }
+                    VStack(alignment: .leading, spacing: 8) { cells(code, cash, credit) }
+                }
+                .accessibilityElement(children: .combine)
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(BaryaTokens.canvas)
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder private func cells(_ code: Currency, _ cash: Int64, _ credit: Int64) -> some View {
+        cell("Cash · \(code.rawValue)", cash, code)
+        cell("Cards", credit, code, tone: credit < 0 ? BaryaTokens.negative : BaryaTokens.text)
+        cell("Net", cash + credit, code)
+    }
+
+    private func cell(_ title: String, _ cents: Int64, _ code: Currency, tone: Color = BaryaTokens.text) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            InstrumentLabel(title)
+            Figure(cents, code: code.rawValue, scale: .emphasis, tone: tone)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct AccountRow: View {
+    let account: Account
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            Image(systemName: account.kind.icon).foregroundStyle(BaryaTokens.instrument).frame(width: 24).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(account.name).foregroundStyle(BaryaTokens.text)
+                Text("\(account.kind.title) · \(account.currency.rawValue)").font(.caption.monospaced()).foregroundStyle(BaryaTokens.instrument)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Figure(CostInTime.cents(account.balance) ?? 0, code: account.currency.rawValue, scale: .body,
+                   tone: account.balance.hasPrefix("-") ? BaryaTokens.negative : BaryaTokens.text)
+        }
+    }
+}
+
+private struct CashFlowChart: View {
+    let days: [DailyActivity]
+
+    var body: some View {
+        Chart(days) { item in
+            BarMark(x: .value("Date", item.date), y: .value("Income", Trajectory.cents(item.income)))
+                .foregroundStyle(by: .value("Flow", "Income"))
+                .position(by: .value("Flow", "Income"))
+                .accessibilityLabel(Text("Income on \(item.date)"))
+                .accessibilityValue(Text(Money.label(item.income, currency: .CAD)))
+            BarMark(x: .value("Date", item.date), y: .value("Spending", Trajectory.cents(item.spending)))
+                .foregroundStyle(by: .value("Flow", "Spending"))
+                .position(by: .value("Flow", "Spending"))
+                .accessibilityLabel(Text("Spending on \(item.date)"))
+                .accessibilityValue(Text(Money.label(item.spending, currency: .CAD)))
+        }
+        .chartForegroundStyleScale(["Income": BaryaTokens.chartIncome, "Spending": BaryaTokens.chartExpense])
+        .chartLegend(position: .top, alignment: .leading)
+        .chartXAxis(.hidden)
+        .centsAxis("CAD")
+        .frame(height: 140)
+        .padding(.vertical, 6)
+        .accessibilityLabel("Confirmed cash flow in CAD")
     }
 }
 
@@ -101,30 +221,41 @@ private struct IfWalletActions: View {
     }
 }
 
+/// A dense ledger row: date column, description over kind and account, and a signed tabular amount.
 struct EntryRow: View {
     let entry: Entry
+    var accountName: String?
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    var body: some View {
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
-        layout {
-            Label {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(entry.description).foregroundStyle(BaryaTokens.text)
-                    Text("\(entry.kind.title) · \(entry.date)").foregroundStyle(BaryaTokens.muted).font(.caption)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } icon: {
-                Image(systemName: entry.kind.icon)
-                    .frame(width: 32, height: 32)
-                    .foregroundStyle(entry.kind == .income ? BaryaTokens.positive : BaryaTokens.primary)
-                    .background(BaryaTokens.surfaceRaised, in: RoundedRectangle(cornerRadius: 8))
-            }
-            Text(Money.label(entry.amount, currency: entry.currency))
-                .font(.subheadline.weight(.semibold)).monospacedDigit()
-                .foregroundStyle(BaryaTokens.text)
+    private var sign: Int64 {
+        switch entry.kind {
+        case .expense: -1
+        case .income: 1
+        default: 0
         }
-        .padding(.vertical, 3)
+    }
+
+    var body: some View {
+        let cents = CostInTime.cents(entry.amount) ?? 0
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
+        layout {
+            Text(shortDay(entry.date)).font(.caption.monospaced()).foregroundStyle(BaryaTokens.instrument)
+                .frame(minWidth: typeSize.isAccessibilitySize ? nil : 48, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.description).foregroundStyle(BaryaTokens.text).lineLimit(2)
+                HStack(spacing: 4) {
+                    Image(systemName: entry.kind.icon).accessibilityHidden(true)
+                    Text([entry.kind.title, accountName].compactMap { $0 }.joined(separator: " · "))
+                }
+                .font(.caption).foregroundStyle(BaryaTokens.instrument)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Figure(sign == 0 ? cents : sign * cents, code: entry.currency.rawValue, scale: .body, signed: sign != 0,
+                   tone: sign > 0 ? BaryaTokens.positive : BaryaTokens.text)
+        }
+        .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
     }
 }

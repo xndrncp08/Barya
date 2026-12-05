@@ -11,7 +11,7 @@ final class WalletUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
 
-        app.tabBars.buttons["Wallet"].tap()
+        app.tabBars.buttons["Money"].tap()
         app.buttons["wallet-add"].tap()
         app.buttons["New account"].tap()
         let accountName = "Native QA " + UUID().uuidString.prefix(8)
@@ -59,7 +59,7 @@ final class WalletUITests: XCTestCase {
         app.terminate()
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
-        app.tabBars.buttons["Wallet"].tap()
+        app.tabBars.buttons["Money"].tap()
         let account = app.staticTexts[accountName]
         if !account.exists { app.swipeUp() }
         XCTAssertTrue(account.waitForExistence(timeout: 5), app.debugDescription)
@@ -76,10 +76,11 @@ final class WalletUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15))
 
-        app.tabBars.buttons["Chronos"].tap()
+        app.tabBars.buttons["Future"].tap()
+        app.buttons["History"].tap()
         XCTAssertTrue(app.staticTexts["Historical cash balance"].waitForExistence(timeout: 5))
 
-        app.tabBars.buttons["Multiverse"].tap()
+        app.buttons["Multiverse"].tap()
         let name = app.textFields["scenario-name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
@@ -96,7 +97,7 @@ final class WalletUITests: XCTestCase {
         XCTAssertTrue(projection.waitForExistence(timeout: 8), app.debugDescription)
         keepScreenshot(of: app, named: "Barya Multiverse")
 
-        app.tabBars.buttons["Wallet"].tap()
+        app.tabBars.buttons["Money"].tap()
         let account = app.staticTexts["Everyday Chequing"]
         XCTAssertTrue(account.waitForExistence(timeout: 8), app.debugDescription)
         account.tap()
@@ -206,8 +207,7 @@ final class WalletUITests: XCTestCase {
         keepScreenshot(of: app, named: "Barya Employment Terms Claims")
         app.buttons["Cancel"].tap()
 
-        app.tabBars.buttons["Chronos"].tap()
-        app.buttons["Future"].tap()
+        app.tabBars.buttons["Future"].tap()
         XCTAssertTrue(app.staticTexts["Projected cash balance"].waitForExistence(timeout: 12), app.debugDescription)
         app.buttons["Add bill"].tap()
         let bill = app.textFields["bill-name"]
@@ -369,6 +369,120 @@ final class WalletUITests: XCTestCase {
         keepScreenshot(of: app, named: "Barya Cost In Time")
     }
 
+    /// A session timed on the device ends with a confirmed shift draft that reaches the API through the queue.
+    @MainActor func testWorkSessionPausesResumesAndEndsWithAConfirmedShiftDraft() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API to run this test.")
+        let token = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = address
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
+        app.launchEnvironment["BARYA_RESET_LIVE"] = "1"
+        // The session starts 95 minutes ago so ending it has worked time to record.
+        app.launchEnvironment["BARYA_SESSION_BACKDATE_MINUTES"] = "95"
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
+        app.tabBars.buttons["Work"].tap()
+        let start = app.buttons["start-session"]
+        XCTAssertTrue(scrolledTo(app, start), app.debugDescription)
+        start.tap()
+        let confirm = app.buttons["confirm-start-session"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), app.debugDescription)
+        confirm.tap()
+        let startedAt = Date.now.addingTimeInterval(-95 * 60)
+
+        let pause = app.buttons["pause-session"]
+        XCTAssertTrue(scrolledTo(app, pause), app.debugDescription)
+        XCTAssertTrue(element(app, containing: "est. gross").exists, app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Work Session")
+        pause.tap()
+        let resume = app.buttons["resume-session"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Work Session Break")
+        resume.tap()
+        let end = app.buttons["end-session"]
+        XCTAssertTrue(end.waitForExistence(timeout: 5), app.debugDescription)
+        end.tap()
+
+        // Nothing is recorded until the person confirms the draft.
+        let record = app.buttons["Record shift draft"]
+        XCTAssertTrue(record.waitForExistence(timeout: 5), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Work Session Confirm")
+        record.tap()
+        XCTAssertTrue(app.buttons["start-session"].waitForExistence(timeout: 10), app.debugDescription)
+
+        var zone = Calendar(identifier: .gregorian)
+        zone.timeZone = TimeZone(identifier: "America/Edmonton")!
+        let day = String(format: "%04d-%02d-%02d", zone.component(.year, from: startedAt), zone.component(.month, from: startedAt),
+                         zone.component(.day, from: startedAt))
+        var recorded: SessionShiftRecords.Shift?
+        for _ in 0..<15 where recorded == nil {
+            let wallet: SessionShiftRecords = try await request(address, "/v1/wallet", token: token)
+            recorded = wallet.plans.shifts.first { shift in
+                guard shift.source == "manual", shift.date == day else { return false }
+                let parts = shift.start.split(separator: ":").compactMap { Int($0) }
+                let minutes = parts[0] * 60 + parts[1]
+                let expected = zone.component(.hour, from: startedAt) * 60 + zone.component(.minute, from: startedAt)
+                return abs(minutes - expected) <= 2
+            }
+            if recorded == nil { try await Task.sleep(for: .seconds(1)) }
+        }
+        XCTAssertNotNil(recorded, "The confirmed shift draft did not reach the API.")
+        XCTAssertEqual(recorded?.breakMinutes, 0)
+    }
+
+    /// Hiding amounts changes what the Lock Screen shows, and the setting persists across launches.
+    @MainActor func testPrivacySettingHidesAmountsOnTheLockScreen() throws {
+        let env = ProcessInfo.processInfo.environment
+        let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API to run this test.")
+        let token = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = address
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
+        app.launchEnvironment["BARYA_RESET_LIVE"] = "1"
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
+        app.buttons["Settings"].tap()
+        let toggle = app.switches["hide-amounts"]
+        XCTAssertTrue(scrolledTo(app, toggle), app.debugDescription)
+        let preview = app.descendants(matching: .any)["lock-screen-preview"]
+        XCTAssertTrue(scrolledTo(app, preview), app.debugDescription)
+        XCTAssertEqual(toggle.value as? String, "0")
+        XCTAssertTrue(preview.label.contains("est. gross"), preview.label)
+        flip(toggle)
+        XCTAssertEqual(toggle.value as? String, "1")
+        XCTAssertFalse(preview.label.contains("est. gross"), preview.label)
+        XCTAssertTrue(element(app, containing: "time and progress only").exists, app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Privacy Setting")
+
+        goBack(app)
+        app.tabBars.buttons["Work"].tap()
+        let start = app.buttons["start-session"]
+        XCTAssertTrue(scrolledTo(app, start), app.debugDescription)
+        start.tap()
+        app.buttons["confirm-start-session"].tap()
+        let privacy = app.descendants(matching: .any)["lock-screen-privacy"]
+        XCTAssertTrue(scrolledTo(app, privacy), app.debugDescription)
+        XCTAssertTrue(privacy.label.contains("time and progress only"), privacy.label)
+        // A session under a minute has nothing to record, so it ends without a draft.
+        app.buttons["end-session"].tap()
+        XCTAssertTrue(app.buttons["start-session"].waitForExistence(timeout: 5), app.debugDescription)
+
+        app.terminate()
+        app.launchEnvironment["BARYA_RESET_LIVE"] = nil
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(scrolledTo(app, toggle), app.debugDescription)
+        XCTAssertEqual(toggle.value as? String, "1")
+        flip(toggle)
+        XCTAssertEqual(toggle.value as? String, "0")
+    }
+
+    @MainActor private func flip(_ toggle: XCUIElement) {
+        toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
+    }
+
     private func request<Result: Decodable>(_ address: String, _ path: String, token: String, body: [String: Any]? = nil) async throws -> Result {
         var request = URLRequest(url: try XCTUnwrap(URL(string: address + path)))
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -439,6 +553,11 @@ final class WalletUITests: XCTestCase {
     private struct StatementRecords: Decodable {
         struct Plans: Decodable { let statements: [Statement] }
         struct Statement: Decodable { let gross, net, source: String; let documentHash: String? }
+        let plans: Plans
+    }
+    private struct SessionShiftRecords: Decodable {
+        struct Plans: Decodable { let shifts: [Shift] }
+        struct Shift: Decodable { let source, date, start, end: String; let breakMinutes: Int }
         let plans: Plans
     }
     private struct ShiftRecords: Decodable {
