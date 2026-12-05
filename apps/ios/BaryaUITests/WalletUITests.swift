@@ -405,7 +405,7 @@ final class WalletUITests: XCTestCase {
         end.tap()
 
         // Nothing is recorded until the person confirms the draft.
-        let record = app.buttons["Record shift draft"]
+        let record = app.buttons["Record shift draft"].firstMatch
         XCTAssertTrue(record.waitForExistence(timeout: 5), app.debugDescription)
         keepScreenshot(of: app, named: "Barya Work Session Confirm")
         record.tap()
@@ -461,9 +461,8 @@ final class WalletUITests: XCTestCase {
         XCTAssertTrue(scrolledTo(app, start), app.debugDescription)
         start.tap()
         app.buttons["confirm-start-session"].tap()
-        let privacy = app.descendants(matching: .any)["lock-screen-privacy"]
-        XCTAssertTrue(scrolledTo(app, privacy), app.debugDescription)
-        XCTAssertTrue(privacy.label.contains("time and progress only"), privacy.label)
+        XCTAssertTrue(scrolledTo(app, "Lock Screen shows time and progress only"), app.debugDescription)
+        XCTAssertFalse(element(app, containing: "Lock Screen shows time, progress and est. gross").exists, app.debugDescription)
         // A session under a minute has nothing to record, so it ends without a draft.
         app.buttons["end-session"].tap()
         XCTAssertTrue(app.buttons["start-session"].waitForExistence(timeout: 5), app.debugDescription)
@@ -477,6 +476,45 @@ final class WalletUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "1")
         flip(toggle)
         XCTAssertEqual(toggle.value as? String, "0")
+    }
+
+    /// Captures the system's Live Activity presentations on the simulator. Runs only when BARYA_CAPTURE_LIVE is set.
+    @MainActor func testCaptureLiveActivityPresentations() throws {
+        let env = ProcessInfo.processInfo.environment
+        _ = try XCTUnwrapOrSkip(env["BARYA_CAPTURE_LIVE"], "Set BARYA_CAPTURE_LIVE to capture Live Activity screenshots.")
+        let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API to run this test.")
+        let token = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = address
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
+        app.launchEnvironment["BARYA_RESET_LIVE"] = "1"
+        app.launchEnvironment["BARYA_SESSION_BACKDATE_MINUTES"] = "175"
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
+        app.tabBars.buttons["Work"].tap()
+        let start = app.buttons["start-session"]
+        XCTAssertTrue(scrolledTo(app, start), app.debugDescription)
+        start.tap()
+        app.buttons["confirm-start-session"].tap()
+        XCTAssertTrue(app.buttons["end-session"].waitForExistence(timeout: 5), app.debugDescription)
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        keepScreenshot(of: XCUIScreen.main, named: "Barya Live Dynamic Island")
+        XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+        sleep(2)
+        keepScreenshot(of: XCUIScreen.main, named: "Barya Live Lock Screen")
+        app.activate()
+        let end = app.buttons["end-session"]
+        if scrolledTo(app, end) { end.tap() }
+        let skip = app.buttons["End without recording"].firstMatch
+        if skip.waitForExistence(timeout: 3) { skip.tap() }
+    }
+
+    @MainActor private func keepScreenshot(of screen: XCUIScreen, named name: String) {
+        let attachment = XCTAttachment(screenshot: screen.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     @MainActor private func flip(_ toggle: XCUIElement) {

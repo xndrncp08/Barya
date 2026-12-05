@@ -172,7 +172,7 @@ struct Dashboard: View {
     }
 
     @ViewBuilder private func change(_ available: AvailableBeforePayday, _ forecast: Forecast) -> some View {
-        if let change = available.change, let version = available.reviewedVersion {
+        if let change = available.change, let version = available.reviewedVersion, change != 0 {
             HStack(spacing: 6) {
                 Image(systemName: change > 0 ? "arrow.up.right" : change < 0 ? "arrow.down.right" : "equal")
                     .foregroundStyle(change < 0 ? BaryaTokens.negative : change > 0 ? BaryaTokens.positive : BaryaTokens.instrument)
@@ -183,8 +183,8 @@ struct Dashboard: View {
             }
             .accessibilityElement(children: .combine)
         } else {
-            let reviewed = reviewedKey.flatMap { UserDefaults.standard.object(forKey: $0) as? Int }
-            Label(reviewed == forecast.walletVersion ? "No change since your reviewed forecast" : "Review this forecast in Future to track changes",
+            let reviewed = available.reviewedVersion ?? reviewedKey.flatMap { UserDefaults.standard.object(forKey: $0) as? Int }.flatMap { $0 == forecast.walletVersion ? $0 : nil }
+            Label(reviewed.map { "No change since reviewed forecast, v\($0)" } ?? "Review this forecast in Future to track changes",
                   systemImage: "equal").font(.footnote).foregroundStyle(BaryaTokens.muted)
         }
     }

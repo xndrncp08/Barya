@@ -95,15 +95,16 @@ struct FutureView: View {
             }
             VStack(alignment: .leading, spacing: 10) {
                 if let shown {
-                    HStack(alignment: .firstTextBaseline) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(shown.civil == forecast.anchorDate ? "Today, \(displayDay(shown.civil))" : displayDay(shown.civil))
-                                .font(.subheadline.monospaced()).foregroundStyle(BaryaTokens.instrument)
-                            UnitTag(shown.projected ? (shown.civil == forecast.anchorDate ? "Posted" : "Projected") : "Recorded")
-                        }
-                        Spacer()
-                        Figure(Int64(shown.cents), code: code, scale: .workspace,
-                               tone: shown.cents < 0 ? BaryaTokens.negative : BaryaTokens.text)
+                    let day = VStack(alignment: .leading, spacing: 2) {
+                        Text(shown.civil == forecast.anchorDate ? "Today, \(displayDay(shown.civil))" : displayDay(shown.civil))
+                            .font(.subheadline.monospaced()).foregroundStyle(BaryaTokens.instrument)
+                        UnitTag(shown.projected ? (shown.civil == forecast.anchorDate ? "Posted" : "Projected") : "Recorded")
+                    }
+                    let figure = Figure(Int64(shown.cents), code: code, scale: .workspace,
+                                        tone: shown.cents < 0 ? BaryaTokens.negative : BaryaTokens.text)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline) { day.fixedSize(); Spacer(); figure }
+                        VStack(alignment: .leading, spacing: 6) { day; figure }
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("trajectory-readout")

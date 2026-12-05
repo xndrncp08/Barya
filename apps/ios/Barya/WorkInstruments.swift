@@ -43,16 +43,18 @@ struct PayPeriodTrack: View {
             VStack(alignment: .leading, spacing: 8) {
                 Canvas { context, size in draw(layout, in: &context, size: size) }
                     .frame(height: 40)
-                HStack {
-                    Text(shortDay(paycheck.periodStart))
-                    Spacer()
-                    Text("Ends \(shortDay(paycheck.periodEnd))")
-                    Spacer()
-                    Text("Pay \(shortDay(paycheck.payDate))").foregroundStyle(BaryaTokens.positive)
+                ViewThatFits(in: .horizontal) {
+                    HStack { dates(spaced: true) }
+                    VStack(alignment: .leading, spacing: 2) { dates(spaced: false) }
                 }
                 .font(.caption2.monospaced())
                 .foregroundStyle(BaryaTokens.instrument)
-                legend
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { legend }
+                    VStack(alignment: .leading, spacing: 4) { legend }
+                }
+                .font(.caption2)
+                .foregroundStyle(BaryaTokens.instrument)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(summary(layout))
@@ -107,21 +109,25 @@ struct PayPeriodTrack: View {
         }
     }
 
-    private var legend: some View {
-        HStack(spacing: 12) {
-            glyph("Worked") { RoundedRectangle(cornerRadius: 2).fill(BaryaTokens.text) }
-            glyph("Scheduled") { RoundedRectangle(cornerRadius: 2).strokeBorder(BaryaTokens.text, lineWidth: 1) }
-            glyph("Now") { Rectangle().fill(BaryaTokens.focus).frame(width: 2) }
-            glyph("Pay date") { Image(systemName: "diamond.fill").resizable().foregroundStyle(BaryaTokens.positive) }
-        }
-        .font(.caption2)
-        .foregroundStyle(BaryaTokens.instrument)
+    @ViewBuilder private func dates(spaced: Bool) -> some View {
+        Text(shortDay(paycheck.periodStart)).fixedSize()
+        if spaced { Spacer() }
+        Text("Ends \(shortDay(paycheck.periodEnd))").fixedSize()
+        if spaced { Spacer() }
+        Text("Pay \(shortDay(paycheck.payDate))").fixedSize().foregroundStyle(BaryaTokens.positive)
+    }
+
+    @ViewBuilder private var legend: some View {
+        glyph("Worked") { RoundedRectangle(cornerRadius: 2).fill(BaryaTokens.text) }
+        glyph("Scheduled") { RoundedRectangle(cornerRadius: 2).strokeBorder(BaryaTokens.text, lineWidth: 1) }
+        glyph("Now") { Rectangle().fill(BaryaTokens.focus).frame(width: 2) }
+        glyph("Pay date") { Image(systemName: "diamond.fill").resizable().foregroundStyle(BaryaTokens.positive) }
     }
 
     private func glyph<Mark: View>(_ title: String, @ViewBuilder mark: () -> Mark) -> some View {
         HStack(spacing: 4) {
             mark().frame(width: 10, height: 10)
-            Text(title)
+            Text(title).fixedSize()
         }
     }
 }
@@ -258,7 +264,7 @@ struct WorkSessionPanel: View {
                         HStack(alignment: .lastTextBaseline) { clock(state); Spacer(minLength: 12); gross(state, session) }
                         VStack(alignment: .leading, spacing: 8) { clock(state); gross(state, session) }
                     }
-                    SessionProgress(state: state).tint(BaryaTokens.accent)
+                    SessionProgress(state: state).tint(BaryaTokens.focus)
                     HStack {
                         InstrumentLabel("Remaining")
                         SessionRemaining(state: state).font(.footnote.weight(.medium))
@@ -357,8 +363,9 @@ struct WorkSessionPanel: View {
     private var draftSummary: String? {
         guard let session = live.session, let draft = previewDraft(session) else { return nil }
         let paid = CostInTime.hours(draft.session.paidMinutes(at: draft.session.ended ?? .now))
+        let unpaid = draft.shift.breakMinutes == 0 ? "no unpaid break" : "\(draft.shift.breakMinutes) min unpaid break"
         let replaces = draft.shift.id == session.shiftId ? " It updates the recorded shift" : " It joins your sync queue as a manual shift"
-        return "\(paid) paid on \(displayDay(draft.shift.date)), \(draft.shift.start) to \(draft.shift.end) with \(draft.shift.breakMinutes) min unpaid break."
+        return "\(paid) paid on \(displayDay(draft.shift.date)), \(draft.shift.start) to \(draft.shift.end) with \(unpaid)."
             + replaces + " and changes estimated pay once it syncs."
     }
 

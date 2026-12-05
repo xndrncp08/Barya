@@ -45,8 +45,10 @@ struct SessionStatus: View {
     let state: WorkSessionAttributes.ContentState
 
     var body: some View {
-        Label(state.ended ? "Ended" : state.paused ? "On break" : "Working",
-              systemImage: state.ended ? "checkmark.circle" : state.paused ? "pause.circle" : "clock")
+        HStack(spacing: 4) {
+            Image(systemName: state.ended ? "checkmark.circle" : state.paused ? "pause.circle" : "clock").accessibilityHidden(true)
+            Text(state.ended ? "Ended" : state.paused ? "On break" : "Working")
+        }
     }
 }
 
@@ -93,10 +95,10 @@ struct SessionLockScreenView: View {
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 1) {
                     Text("Remaining").font(.caption2).foregroundStyle(BaryaTokens.muted)
-                    SessionRemaining(state: state).font(.subheadline.weight(.medium))
+                    SessionRemaining(state: state).font(.subheadline.weight(.medium)).multilineTextAlignment(.trailing)
                 }
             }
-            SessionProgress(state: state).tint(BaryaTokens.accent)
+            SessionProgress(state: state).tint(BaryaTokens.focus)
             if isStale && !state.ended {
                 Text("Open Barya to refresh this session.").font(.caption2).foregroundStyle(BaryaTokens.muted)
             }
@@ -191,13 +193,17 @@ private struct ShiftsCard: View {
             if shifts.isEmpty {
                 Text("No shifts scheduled").font(.footnote).foregroundStyle(BaryaTokens.muted)
             }
-            ForEach(Array(shifts.enumerated()), id: \.offset) { _, shift in
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(shift.start.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
-                        .font(small ? .headline : .subheadline.weight(.semibold))
-                    Text("\(shift.start.formatted(date: .omitted, time: .shortened))–\(shift.end.formatted(date: .omitted, time: .shortened))")
-                        .font(.caption.monospacedDigit())
-                    Text(shift.employer).font(.caption2).foregroundStyle(BaryaTokens.muted).lineLimit(1)
+            // Medium places shifts side by side so three fit without clipping.
+            HStack(alignment: .top, spacing: 12) {
+                ForEach(Array(shifts.enumerated()), id: \.offset) { _, shift in
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(shift.start.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
+                            .font(small ? .headline : .subheadline.weight(.semibold))
+                        Text(shift.start.formatted(date: .omitted, time: .shortened)).font(.caption.monospacedDigit())
+                        Text("to \(shift.end.formatted(date: .omitted, time: .shortened))").font(.caption.monospacedDigit())
+                        Text(shift.employer).font(.caption2).foregroundStyle(BaryaTokens.muted).lineLimit(2)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             Spacer(minLength: 0)
@@ -279,9 +285,9 @@ private struct PaydayCard: View {
                     if days > 0 { Text(days == 1 ? "day" : "days").font(.subheadline).foregroundStyle(BaryaTokens.muted) }
                 }
                 Text(CivilDay.short(pay.payDate)).font(.footnote.weight(.medium))
-                if !small, let net = pay.netCents {
+                if !small {
                     HStack(spacing: 6) {
-                        Figure(net, code: snapshot.currency, scale: .emphasis)
+                        if let net = pay.netCents { Figure(net, code: snapshot.currency, scale: .emphasis) } else { HiddenAmount() }
                         UnitTag("Estimate")
                     }
                 }

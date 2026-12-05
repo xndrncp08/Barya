@@ -162,7 +162,9 @@ private struct AccountRow: View {
     var body: some View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
-            Image(systemName: account.kind.icon).foregroundStyle(BaryaTokens.instrument).frame(width: 24).accessibilityHidden(true)
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: account.kind.icon).foregroundStyle(BaryaTokens.instrument).frame(width: 24).accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(account.name).foregroundStyle(BaryaTokens.text)
                 Text("\(account.kind.title) · \(account.currency.rawValue)").font(.caption.monospaced()).foregroundStyle(BaryaTokens.instrument)

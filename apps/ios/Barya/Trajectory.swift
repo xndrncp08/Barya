@@ -146,6 +146,8 @@ struct TrajectoryChart: View {
             }
         }
         .frame(height: height)
+        // Axis text stops growing at xxxLarge so the plot keeps its width; the data stays spoken in full below.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .animation(reduceMotion ? nil : .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.32), value: trajectory)
         .accessibilityElement()
         .accessibilityLabel(trajectory.summary())

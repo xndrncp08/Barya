@@ -121,10 +121,10 @@ struct WorkSessionLiveActivity: Widget {
                             Spacer()
                             VStack(alignment: .trailing, spacing: 0) {
                                 Text("Remaining").font(.caption2).foregroundStyle(.secondary)
-                                SessionRemaining(state: context.state).font(.caption.weight(.medium))
+                                SessionRemaining(state: context.state).font(.caption.weight(.medium)).multilineTextAlignment(.trailing)
                             }
                         }
-                        SessionProgress(state: context.state).tint(BaryaTokens.accent)
+                        SessionProgress(state: context.state).tint(BaryaTokens.focus)
                     }
                 }
             } compactLeading: {

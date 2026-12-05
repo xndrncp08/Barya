@@ -40,6 +40,7 @@
 		A7849B9C6ACF1B5F146C9334 /* StatementImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53F45FD04966BC7AFBB25E43 /* StatementImportView.swift */; };
 		A932CE4E41EC4E7C3DF6E5C8 /* Orbital.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D425AD5D0497A7C2DDD4FA2 /* Orbital.swift */; };
 		AD0AEFA241D59FC0EC6038B1 /* Wallet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8D8316A51873E0D92B7775B /* Wallet.swift */; };
+		AE9BABE82883D19EA469046F /* RenderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1756653E7BE128D7703781D7 /* RenderTests.swift */; };
 		AF6FFCED7180FD434E0F3AFB /* LiveShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5974F495EAA4B60FABCD8067 /* LiveShared.swift */; };
 		B2D139E150778ADD458E5C8C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AA828656E972249592629AA7 /* PrivacyInfo.xcprivacy */; };
 		B3CF657CE8EBA7A990C415F7 /* WalletTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01F2991524B98B9E7537008D /* WalletTabs.swift */; };
@@ -111,6 +112,7 @@
 		06BC4F3001471CA22C9BA3FE /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		08D9CC4B51056DA375827324 /* LedgerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerView.swift; sourceTree = "<group>"; };
 		0963A15ED9F678754F7CE395 /* LiveSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveSession.swift; sourceTree = "<group>"; };
+		1756653E7BE128D7703781D7 /* RenderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderTests.swift; sourceTree = "<group>"; };
 		178C9973C8D0CBE08ED435CF /* MutationForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MutationForm.swift; sourceTree = "<group>"; };
 		21893FBB64EAACCEF753A3E8 /* CalendarSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarSync.swift; sourceTree = "<group>"; };
 		21C9A54F4759CA26C0747E26 /* CalendarImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarImportView.swift; sourceTree = "<group>"; };
@@ -220,6 +222,7 @@
 			children = (
 				FFCC054AA1943DBD06FD264B /* CalendarImportTests.swift */,
 				E6F04B6AEBF385D256F0095A /* LiveTests.swift */,
+				1756653E7BE128D7703781D7 /* RenderTests.swift */,
 				500E6BFCA1D7BE86FC455F94 /* StatementImportTests.swift */,
 				BA38B9DAD29DB7416504994B /* TodayBriefTests.swift */,
 				9A7175CFA49C513A1DFDE9A9 /* WalletTests.swift */,
@@ -477,6 +480,7 @@
 			files = (
 				B428D2BE8092C1F408F849C0 /* CalendarImportTests.swift in Sources */,
 				B80BFF4FBDE0CE5E1488C7E0 /* LiveTests.swift in Sources */,
+				AE9BABE82883D19EA469046F /* RenderTests.swift in Sources */,
 				A4A0AE177C06ADAAD6AD11AB /* StatementImportTests.swift in Sources */,
 				CB869E12C8A5F8026CB9292C /* TodayBriefTests.swift in Sources */,
 				2936CFEAA333683E14A15470 /* WalletTests.swift in Sources */,
