@@ -3,22 +3,32 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { QueryClient, QueryClientProvider, keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { liveQuery } from "dexie";
 import {
-  ArrowDownLeft, ArrowRight, ArrowUpRight, BriefcaseBusiness, CalendarRange, CircleAlert, Command, GitBranch, Orbit,
-  LogOut, Plus, ReceiptText, Search, Sun, TrendingUp, Wallet as WalletIcon,
+  ArrowRight, ArrowUpRight, BookOpen, BriefcaseBusiness, CalendarRange, CircleAlert, Command, FlaskConical, GitBranch, Inbox as InboxIcon, Orbit,
+  LogOut, Newspaper, Plus, ReceiptText, Search, Sun, TrendingUp, Wallet as WalletIcon, Workflow,
 } from "lucide-react";
 import { ApiError, api, currencies, emptyPlans, entryNames, type Account, type Currency, type Draft, type Entry, type Forecast, type Mutation, type User, type Wallet } from "@/lib/model";
-import { cents, dateLabel, dayKey, history, money, monthActivity } from "@/lib/money";
+import { dateLabel, dayKey } from "@/lib/money";
 import { enqueue, getRecord, getSession, replay, resolveQueue, setSession, synchronizeWallet } from "@/lib/offline";
-import { AccountRows, BalanceHistory, EntryAmount, EntryRows } from "./figures";
+import { AccountRows, EntryAmount, EntryRows } from "./figures";
 import { AddForm, Dialog } from "./forms";
-import { Scenario } from "./scenario";
 import { Reconciliation } from "./reconciliation";
 import { Work } from "./work";
 import { Paycheques } from "./paycheques";
 import { ForecastView } from "./future";
+import { Today } from "./today";
+import { InboxView, attention } from "./inbox";
+import { recordForecast, useForegroundAutopilot, useInbox } from "./queries";
+
+// Larger instruments load when first opened, keeping Today's bundle small.
+const loading = () => <p className="empty" role="status">Loading…</p>;
+const Chronos = dynamic(() => import("./chronos").then((module) => module.Chronos), { loading });
+const Multiverse = dynamic(() => import("./multiverse").then((module) => module.Multiverse), { loading });
+const DecisionLab = dynamic(() => import("./decisions").then((module) => module.DecisionLab), { loading });
+const Autopilot = dynamic(() => import("./autopilot").then((module) => module.Autopilot), { loading });
 
 const sessionKey = ["session"];
 const navigation = [
@@ -28,23 +38,25 @@ const navigation = [
   { key: "future", label: "Future", icon: Orbit },
 ] as const;
 type Page = typeof navigation[number]["key"];
-// Future holds three views; each keeps its own deep link.
-const futureViews = [
-  { key: "future", label: "Forecast", icon: TrendingUp },
-  { key: "chronos", label: "Chronos", icon: CalendarRange },
-  { key: "multiverse", label: "Multiverse", icon: GitBranch },
-] as const;
-// Work holds employers and shifts, and the paycheque review with statement import.
-const workViews = [
-  { key: "work", label: "Jobs", icon: BriefcaseBusiness },
-  { key: "paycheques", label: "Paycheques", icon: ReceiptText },
-] as const;
-type Destination = Page | typeof futureViews[number]["key"] | typeof workViews[number]["key"];
-const destinations = [...navigation, ...futureViews.slice(1), ...workViews.slice(1)];
-const pageOf = (destination: Destination): Page => destination === "chronos" || destination === "multiverse" ? "future" : destination === "paycheques" ? "work" : destination;
+// Each workspace holds views with their own deep links. Autopilot sits in Money because its envelopes are
+// allocations of money; Today stays a briefing that reports what Autopilot did through the inbox.
+const views = {
+  overview: [{ key: "overview", label: "Briefing", icon: Newspaper }, { key: "inbox", label: "Inbox", icon: InboxIcon }],
+  wallet: [{ key: "wallet", label: "Ledger", icon: BookOpen }, { key: "autopilot", label: "Autopilot", icon: Workflow }],
+  work: [{ key: "work", label: "Jobs", icon: BriefcaseBusiness }, { key: "paycheques", label: "Paycheques", icon: ReceiptText }],
+  future: [
+    { key: "future", label: "Forecast", icon: TrendingUp }, { key: "chronos", label: "Chronos", icon: CalendarRange },
+    { key: "multiverse", label: "Multiverse", icon: GitBranch }, { key: "decisions", label: "Decision Lab", icon: FlaskConical },
+  ],
+} as const;
+type Destination = typeof views[Page][number]["key"];
+const destinations = Object.values(views).flat();
+const pageOf = (destination: Destination) => (Object.keys(views) as Page[]).find((page) => views[page].some(({ key }) => key === destination))!;
+const commands = [...navigation, ...destinations.filter(({ key }) => !navigation.some((item) => item.key === key))];
 const planChanges: Partial<Record<Mutation["kind"], string>> = {
   employment: "Employment terms", shift: "Shifts", obligation: "Recurring bill", earning: "Irregular pay",
-  reconciliation: "Paycheque match", retire: "Removal", reverse: "Transaction reversal",
+  reconciliation: "Paycheque match", retire: "Removal", reverse: "Transaction reversal", scenario: "Scenario",
+  alert: "Inbox decision", preferences: "Sentinel settings", automation: "Autopilot rule",
 };
 function pendingLabel(mutation: Mutation) {
   if (mutation.statement) return `Pay statement for ${dateLabel(mutation.statement.payDate)}`;
@@ -287,8 +299,14 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
   const visible = entries.filter((entry) =>
     (!entryFilter || entry.kind === entryFilter) &&
     `${entry.description} ${entryNames[entry.kind]} ${accounts.find(({ id }) => id === entry.accountId)?.name ?? ""}`.toLowerCase().includes(filter.trim().toLowerCase()));
-  const cash = wallet ? history(wallet, currency, 1, day)[0].balance : 0n;
-  const activity = wallet ? monthActivity(wallet, currency, day) : { inflow: 0n, outflow: 0n };
+  const queue = useMemo(() => record?.queue ?? [], [record]);
+  const inbox = useInbox(user.id, wallet?.version, offline);
+  useForegroundAutopilot(user.id, wallet?.version, connected && pending === 0);
+  const projected = forecast.data;
+  useEffect(() => {
+    if (projected && projected.anchorDate === day) recordForecast(user.id, projected.currency, day, projected.walletVersion);
+  }, [day, projected, user.id]);
+  const currentForecast = forecast.data?.currency === currency ? forecast.data : undefined;
   const selection = typeof modal === "object" ? modal : undefined;
   const reconciliation = selection && "account" in selection ? selection.account : undefined;
   const detail = selection && "accountId" in selection ? selection : undefined;
@@ -341,39 +359,21 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
             <div className="page-heading">
               <div><p className="heading-date">{new Intl.DateTimeFormat("en-CA", { dateStyle: "full", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`))}</p>
                 <h1>{activeNavigation.label}</h1></div>
-              {(page === "overview" || page === "future") && <label className="currency-picker"><span>Currency</span><select value={currency} onChange={(event) => setCurrency(event.target.value as Currency)}>{currencies.map((unit) => <option key={unit}>{unit}</option>)}</select></label>}
+              {(page === "overview" || page === "future") && destination !== "inbox" && <label className="currency-picker"><span>Currency</span><select value={currency} onChange={(event) => setCurrency(event.target.value as Currency)}>{currencies.map((unit) => <option key={unit}>{unit}</option>)}</select></label>}
               {page === "wallet" && <button className="button button-outline" onClick={() => setModal("account")}><Plus size={17} /> Add account</button>}
             </div>
-            {page === "future" && <nav className="subnav" aria-label="Future views">{futureViews.map(({ key, label, icon: Icon }) =>
-              <a key={key} href={`/workspace#${key}`} aria-current={destination === key ? "page" : undefined}
-                onClick={(event) => { event.preventDefault(); go(key); }}><Icon size={16} />{label}</a>)}</nav>}
-            {page === "work" && <nav className="subnav" aria-label="Work views">{workViews.map(({ key, label, icon: Icon }) =>
-              <a key={key} href={`/workspace#${key}`} aria-current={destination === key ? "page" : undefined}
-                onClick={(event) => { event.preventDefault(); go(key); }}><Icon size={16} />{label}</a>)}</nav>}
-            {page === "overview" && <>
-              <section className="balance-hero" aria-labelledby="cash-heading">
-                <div className="balance-hero-copy"><h2 id="cash-heading"><span className="hero-dot" /> Cash balance</h2>
-                  <p className="balance-value figure">{money(cash, currency)}</p><p className="hero-caption">Cash, chequing and savings as of today</p></div>
-                <BalanceHistory wallet={wallet} currency={currency} />
-              </section>
-              <section className="metric-strip" aria-label="This month in your ledger">
-                <Metric icon={<ArrowDownLeft size={18}/>} title="Income this month" value={money(activity.inflow, currency)} tone="in" />
-                <Metric icon={<ArrowUpRight size={18}/>} title="Spending this month" value={money(activity.outflow, currency)} tone="out" />
-                <Metric icon={<WalletIcon size={18}/>} title="Net movement this month" value={money(activity.inflow - activity.outflow, currency)} />
-              </section>
-              <Brief forecast={forecast.data?.currency === currency ? forecast.data : undefined} open={() => go("future")} />
-              <div className="overview-grid">
-                <section className="panel">
-                  <header className="panel-header"><h2>Recent activity</h2><button className="text-button" onClick={() => { setFilter(""); go("wallet"); }}>View ledger <ArrowRight size={16} /></button></header>
-                  <EntryRows entries={entries.slice(0, 5)} accounts={accounts} choose={chooseEntry} />
-                </section>
-                <section className="panel">
-                  <header className="panel-header"><h2>Accounts</h2><button className="icon-button" aria-label="Add another account" onClick={() => setModal("account")}><Plus size={19} /></button></header>
-                  <AccountRows accounts={accounts} reconcile={(account) => setModal({ account })} />
-                </section>
-              </div>
-            </>}
-            {page === "wallet" && <div className="wallet-grid">
+            <nav className="subnav" aria-label={`${activeNavigation.label} views`}>{views[page].map(({ key, label, icon: Icon }) =>
+              <a key={key} href={key === "overview" ? "/workspace" : `/workspace#${key}`} aria-current={destination === key ? "page" : undefined}
+                onClick={(event) => { event.preventDefault(); go(key); }}><Icon size={16} />{label}{key === "inbox" && inbox.data ? <span className="count figure">{attention(inbox.data, queue)}</span> : null}</a>)}</nav>
+            {destination === "overview" && <Today wallet={wallet} currency={currency} forecast={currentForecast} inbox={inbox.data} queue={queue}
+              forecastNote={offline || forecast.isError ? "Forecasts need a connection; your saved ledger is still here." : "Projecting your cash…"}
+              go={(next) => { if (next === "wallet") setFilter(""); go(next); }} chooseEntry={chooseEntry} acknowledge={acknowledge} reconcile={(account) => setModal({ account })} />}
+            {destination === "inbox" && <InboxView inbox={inbox.data} loading={inbox.isFetching} failed={inbox.isError || offline} wallet={wallet} queue={queue}
+              labels={queue.map(({ mutation }) => pendingLabel(mutation))} submit={submit} go={go} chooseEntry={chooseEntry} review={(decision) => void review(decision)} />}
+            {destination === "autopilot" && <Autopilot owner={user.id} wallet={wallet} offline={offline} submit={submit} />}
+            {destination === "decisions" && <DecisionLab owner={user.id} wallet={wallet} currency={currency} offline={offline} submit={submit}
+              payday={currentForecast?.events.find((event) => event.kind === "paycheck")?.date} />}
+            {destination === "wallet" && <div className="wallet-grid">
               <section className="panel"><header className="panel-header"><h2>Accounts</h2></header><AccountRows accounts={accounts} reconcile={(account) => setModal({ account })} /></section>
               <section className="panel">
                 <header className="panel-header"><h2>Ledger</h2><span className="muted">{visible.length} entries</span></header>
@@ -391,8 +391,8 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
             {destination === "future" && <ForecastView forecast={forecast.data} currency={currency} loading={forecast.isFetching} offline={offline || forecast.isError}
               horizon={horizon} setHorizon={setHorizon} acknowledge={acknowledge} obligations={plans.obligations}
               accounts={accounts.filter((account) => account.kind !== "credit")} submit={submit} />}
-            {destination === "multiverse" && <Scenario owner={user.id} currency={currency} walletVersion={wallet.version} />}
-            {destination === "chronos" && <section className="balance-hero chronos"><BalanceHistory wallet={wallet} currency={currency} expansive /></section>}
+            {destination === "multiverse" && <Multiverse owner={user.id} wallet={wallet} currency={currency} offline={offline} submit={submit} openBills={() => go("future")} />}
+            {destination === "chronos" && <Chronos owner={user.id} wallet={wallet} currency={currency} offline={offline} chooseEntry={chooseEntry} go={go} />}
           </>}
       </div>
     </main>
@@ -401,7 +401,7 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
     </Dialog>}
     {modal === "command" && <Dialog title="Find in Barya" close={() => setModal(undefined)}>
       <div className="command-list"><label className="filter-box"><Search size={17} /><input autoFocus type="search" placeholder="Search transactions or go to a view" aria-label="Command search" value={commandFilter} onChange={(event) => setCommandFilter(event.target.value)} /></label>
-        {[...navigation, ...futureViews, ...workViews.slice(1)].filter(({ label }) => label.toLowerCase().includes(commandFilter.toLowerCase())).map(({ key, label, icon: Icon }) =>
+        {commands.filter(({ label }) => label.toLowerCase().includes(commandFilter.toLowerCase())).map(({ key, label, icon: Icon }) =>
           <button key={key} onClick={() => go(key)}><Icon size={18} />{label}<ArrowRight size={16} /></button>)}
         {wallet && commandFilter.trim() && <button onClick={() => { setFilter(commandFilter.trim()); setEntryFilter(""); go("wallet"); }}><Search size={18} />Search ledger for “{commandFilter.trim()}”<ArrowRight size={16} /></button>}
       </div>
@@ -423,24 +423,6 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
       </div>
     </Dialog>}
   </div>;
-}
-
-function Metric({ icon, title, value, tone }: { icon: React.ReactNode; title: string; value: string; tone?: string }) {
-  return <div className="metric"><span className={`metric-icon ${tone ?? ""}`}>{icon}</span><div><h2>{title}</h2><p className="figure">{value}</p></div></div>;
-}
-
-function Brief({ forecast, open }: { forecast?: Forecast; open: () => void }) {
-  if (!forecast) return null;
-  const next = forecast.events.find((event) => event.kind === "paycheck");
-  const bills = forecast.events.filter((event) => event.kind === "obligation" && event.date <= forecast.points[Math.min(13, forecast.points.length - 1)].date);
-  const owed = bills.reduce((total, event) => total - cents(event.amount), 0n);
-  const lowest = cents(forecast.lowestBalance);
-  return <section className="brief" aria-label="Coming up">
-    <div><h2>Next paycheque</h2>{next ? <p><strong className="figure positive">{money(cents(next.amount), forecast.currency)}</strong> <span>{dateLabel(next.date, true)} · estimate</span></p> : <p className="muted">Add shifts in Work</p>}</div>
-    <div><h2>Bills in 14 days</h2><p><strong className="figure">{money(owed, forecast.currency)}</strong> <span>{bills.length} due</span></p></div>
-    <div><h2>Lowest projected cash</h2><p><strong className={`figure ${lowest < 0n ? "negative" : ""}`}>{money(lowest, forecast.currency)}</strong> <span>{forecast.firstShortfall ? `short on ${dateLabel(forecast.firstShortfall, true)}` : `next ${forecast.points.length} days`}</span></p></div>
-    <button className="text-button" onClick={open}>Open forecast <ArrowRight size={16} /></button>
-  </section>;
 }
 
 function storedVersion(key: string) {

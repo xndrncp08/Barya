@@ -81,7 +81,7 @@ function Deposits({ ids, entries }: { ids: string[]; entries: Map<string, Entry>
   })}</ul>;
 }
 
-function ReviewRow({ item, entries, busy, employers, explain, confirm, undo }: {
+export function ReviewRow({ item, entries, busy, employers, explain, confirm, undo }: {
   item: Review; entries: Map<string, Entry>; busy: boolean; employers: number; explain: boolean;
   confirm: (candidate: Candidate, decision: "matched" | "rejected") => Promise<void>; undo: (id: string) => Promise<void>;
 }) {

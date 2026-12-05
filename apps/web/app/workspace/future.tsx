@@ -5,9 +5,9 @@ import { ArrowRight, CircleAlert, History, Plus, Trash2 } from "lucide-react";
 import type { Account, Currency, Draft, Forecast, ForecastEvent, Obligation } from "@/lib/model";
 import { cents, dateLabel, dayKey, money } from "@/lib/money";
 import { Dialog } from "./forms";
+import { basisNames } from "./figures";
 
 type Submit = (draft: Draft) => Promise<void>;
-const basisNames: Record<ForecastEvent["basis"], string> = { confirmed: "Posted", estimated: "Estimate", planned: "Planned", hypothetical: "What-if" };
 const causeNames: Record<string, string> = {
   account: "Account added", expense: "Expense", income: "Income", transfer: "Transfer", reverse: "Reversal",
   employment: "Job updated", shift: "Shifts changed", obligation: "Bill updated", retire: "Removed",
@@ -110,7 +110,7 @@ function ForecastChart({ forecast }: { forecast: Forecast }) {
   </div>;
 }
 
-function ChangeLog({ forecast, acknowledge }: { forecast: Forecast; acknowledge: () => void }) {
+export function ChangeLog({ forecast, acknowledge }: { forecast: Forecast; acknowledge: () => void }) {
   const comparison = forecast.comparison!;
   const change = cents(comparison.endingChange);
   const currency = forecast.currency;

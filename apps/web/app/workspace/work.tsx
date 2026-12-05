@@ -136,7 +136,7 @@ export function Work({ plans, accounts, forecast, submit, loading }: {
   </div>;
 }
 
-function PaychequeRow({ pay, job }: { pay: Paycheck; job: Employment }) {
+export function PaychequeRow({ pay, job, open }: { pay: Paycheck; job: Employment; open?: boolean }) {
   const amount = (value: string) => money(cents(value), "CAD");
   const has = (value: string) => cents(value) !== 0n;
   const worked = pay.regularMinutes + pay.overtimeMinutes;
@@ -146,7 +146,7 @@ function PaychequeRow({ pay, job }: { pay: Paycheck; job: Employment }) {
     ...pay.deductions.map(({ name, amount: value, timing }): [string, string] => [`${name} · ${timing === "pretax" ? "before tax" : "after tax"}`, value]),
   ];
   return <li>
-    <details>
+    <details open={open}>
       <summary>
         <span><strong>{dateLabel(pay.payDate)}</strong><small>{dateLabel(pay.periodStart, true)} – {dateLabel(pay.periodEnd, true)}{worked ? ` · ${hours(worked)}` : ""}{pay.overtimeMinutes > 0 ? ` incl. ${hours(pay.overtimeMinutes)} overtime` : ""}{has(pay.bonus) ? " · includes irregular pay" : ""}</small></span>
         <span className="paycheque-net"><strong className="figure positive">{amount(pay.net)}</strong><small>Estimate</small></span>
