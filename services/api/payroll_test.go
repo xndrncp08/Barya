@@ -63,3 +63,40 @@ func TestContributionCapsAndSecondCPP(t *testing.T) {
 		t.Fatal("unsupported provinces must not receive Alberta rules")
 	}
 }
+
+// Reference values from the CRA Payroll Deductions Online Calculator (version 2026-12-03, January 1, 2027
+// edition), Alberta, salary calculation, entered on 2026-12-04 with synthetic amounts.
+func TestPayrollMatchesCRAOnlineCalculator(t *testing.T) {
+	zero := new(big.Rat)
+	cases := []struct {
+		name string
+		year int
+		in   payInput
+		want deductions
+		// cent marks a known one-cent difference in one tax line whose source has not been identified.
+		cent bool
+	}{
+		{"biweekly 2000", 2026, payInput{regular: 200000, periods: 26}, deductions{CPP: 11099, EI: 3260, FederalTax: 16323, ProvincialTax: 7845}, false},
+		{"weekly 900", 2026, payInput{regular: 90000, periods: 52}, deductions{CPP: 4955, EI: 1467, FederalTax: 6867, ProvincialTax: 3183}, false},
+		{"semimonthly 5000", 2026, payInput{regular: 500000, periods: 24}, deductions{CPP: 28882, EI: 8150, FederalTax: 72886, ProvincialTax: 35277}, false},
+		{"biweekly 9000 phase-out", 2026, payInput{regular: 900000, periods: 26}, deductions{CPP: 52749, EI: 14670, FederalTax: 186506, ProvincialTax: 83721}, true},
+		{"bonus 1000", 2026, payInput{regular: 200000, bonus: 100000, periods: 26}, deductions{CPP: 17049, EI: 4890, FederalTax: 16317 + 12944, ProvincialTax: 7842 + 7398}, true},
+		{"claim code 0", 2026, payInput{regular: 200000, periods: 26, federalClaim: zero, provincialClaim: zero}, deductions{CPP: 11099, EI: 3260, FederalTax: 25182, ProvincialTax: 14851}, false},
+		{"2027 biweekly 2000", 2027, payInput{regular: 200000, periods: 26}, deductions{CPP: 10726, EI: 3280, FederalTax: 16121, ProvincialTax: 7733}, false},
+		{"maxima reached", 2026, payInput{regular: 400000, periods: 26, ytd: payrollYTD{pensionable: 7300000, cpp: 423045, ei: 112307}},
+			deductions{CPP2: 9600, FederalTax: 53234, ProvincialTax: 25898}, false},
+	}
+	for _, c := range cases {
+		got := albertaRules[c.year].deduct(c.in)
+		if c.cent {
+			off := max(got.FederalTax-c.want.FederalTax, c.want.FederalTax-got.FederalTax) + max(got.ProvincialTax-c.want.ProvincialTax, c.want.ProvincialTax-got.ProvincialTax)
+			got.FederalTax, got.ProvincialTax = c.want.FederalTax, c.want.ProvincialTax
+			if off > 1 {
+				t.Errorf("%s: tax differs from PDOC by %d cents", c.name, off)
+			}
+		}
+		if got != c.want {
+			t.Errorf("%s: got %+v, PDOC %+v", c.name, got, c.want)
+		}
+	}
+}

@@ -4,7 +4,7 @@
 
 alter table barya.mutations drop constraint mutations_kind_check;
 alter table barya.mutations add constraint mutations_kind_check check (
-    kind in ('account', 'expense', 'income', 'transfer', 'reverse', 'employment', 'shift', 'obligation', 'retire')
+    kind in ('account', 'expense', 'income', 'transfer', 'reverse', 'employment', 'shift', 'obligation', 'earning', 'retire')
 );
 
 -- Plan rows may only open or close at the revision being written, which the mutation row (inserted
@@ -32,11 +32,12 @@ create table barya.employments (
     valid_to bigint check (valid_to > valid_from),
     name text not null check (char_length(name) between 1 and 80),
     account_id uuid not null,
-    hourly_rate_minor bigint not null check (hourly_rate_minor between 1 and 1000000),
+    pay_type text not null check (pay_type in ('hourly', 'salary')),
+    -- Validated by the API: rates with effective dates, vacation, holiday, TD1, deductions and YTD terms.
+    terms jsonb not null check (jsonb_typeof(terms) = 'object' and jsonb_typeof(terms -> 'rates') = 'array'),
     frequency text not null check (frequency in ('weekly', 'biweekly', 'semimonthly', 'monthly')),
     period_end date not null,
     pay_delay_days smallint not null check (pay_delay_days between 0 and 31),
-    vacation_pay_percent numeric(4, 2) not null check (vacation_pay_percent between 0 and 20),
     province text not null check (province = 'AB'),
     timezone text not null check (char_length(timezone) between 3 and 64),
     primary key (user_id, id, valid_from),
@@ -80,11 +81,26 @@ create table barya.obligations (
     foreign key (user_id, account_id) references barya.accounts (user_id, id)
 );
 
+create table barya.earnings (
+    user_id uuid not null,
+    id uuid not null,
+    valid_from bigint not null,
+    valid_to bigint check (valid_to > valid_from),
+    employment_id uuid not null,
+    pay_date date not null,
+    kind text not null check (kind in ('bonus', 'commission', 'retroactive', 'other')),
+    amount_minor bigint not null check (amount_minor between 1 and 99999999999999),
+    description text not null check (char_length(description) <= 80),
+    primary key (user_id, id, valid_from),
+    foreign key (user_id, valid_from) references barya.mutations (user_id, version),
+    foreign key (user_id, valid_to) references barya.mutations (user_id, version)
+);
+
 do $$
 declare
     relation text;
 begin
-    foreach relation in array array['employments', 'shifts', 'obligations']
+    foreach relation in array array['employments', 'shifts', 'obligations', 'earnings']
     loop
         execute format('create unique index %I on barya.%I (user_id, id) where valid_to is null',
             relation || '_current', relation);

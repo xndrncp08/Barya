@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"math/big"
 	"regexp"
@@ -11,22 +12,73 @@ import (
 
 var (
 	clockPattern   = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
-	percentPattern = regexp.MustCompile(`^[0-9]{1,2}(\.[0-9]{1,2})?$`)
 	frequencyDays  = map[string]int{"weekly": 7, "biweekly": 14}
 	periodsPerYear = map[string]int64{"weekly": 52, "biweekly": 26, "semimonthly": 24, "monthly": 12}
 )
 
+type rateChange struct {
+	From   string `json:"from"`
+	Amount string `json:"amount"`
+}
+
+type vacationTerms struct {
+	Treatment string `json:"treatment"`
+	Percent   string `json:"percent"`
+}
+
+type holidayTerms struct {
+	Eligible   bool  `json:"eligible"`
+	NormalDays []int `json:"normalDays"`
+}
+
+type payDeduction struct {
+	Name   string `json:"name"`
+	Kind   string `json:"kind"`
+	Amount string `json:"amount"`
+	Timing string `json:"timing"`
+}
+
+type ytdSnapshot struct {
+	AsOf        string `json:"asOf"`
+	Pensionable string `json:"pensionable"`
+	CPP         string `json:"cpp"`
+	CPP2        string `json:"cpp2"`
+	EI          string `json:"ei"`
+}
+
+// employment terms are what the employer and the employee's TD1 forms establish. Nothing here is
+// inferred: absent terms mean the default stated in the contract and in each paycheque's assumptions.
 type employment struct {
-	ID                 string `json:"id"`
-	Name               string `json:"name"`
-	AccountID          string `json:"accountId"`
-	HourlyRate         string `json:"hourlyRate"`
-	Frequency          string `json:"frequency"`
-	PeriodEnd          string `json:"periodEnd"`
-	PayDelayDays       int    `json:"payDelayDays"`
-	VacationPayPercent string `json:"vacationPayPercent"`
-	Province           string `json:"province"`
-	Timezone           string `json:"timezone"`
+	ID                 string         `json:"id"`
+	Name               string         `json:"name"`
+	AccountID          string         `json:"accountId"`
+	PayType            string         `json:"payType"`
+	Rates              []rateChange   `json:"rates"`
+	HourlyRate         string         `json:"hourlyRate,omitempty"`
+	WeeklyHours        string         `json:"weeklyHours,omitempty"`
+	Frequency          string         `json:"frequency"`
+	PeriodEnd          string         `json:"periodEnd"`
+	PayDelayDays       int            `json:"payDelayDays"`
+	PayDateRule        string         `json:"payDateRule"`
+	Vacation           vacationTerms  `json:"vacation"`
+	VacationPayPercent string         `json:"vacationPayPercent,omitempty"`
+	Holiday            holidayTerms   `json:"holiday"`
+	FederalClaim       string         `json:"federalClaim,omitempty"`
+	ProvincialClaim    string         `json:"provincialClaim,omitempty"`
+	Deductions         []payDeduction `json:"deductions"`
+	YTD                *ytdSnapshot   `json:"ytd,omitempty"`
+	Province           string         `json:"province"`
+	Timezone           string         `json:"timezone"`
+}
+
+// earning is irregular pay such as a bonus, paid with the cheque on its pay date.
+type earning struct {
+	ID           string `json:"id"`
+	EmploymentID string `json:"employmentId"`
+	PayDate      string `json:"payDate"`
+	Kind         string `json:"kind"`
+	Amount       string `json:"amount"`
+	Description  string `json:"description"`
 }
 
 type shift struct {
@@ -59,34 +111,128 @@ type plans struct {
 	Employments []employment `json:"employments"`
 	Shifts      []shift      `json:"shifts"`
 	Obligations []obligation `json:"obligations"`
+	Earnings    []earning    `json:"earnings"`
+}
+
+func amountWithin(value string, low, high int64) (int64, bool) {
+	minor, err := moneyMinor(value)
+	return minor, err == nil && minor >= low && minor <= high
 }
 
 func (e *employment) validate() error {
 	e.ID, e.AccountID = strings.ToLower(e.ID), strings.ToLower(e.AccountID)
 	e.Name = strings.TrimSpace(e.Name)
-	if e.Province == "" {
-		e.Province = "AB"
+	e.Province = cmp.Or(e.Province, "AB")
+	e.Timezone = cmp.Or(e.Timezone, "America/Edmonton")
+	e.PayType = cmp.Or(e.PayType, "hourly")
+	e.PayDateRule = cmp.Or(e.PayDateRule, "exact")
+	// Earlier clients send a single hourly rate and a per-cheque vacation percentage.
+	if len(e.Rates) == 0 && e.HourlyRate != "" {
+		e.Rates = []rateChange{{From: "2000-01-01", Amount: e.HourlyRate}}
 	}
-	if e.Timezone == "" {
-		e.Timezone = "America/Edmonton"
+	if e.Vacation.Treatment == "" {
+		e.Vacation = vacationTerms{Treatment: "none", Percent: "0"}
+		if e.VacationPayPercent != "" && e.VacationPayPercent != "0" {
+			e.Vacation = vacationTerms{Treatment: "per_cheque", Percent: e.VacationPayPercent}
+		}
 	}
-	if e.VacationPayPercent == "" {
-		e.VacationPayPercent = "0"
+	e.HourlyRate, e.VacationPayPercent = "", ""
+	if e.Deductions == nil {
+		e.Deductions = []payDeduction{}
 	}
-	rate, err := moneyMinor(e.HourlyRate)
+	if e.Holiday.NormalDays == nil {
+		e.Holiday.NormalDays = []int{}
+	}
 	switch {
 	case !uuidPattern.MatchString(e.ID) || !uuidPattern.MatchString(e.AccountID) || !safeLabel(e.Name, 80):
 		return errors.New("enter an employer name and choose a deposit account")
-	case err != nil || rate <= 0 || rate > 1_000_000:
-		return errors.New("enter an hourly rate between 0.01 and 10000.00")
+	case e.PayType != "hourly" && e.PayType != "salary":
+		return errors.New("choose hourly or salaried pay")
+	case len(e.Rates) < 1 || len(e.Rates) > 50:
+		return errors.New("enter between one and fifty pay rates")
 	case periodsPerYear[e.Frequency] == 0:
 		return errors.New("choose a weekly, biweekly, semimonthly or monthly pay frequency")
 	case e.PayDelayDays < 0 || e.PayDelayDays > 31:
 		return errors.New("the pay date must fall within 31 days of the period end")
-	case !percentPattern.MatchString(e.VacationPayPercent) || rat(e.VacationPayPercent).Cmp(big.NewRat(20, 1)) > 0:
-		return errors.New("vacation pay must be between 0 and 20 percent")
+	case e.PayDateRule != "exact" && e.PayDateRule != "previous_business_day" && e.PayDateRule != "next_business_day":
+		return errors.New("choose how the employer moves pay dates that fall on weekends or holidays")
 	case e.Province != "AB":
 		return errors.New("payroll estimates currently support Alberta only")
+	case len(e.Deductions) > 10 || len(e.Holiday.NormalDays) > 7:
+		return errors.New("use up to ten deductions and seven normal work days")
+	}
+	limit := int64(1_000_000) // $10,000.00 per hour
+	if e.PayType == "salary" {
+		limit = 10_000_000_000 // $100,000,000.00 per year
+	}
+	for i := range e.Rates {
+		from, err := civilDate(e.Rates[i].From)
+		amount, ok := amountWithin(e.Rates[i].Amount, 1, limit)
+		if err != nil || !ok || from.Year() < 2000 || (i > 0 && e.Rates[i].From <= e.Rates[i-1].From) {
+			return errors.New("enter positive pay rates with increasing effective dates")
+		}
+		e.Rates[i].Amount = wireMoney(amount)
+	}
+	if e.WeeklyHours != "" || e.PayType == "salary" {
+		hours, ok := amountWithin(e.WeeklyHours, 1, 16800)
+		if !ok {
+			return errors.New("enter standard weekly hours between 0.01 and 168")
+		}
+		e.WeeklyHours = wireMoney(hours)
+	}
+	switch e.Vacation.Treatment {
+	case "none":
+		e.Vacation.Percent = "0.00"
+	case "per_cheque", "accrued":
+		percent, ok := amountWithin(e.Vacation.Percent, 1, 2000)
+		if !ok {
+			return errors.New("vacation pay must be between 0.01 and 20 percent")
+		}
+		e.Vacation.Percent = wireMoney(percent)
+	default:
+		return errors.New("choose no vacation pay, paid on each cheque, or accrued")
+	}
+	seen := map[int]bool{}
+	for _, day := range e.Holiday.NormalDays {
+		if day < 0 || day > 6 || seen[day] {
+			return errors.New("normal work days are distinct weekdays from 0 (Sunday) to 6")
+		}
+		seen[day] = true
+	}
+	slices.Sort(e.Holiday.NormalDays)
+	for _, claim := range []*string{&e.FederalClaim, &e.ProvincialClaim} {
+		if *claim != "" {
+			amount, ok := amountWithin(*claim, 0, 10_000_000)
+			if !ok {
+				return errors.New("TD1 claim amounts must be between 0 and 100000.00")
+			}
+			*claim = wireMoney(amount)
+		}
+	}
+	for i := range e.Deductions {
+		d := &e.Deductions[i]
+		d.Name = strings.TrimSpace(d.Name)
+		high := int64(10_000_000)
+		if d.Kind == "percent" {
+			high = 10000
+		}
+		amount, ok := amountWithin(d.Amount, 1, high)
+		if !safeLabel(d.Name, 60) || (d.Kind != "fixed" && d.Kind != "percent") || (d.Timing != "pretax" && d.Timing != "posttax") || !ok {
+			return errors.New("each deduction needs a name, a fixed amount or percentage, and pre-tax or after-tax timing")
+		}
+		d.Amount = wireMoney(amount)
+	}
+	if e.YTD != nil {
+		if _, err := civilDate(e.YTD.AsOf); err != nil {
+			return errors.New("enter the date of the year-to-date figures")
+		}
+		for _, field := range []*string{&e.YTD.Pensionable, &e.YTD.CPP, &e.YTD.CPP2, &e.YTD.EI} {
+			amount, ok := amountWithin(*field, 0, 100_000_000_000)
+			if !ok {
+				return errors.New("year-to-date amounts must be zero or positive")
+			}
+			*field = wireMoney(amount)
+		}
 	}
 	if anchor, err := civilDate(e.PeriodEnd); err != nil || anchor.Year() < 2000 || anchor.Year() > 2100 {
 		return errors.New("enter the end date of a recent pay period")
@@ -94,7 +240,25 @@ func (e *employment) validate() error {
 	if _, err := time.LoadLocation(e.Timezone); err != nil || !strings.Contains(e.Timezone, "/") {
 		return errors.New("choose a valid IANA time zone")
 	}
-	e.HourlyRate = wireMoney(rate)
+	return nil
+}
+
+func (x *earning) validate() error {
+	x.ID, x.EmploymentID = strings.ToLower(x.ID), strings.ToLower(x.EmploymentID)
+	x.Description = strings.TrimSpace(x.Description)
+	amount, ok := amountWithin(x.Amount, 1, 100_000_000_000)
+	switch {
+	case !uuidPattern.MatchString(x.ID) || !uuidPattern.MatchString(x.EmploymentID):
+		return errors.New("an earning needs an ID and an employment")
+	case x.Kind != "bonus" && x.Kind != "commission" && x.Kind != "retroactive" && x.Kind != "other":
+		return errors.New("choose bonus, commission, retroactive pay or other")
+	case !ok || (x.Description != "" && !safeLabel(x.Description, 80)):
+		return errors.New("enter a positive amount and a short description")
+	}
+	if _, err := civilDate(x.PayDate); err != nil {
+		return err
+	}
+	x.Amount = wireMoney(amount)
 	return nil
 }
 
@@ -158,8 +322,8 @@ func (o *obligation) validate() error {
 
 func (r *retirement) validate() error {
 	r.ID = strings.ToLower(r.ID)
-	if !uuidPattern.MatchString(r.ID) || (r.Kind != "employment" && r.Kind != "shift" && r.Kind != "obligation") {
-		return errors.New("choose an employment, shift or obligation to remove")
+	if !uuidPattern.MatchString(r.ID) || planTables[r.Kind] == "" {
+		return errors.New("choose an employment, shift, obligation or earning to remove")
 	}
 	return nil
 }
@@ -267,31 +431,65 @@ func allocateOvertime(minutes map[time.Time]int, weekAnchor time.Time) map[time.
 	return result
 }
 
-type paycheck struct {
-	EmploymentID   string `json:"employmentId"`
-	PeriodStart    string `json:"periodStart"`
-	PeriodEnd      string `json:"periodEnd"`
-	PayDate        string `json:"payDate"`
-	RegularMinutes int    `json:"regularMinutes"`
-	OvertimeMin    int    `json:"overtimeMinutes"`
-	ShiftCount     int    `json:"shiftCount"`
-	Gross          string `json:"gross"`
-	VacationPay    string `json:"vacationPay"`
-	CPP            string `json:"cpp"`
-	CPP2           string `json:"cpp2"`
-	EI             string `json:"ei"`
-	FederalTax     string `json:"federalTax"`
-	ProvincialTax  string `json:"provincialTax"`
-	Net            string `json:"net"`
-	Rules          string `json:"rules"`
-	netMinor       int64
+type paycheckLine struct {
+	Name   string `json:"name"`
+	Amount string `json:"amount"`
+	Timing string `json:"timing"`
 }
 
-// estimatePaychecks returns estimated paychecks with pay dates from the start of from's year through
-// to. Earlier periods in the same calendar year accumulate the CPP and EI year-to-date amounts.
-func estimatePaychecks(e employment, shifts []shift, through time.Time, yearOf time.Time) []paycheck {
+type paycheck struct {
+	EmploymentID     string         `json:"employmentId"`
+	PeriodStart      string         `json:"periodStart"`
+	PeriodEnd        string         `json:"periodEnd"`
+	ScheduledPayDate string         `json:"scheduledPayDate"`
+	PayDate          string         `json:"payDate"`
+	RegularMinutes   int            `json:"regularMinutes"`
+	OvertimeMin      int            `json:"overtimeMinutes"`
+	HolidayMinutes   int            `json:"holidayMinutes"`
+	ShiftCount       int            `json:"shiftCount"`
+	Wages            string         `json:"wages"`
+	HolidayPay       string         `json:"holidayPay"`
+	VacationPay      string         `json:"vacationPay"`
+	VacationAccrued  string         `json:"vacationAccrued"`
+	Bonus            string         `json:"bonus"`
+	Gross            string         `json:"gross"`
+	CPP              string         `json:"cpp"`
+	CPP2             string         `json:"cpp2"`
+	EI               string         `json:"ei"`
+	FederalTax       string         `json:"federalTax"`
+	ProvincialTax    string         `json:"provincialTax"`
+	Deductions       []paycheckLine `json:"deductions"`
+	Net              string         `json:"net"`
+	Rules            string         `json:"rules"`
+	Holidays         []string       `json:"holidays"`
+	netMinor         int64
+	workedMinor      int64
+}
+
+// rateOn returns the rate in effect on a date; rates are sorted by effective date.
+func (e employment) rateOn(date time.Time) *big.Rat {
+	rate := e.Rates[0].Amount
+	for _, change := range e.Rates {
+		if !civil(change.From).After(date) {
+			rate = change.Amount
+		}
+	}
+	return cents(must(moneyMinor(rate)))
+}
+
+func claimOf(value string) *big.Rat {
+	if value == "" {
+		return nil
+	}
+	return cents(must(moneyMinor(value)))
+}
+
+// estimatePaychecks returns estimated paycheques with pay dates from the start of yearOf's year through
+// to. Earlier periods in a calendar year accumulate CPP and EI year-to-date amounts unless a year-to-date
+// snapshot from a pay statement supersedes them.
+func estimatePaychecks(e employment, shifts []shift, earnings []earning, through time.Time, yearOf time.Time) []paycheck {
 	location, err := time.LoadLocation(e.Timezone)
-	if err != nil {
+	if err != nil || len(e.Rates) == 0 {
 		return nil
 	}
 	minutes := map[time.Time]int{}
@@ -303,37 +501,131 @@ func estimatePaychecks(e employment, shifts []shift, through time.Time, yearOf t
 			counts[day]++
 		}
 	}
+	hourly := e.PayType == "hourly"
 	worked := allocateOvertime(minutes, civil(e.PeriodEnd).AddDate(0, 0, 1))
-	rate := cents(must(moneyMinor(e.HourlyRate)))
-	vacation := new(big.Rat).Quo(rat(e.VacationPayPercent), big.NewRat(100, 1))
+	// Wages earned per day, at the rate in effect that day, before holiday premiums.
+	wages := map[time.Time]*big.Rat{}
+	for day, w := range worked {
+		weighted := new(big.Rat).Add(big.NewRat(int64(w.regular), 60), big.NewRat(int64(w.overtime)*3, 120))
+		wages[day] = mul(e.rateOn(day), weighted)
+	}
+	vacationRate := new(big.Rat).Quo(rat(e.Vacation.Percent), big.NewRat(100, 1))
+	periods := periodsPerYear[e.Frequency]
+	normal := map[time.Weekday]bool{}
+	for _, d := range e.Holiday.NormalDays {
+		normal[time.Weekday(d)] = true
+	}
 
 	jan1 := time.Date(yearOf.Year(), 1, 1, 0, 0, 0, 0, time.UTC)
-	period := e.periodContaining(jan1.AddDate(0, 0, -e.PayDelayDays))
-	if period.payDate.Before(jan1) {
+	period := e.periodContaining(jan1.AddDate(0, 0, -e.PayDelayDays-7))
+	for adjustPayDate(period.payDate, e.PayDateRule).Before(jan1) {
 		period = e.periodContaining(period.end.AddDate(0, 0, 1))
 	}
 	var result []paycheck
 	ytd := payrollYTD{}
-	year := jan1.Year()
-	for !period.payDate.After(through) {
-		if period.payDate.Year() != year {
-			year, ytd = period.payDate.Year(), payrollYTD{}
+	year, snapshotApplied := jan1.Year(), false
+	for {
+		payDate := adjustPayDate(period.payDate, e.PayDateRule)
+		if payDate.After(through) {
+			return result
 		}
-		check := paycheck{EmploymentID: e.ID, PeriodStart: period.start.Format(time.DateOnly),
-			PeriodEnd: period.end.Format(time.DateOnly), PayDate: period.payDate.Format(time.DateOnly)}
+		if payDate.Year() != year {
+			year, ytd, snapshotApplied = payDate.Year(), payrollYTD{}, false
+		}
+		if e.YTD != nil && !snapshotApplied && civil(e.YTD.AsOf).Year() == year && payDate.After(civil(e.YTD.AsOf)) {
+			ytd = payrollYTD{pensionable: must(moneyMinor(e.YTD.Pensionable)), cpp: must(moneyMinor(e.YTD.CPP)),
+				cpp2: must(moneyMinor(e.YTD.CPP2)), ei: must(moneyMinor(e.YTD.EI))}
+			snapshotApplied = true
+		}
+		check := paycheck{EmploymentID: e.ID, PeriodStart: period.start.Format(time.DateOnly), PeriodEnd: period.end.Format(time.DateOnly),
+			ScheduledPayDate: period.payDate.Format(time.DateOnly), PayDate: payDate.Format(time.DateOnly),
+			Deductions: []paycheckLine{}, Holidays: []string{}}
+		earned, holidayPay := new(big.Rat), new(big.Rat)
 		for day := period.start; !day.After(period.end); day = day.AddDate(0, 0, 1) {
 			check.RegularMinutes += worked[day].regular
 			check.OvertimeMin += worked[day].overtime
 			check.ShiftCount += counts[day]
+			if hourly && wages[day] != nil {
+				earned.Add(earned, wages[day])
+			}
+			name, holiday := albertaGeneralHolidays(day.Year())[day]
+			if !holiday || !e.Holiday.Eligible || !hourly {
+				continue
+			}
+			// Alberta: hours worked on a general holiday earn 1.5× the wage rate; an average daily wage
+			// (5% of wages, holiday pay and vacation pay in the four preceding weeks) is added when the
+			// holiday falls on a normal work day.
+			workedThere := worked[day].regular
+			if workedThere > 0 {
+				holidayPay.Add(holidayPay, mul(e.rateOn(day), big.NewRat(int64(workedThere), 120)))
+				check.HolidayMinutes += workedThere
+			}
+			if normal[day.Weekday()] {
+				prior := new(big.Rat)
+				for back := day.AddDate(0, 0, -28); back.Before(day); back = back.AddDate(0, 0, 1) {
+					if wages[back] != nil {
+						prior.Add(prior, wages[back])
+					}
+				}
+				if e.Vacation.Treatment == "per_cheque" {
+					prior = mul(prior, new(big.Rat).Add(big.NewRat(1, 1), vacationRate))
+				}
+				holidayPay.Add(holidayPay, mul(prior, big.NewRat(5, 100)))
+			}
+			if workedThere > 0 || normal[day.Weekday()] {
+				check.Holidays = append(check.Holidays, name)
+			}
 		}
-		weighted := new(big.Rat).Add(big.NewRat(int64(check.RegularMinutes), 60), big.NewRat(int64(check.OvertimeMin)*3, 120))
-		earned := mul(rate, weighted)
-		vacationPay := mul(earned, vacation)
-		gross := roundCents(new(big.Rat).Add(earned, vacationPay))
-		check.Gross, check.VacationPay = wireMoney(gross), wireMoney(roundCents(vacationPay))
+		if !hourly {
+			earned = new(big.Rat).Quo(e.rateOn(period.end), big.NewRat(periods, 1))
+			weekly := cents(must(moneyMinor(e.WeeklyHours)))
+			days := int64(dayCount(period.start, period.end) + 1)
+			check.RegularMinutes = int(roundCents(mul(weekly, big.NewRat(60*days, 7))) / 100)
+		}
+		check.workedMinor = roundCents(earned)
+		check.Wages = wireMoney(check.workedMinor)
+		holidayMinor := roundCents(holidayPay)
+		check.HolidayPay = wireMoney(holidayMinor)
+		vacation := roundCents(mul(new(big.Rat).Add(cents(check.workedMinor), cents(holidayMinor)), vacationRate))
+		check.VacationPay, check.VacationAccrued = "0.00", "0.00"
+		regular := check.workedMinor + holidayMinor
+		switch e.Vacation.Treatment {
+		case "per_cheque":
+			check.VacationPay = wireMoney(vacation)
+			regular += vacation
+		case "accrued":
+			check.VacationAccrued = wireMoney(vacation)
+		}
+		var bonus int64
+		previous := e.periodContaining(period.start.AddDate(0, 0, -1))
+		for _, x := range earnings {
+			// Irregular pay joins the first cheque paid on or after its date.
+			if date := civil(x.PayDate); x.EmploymentID == e.ID && date.After(adjustPayDate(previous.payDate, e.PayDateRule)) && !date.After(payDate) {
+				bonus += must(moneyMinor(x.Amount))
+			}
+		}
+		check.Bonus = wireMoney(bonus)
+		gross := regular + bonus
+		check.Gross = wireMoney(gross)
+
+		var pretax, posttax int64
+		for _, d := range e.Deductions {
+			amount := must(moneyMinor(d.Amount))
+			if d.Kind == "percent" {
+				amount = roundCents(mul(cents(gross), cents(amount), big.NewRat(1, 100)))
+			}
+			amount = min(amount, gross-pretax-posttax)
+			if d.Timing == "pretax" {
+				pretax += amount
+			} else {
+				posttax += amount
+			}
+			check.Deductions = append(check.Deductions, paycheckLine{Name: d.Name, Amount: wireMoney(amount), Timing: d.Timing})
+		}
 		var taken deductions
-		if rules, ok := rulesFor(e.Province, period.payDate); ok {
-			taken = rules.estimate(gross, periodsPerYear[e.Frequency], ytd)
+		if rules, ok := rulesFor(e.Province, payDate); ok {
+			taken = rules.deduct(payInput{regular: regular, bonus: bonus, pretax: pretax, periods: periods, ytd: ytd,
+				federalClaim: claimOf(e.FederalClaim), provincialClaim: claimOf(e.ProvincialClaim)})
 			check.Rules = rules.version
 		} else {
 			check.Rules = "unsupported"
@@ -344,12 +636,11 @@ func estimatePaychecks(e employment, shifts []shift, through time.Time, yearOf t
 		ytd.ei += taken.EI
 		check.CPP, check.CPP2, check.EI = wireMoney(taken.CPP), wireMoney(taken.CPP2), wireMoney(taken.EI)
 		check.FederalTax, check.ProvincialTax = wireMoney(taken.FederalTax), wireMoney(taken.ProvincialTax)
-		check.netMinor = gross - taken.total()
+		check.netMinor = max(0, gross-taken.total()-pretax-posttax)
 		check.Net = wireMoney(check.netMinor)
 		result = append(result, check)
 		period = e.periodContaining(period.end.AddDate(0, 0, 1))
 	}
-	return result
 }
 
 func must[T any](value T, err error) T {

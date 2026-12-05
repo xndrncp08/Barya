@@ -60,6 +60,7 @@ type mutation struct {
 	Employment      *employment `json:"employment,omitempty"`
 	Shifts          []shift     `json:"shifts,omitempty"`
 	Obligation      *obligation `json:"obligation,omitempty"`
+	Earning         *earning    `json:"earning,omitempty"`
 	Retire          *retirement `json:"retire,omitempty"`
 }
 
@@ -149,12 +150,12 @@ func (m *mutation) validate() (int64, error) {
 	}
 
 	nested := 0
-	for _, present := range []bool{m.Employment != nil, m.Shifts != nil, m.Obligation != nil, m.Retire != nil} {
+	for _, present := range []bool{m.Employment != nil, m.Shifts != nil, m.Obligation != nil, m.Earning != nil, m.Retire != nil} {
 		if present {
 			nested++
 		}
 	}
-	plan := m.Kind == "employment" || m.Kind == "shift" || m.Kind == "obligation" || m.Kind == "retire"
+	plan := m.Kind == "employment" || m.Kind == "shift" || m.Kind == "obligation" || m.Kind == "earning" || m.Kind == "retire"
 	if plan != (nested == 1) || nested > 1 {
 		return 0, errors.New("send exactly the record that matches the operation")
 	}
@@ -215,6 +216,11 @@ func (m *mutation) validate() (int64, error) {
 			return 0, errors.New("send the obligation details")
 		}
 		return 0, m.Obligation.validate()
+	case "earning":
+		if m.Earning == nil {
+			return 0, errors.New("send the earning details")
+		}
+		return 0, m.Earning.validate()
 	case "retire":
 		if m.Retire == nil {
 			return 0, errors.New("choose a record to remove")

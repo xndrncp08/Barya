@@ -56,9 +56,11 @@ test("rejects malformed revisions, overlapping entries and invalid money without
 test("replaces plans from a plan page and accounts for every revision", () => {
   const current: Wallet = { version: 1, accounts: [bank], entries: [opening], plans: emptyPlans };
   const plans = {
-    employments: [{ id: savings.id, name: "Synthetic Grocer", accountId: bank.id, hourlyRate: "20.00", frequency: "biweekly" as const,
-      periodEnd: "2026-11-28", payDelayDays: 6, vacationPayPercent: "0.00", province: "AB" as const, timezone: "America/Edmonton" }],
-    shifts: [], obligations: [],
+    employments: [{ id: savings.id, name: "Synthetic Grocer", accountId: bank.id, payType: "hourly" as const, rates: [{ from: "2000-01-01", amount: "20.00" }],
+      frequency: "biweekly" as const, periodEnd: "2026-11-28", payDelayDays: 6, payDateRule: "exact" as const,
+      vacation: { treatment: "none" as const, percent: "0.00" }, holiday: { eligible: false, normalDays: [] }, deductions: [],
+      province: "AB" as const, timezone: "America/Edmonton" }],
+    shifts: [], obligations: [], earnings: [],
   };
   const page = { fromVersion: 1, version: 2, hasMore: false, planChanges: 1, accounts: [], entries: [], plans };
   const merged = mergeWalletFeed(current, parseWalletFeed(page, 1));

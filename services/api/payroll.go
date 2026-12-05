@@ -148,61 +148,117 @@ func bracketFor(table []taxBracket, income *big.Rat) taxBracket {
 	return chosen
 }
 
-// estimate computes one period's statutory deductions for a gross amount in minor units.
-func (r payrollRules) estimate(gross int64, periods int64, ytd payrollYTD) deductions {
-	var result deductions
-	if gross <= 0 {
-		return result
-	}
-	pay := cents(gross)
-	p := big.NewRat(periods, 1)
-	zero := new(big.Rat)
+// payInput describes one pay period. Amounts are minor units; nil claims mean the TD1 basic amounts.
+type payInput struct {
+	regular, bonus, pretax int64
+	periods                int64
+	ytd                    payrollYTD
+	federalClaim           *big.Rat
+	provincialClaim        *big.Rat
+}
 
+// estimate computes one period's statutory deductions for regular pay alone.
+func (r payrollRules) estimate(gross int64, periods int64, ytd payrollYTD) deductions {
+	return r.deduct(payInput{regular: gross, periods: periods, ytd: ytd})
+}
+
+type contributions struct{ cpp, cpp2, ei int64 }
+
+func (r payrollRules) contribute(pensionable int64, p *big.Rat, ytd payrollYTD) contributions {
+	zero := new(big.Rat)
+	pay := cents(pensionable)
 	cppRoom := maxRat(zero, sub(r.cppMax, cents(ytd.cpp)))
 	cppBase := maxRat(zero, sub(pay, new(big.Rat).Quo(r.cppExemption, p)))
-	result.CPP = roundCents(minRat(cppRoom, mul(r.cppRate, cppBase)))
-
 	w := maxRat(cents(ytd.pensionable), r.ympe)
-	above := sub(cents(ytd.pensionable+gross), w)
+	above := sub(cents(ytd.pensionable+pensionable), w)
 	cpp2Room := maxRat(zero, sub(r.cpp2Max, cents(ytd.cpp2)))
-	result.CPP2 = roundCents(minRat(cpp2Room, maxRat(zero, mul(above, r.cpp2Rate))))
-
 	eiRoom := maxRat(zero, sub(r.eiMax, cents(ytd.ei)))
-	result.EI = roundCents(minRat(eiRoom, mul(pay, r.eiRate)))
+	return contributions{
+		cpp:  roundCents(minRat(cppRoom, mul(r.cppRate, cppBase))),
+		cpp2: roundCents(minRat(cpp2Room, maxRat(zero, mul(above, r.cpp2Rate)))),
+		ei:   roundCents(minRat(eiRoom, mul(pay, r.eiRate))),
+	}
+}
 
-	// F5A: the enhanced CPP portion is deducted from income rather than credited.
-	firstAdditional := sub(r.cppRate, r.cppBaseRate)
-	f5a := new(big.Rat).Add(mul(cents(result.CPP), firstAdditional, new(big.Rat).Inv(r.cppRate)), cents(result.CPP2))
-	annual := mul(p, sub(pay, f5a))
-
-	baseMax := mul(r.cppMax, r.cppBaseRate, new(big.Rat).Inv(r.cppRate))
-	cppCredit := minRat(mul(p, cents(result.CPP), r.cppBaseRate, new(big.Rat).Inv(r.cppRate)), baseMax)
-	eiCredit := minRat(mul(p, cents(result.EI)), r.eiMax)
-	contributionCredits := new(big.Rat).Add(cppCredit, eiCredit)
-
+// annualTax returns T1 and T2 for an annual taxable income with the given contribution credits.
+func (r payrollRules) annualTax(annual, credits *big.Rat, in payInput) (*big.Rat, *big.Rat) {
+	zero := new(big.Rat)
 	federal := bracketFor(r.federal, annual)
 	lowest := r.federal[0].rate
 	bpaf := r.bpafMax
-	if annual.Cmp(r.bpafHigh) >= 0 {
+	switch {
+	case in.federalClaim != nil:
+		bpaf = in.federalClaim
+	case annual.Cmp(r.bpafHigh) >= 0:
 		bpaf = r.bpafMin
-	} else if annual.Cmp(r.bpafLow) > 0 {
+	case annual.Cmp(r.bpafLow) > 0:
 		reduction := mul(sub(annual, r.bpafLow), sub(r.bpafMax, r.bpafMin), new(big.Rat).Inv(sub(r.bpafHigh, r.bpafLow)))
-		bpaf = sub(r.bpafMax, reduction)
+		// The phased-out amount is a claim amount in dollars and cents, as the CRA calculator shows it.
+		bpaf = cents(roundCents(sub(r.bpafMax, reduction)))
 	}
-	t3 := sub(mul(federal.rate, annual), federal.constant,
-		mul(lowest, bpaf), mul(lowest, contributionCredits), mul(lowest, minRat(annual, r.cea)))
-	t1 := maxRat(zero, t3)
+	t1 := maxRat(zero, sub(mul(federal.rate, annual), federal.constant,
+		mul(lowest, bpaf), mul(lowest, credits), mul(lowest, minRat(annual, r.cea))))
 
 	provincial := bracketFor(r.provincial, annual)
 	provincialLowest := r.provincial[0].rate
-	k1p := mul(provincialLowest, r.provincialBPA)
-	k2p := mul(provincialLowest, contributionCredits)
+	claim := r.provincialBPA
+	if in.provincialClaim != nil {
+		claim = in.provincialClaim
+	}
+	k1p := mul(provincialLowest, claim)
+	k2p := mul(provincialLowest, credits)
 	k5p := maxRat(zero, mul(sub(new(big.Rat).Add(k1p, k2p), r.provincialK5Threshold), r.k5PShare))
 	t2 := maxRat(zero, sub(mul(provincial.rate, annual), provincial.constant, k1p, k2p, k5p))
+	return t1, t2
+}
 
+// deduct follows T4127 option 1. A bonus uses the bonus method: its tax is the annual tax on
+// regular income plus the bonus, less the annual tax on regular income alone, and is not divided by P.
+// Pre-tax deductions (registered pension plan contributions, union dues) reduce taxable income only.
+func (r payrollRules) deduct(in payInput) deductions {
+	var result deductions
+	gross := in.regular + in.bonus
+	if gross <= 0 {
+		return result
+	}
+	p := big.NewRat(in.periods, 1)
+	taken := r.contribute(gross, p, in.ytd)
+	result.CPP, result.CPP2, result.EI = taken.cpp, taken.cpp2, taken.ei
+
+	// F5: the first additional CPP and CPP2 are deductions from income; F5B is the bonus share of it.
+	firstAdditional := sub(r.cppRate, r.cppBaseRate)
+	f5 := new(big.Rat).Add(mul(cents(taken.cpp), firstAdditional, new(big.Rat).Inv(r.cppRate)), cents(taken.cpp2))
+	f5b := mul(f5, big.NewRat(in.bonus, gross))
+	f5a := sub(f5, f5b)
+	annual := mul(p, sub(cents(in.regular), cents(in.pretax), f5a))
+	annual = maxRat(new(big.Rat), annual)
+
+	// Contribution credits annualize the regular period's base CPP and EI, capped at the annual maxima.
+	// Once year-to-date contributions reach a maximum, the full maximum is credited.
+	regular := r.contribute(in.regular, p, in.ytd)
+	share := mul(r.cppBaseRate, new(big.Rat).Inv(r.cppRate))
+	baseMax := mul(r.cppMax, share)
+	cppCredit := minRat(mul(p, cents(regular.cpp), share), baseMax)
+	if cents(in.ytd.cpp+taken.cpp).Cmp(r.cppMax) >= 0 {
+		cppCredit = baseMax
+	}
+	eiCredit := minRat(mul(p, cents(regular.ei)), r.eiMax)
+	if cents(in.ytd.ei+taken.ei).Cmp(r.eiMax) >= 0 {
+		eiCredit = r.eiMax
+	}
+	credits := new(big.Rat).Add(cppCredit, eiCredit)
+
+	t1, t2 := r.annualTax(annual, credits, in)
 	inverse := new(big.Rat).Inv(p)
-	total := roundCents(mul(new(big.Rat).Add(t1, t2), inverse))
-	result.FederalTax = roundCents(mul(t1, inverse))
-	result.ProvincialTax = max(0, total-result.FederalTax)
+	result.FederalTax, result.ProvincialTax = roundCents(mul(t1, inverse)), roundCents(mul(t2, inverse))
+	if in.bonus > 0 {
+		// The bonus adds its own base CPP and EI to the annual credits, within the maxima.
+		extra := new(big.Rat).Add(mul(cents(taken.cpp-regular.cpp), share), cents(taken.ei-regular.ei))
+		withCredits := minRat(new(big.Rat).Add(credits, extra), new(big.Rat).Add(baseMax, r.eiMax))
+		withBonus := new(big.Rat).Add(annual, sub(cents(in.bonus), f5b))
+		b1, b2 := r.annualTax(withBonus, withCredits, in)
+		result.FederalTax += roundCents(sub(b1, t1))
+		result.ProvincialTax += roundCents(sub(b2, t2))
+	}
 	return result
 }

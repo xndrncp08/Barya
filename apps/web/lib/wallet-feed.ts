@@ -30,9 +30,16 @@ const feed = z.object({
   planChanges: z.number().int().nonnegative(),
   plans: z.object({
     employments: z.array(z.object({
-      id: identifier, name: z.string(), accountId: identifier, hourlyRate: amount,
+      id: identifier, name: z.string(), accountId: identifier, payType: z.enum(["hourly", "salary"]),
+      rates: z.array(z.object({ from: z.iso.date(), amount })).min(1).max(50), weeklyHours: amount.optional(),
       frequency: z.enum(["weekly", "biweekly", "semimonthly", "monthly"]), periodEnd: z.iso.date(),
-      payDelayDays: z.number().int().min(0).max(31), vacationPayPercent: z.string(), province: z.literal("AB"), timezone: z.string(),
+      payDelayDays: z.number().int().min(0).max(31), payDateRule: z.enum(["exact", "previous_business_day", "next_business_day"]),
+      vacation: z.object({ treatment: z.enum(["none", "per_cheque", "accrued"]), percent: amount }),
+      holiday: z.object({ eligible: z.boolean(), normalDays: z.array(z.number().int().min(0).max(6)).max(7) }),
+      federalClaim: amount.optional(), provincialClaim: amount.optional(),
+      deductions: z.array(z.object({ name: z.string(), kind: z.enum(["fixed", "percent"]), amount, timing: z.enum(["pretax", "posttax"]) })).max(10),
+      ytd: z.object({ asOf: z.iso.date(), pensionable: amount, cpp: amount, cpp2: amount, ei: amount }).optional(),
+      province: z.literal("AB"), timezone: z.string(),
     })),
     shifts: z.array(z.object({
       id: identifier, employmentId: identifier, date: z.iso.date(), start: z.string().regex(/^\d{2}:\d{2}$/),
@@ -42,6 +49,10 @@ const feed = z.object({
     obligations: z.array(z.object({
       id: identifier, name: z.string(), accountId: identifier, amount, cadence: z.enum(["weekly", "biweekly", "monthly"]),
       firstDue: z.iso.date(), endsOn: z.iso.date().optional(),
+    })),
+    earnings: z.array(z.object({
+      id: identifier, employmentId: identifier, payDate: z.iso.date(), kind: z.enum(["bonus", "commission", "retroactive", "other"]),
+      amount, description: z.string(),
     })),
   }).optional(),
 });

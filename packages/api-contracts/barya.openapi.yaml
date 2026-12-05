@@ -241,8 +241,11 @@ components:
     Plans:
       type: object
       description: Employment, shift and obligation records in effect at the wallet version.
-      required: [employments, shifts, obligations]
+      required: [employments, shifts, obligations, earnings]
       properties:
+        earnings:
+          type: array
+          items: {$ref: '#/components/schemas/Earning'}
         employments:
           type: array
           items: {$ref: '#/components/schemas/Employment'}
@@ -255,18 +258,91 @@ components:
     PayFrequency: {type: string, enum: [weekly, biweekly, semimonthly, monthly]}
     Employment:
       type: object
-      required: [id, name, accountId, hourlyRate, frequency, periodEnd, payDelayDays]
+      description: >-
+        Employer terms as stated by the employer and the employee's TD1 forms. Absent terms take the stated
+        defaults; nothing is inferred. Each employer withholds independently.
+      required: [id, name, accountId, frequency, periodEnd, payDelayDays]
       properties:
         id: {type: string, format: uuid}
         name: {type: string, maxLength: 80}
         accountId: {type: string, format: uuid, description: CAD cash, chequing or savings account receiving pay}
-        hourlyRate: {$ref: '#/components/schemas/Amount'}
+        payType: {type: string, enum: [hourly, salary], default: hourly}
+        rates:
+          type: array
+          minItems: 1
+          maxItems: 50
+          description: Hourly rate or annual salary by effective date, ascending. Hourly pay uses the rate on each worked day; salary uses the rate on the period end.
+          items:
+            type: object
+            required: [from, amount]
+            properties:
+              from: {type: string, format: date}
+              amount: {$ref: '#/components/schemas/Amount'}
+        hourlyRate:
+          allOf: [{$ref: '#/components/schemas/Amount'}]
+          deprecated: true
+          description: Accepted on input as a single rate when rates is absent. Never returned.
+        weeklyHours: {type: string, description: Standard weekly hours; required for salary, used for time-based measures}
         frequency: {$ref: '#/components/schemas/PayFrequency'}
         periodEnd: {type: string, format: date, description: The last day of any one pay period}
-        payDelayDays: {type: integer, minimum: 0, maximum: 31, description: Days from period end to pay date}
-        vacationPayPercent: {type: string, pattern: '^[0-9]{1,2}(\.[0-9]{1,2})?$', default: '0'}
+        payDelayDays: {type: integer, minimum: 0, maximum: 31, description: Days from period end to scheduled pay date}
+        payDateRule:
+          type: string
+          enum: [exact, previous_business_day, next_business_day]
+          default: exact
+          description: How the employer moves a pay date that falls on a weekend or Alberta general holiday
+        vacation:
+          type: object
+          required: [treatment, percent]
+          properties:
+            treatment: {type: string, enum: [none, per_cheque, accrued]}
+            percent: {type: string, description: Percentage of wages including general holiday pay}
+        vacationPayPercent: {type: string, deprecated: true, description: Accepted on input as per-cheque vacation pay. Never returned.}
+        holiday:
+          type: object
+          required: [eligible, normalDays]
+          properties:
+            eligible: {type: boolean, description: The employee is entitled to Alberta general holiday pay}
+            normalDays:
+              type: array
+              description: Weekdays normally worked, 0 = Sunday. A holiday on one of these earns an average daily wage.
+              items: {type: integer, minimum: 0, maximum: 6}
+        federalClaim: {type: string, description: TD1 total claim amount; absent means the basic personal amount (claim code 1)}
+        provincialClaim: {type: string, description: TD1AB total claim amount; absent means the Alberta basic personal amount}
+        deductions:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            required: [name, kind, amount, timing]
+            properties:
+              name: {type: string, maxLength: 60}
+              kind: {type: string, enum: [fixed, percent]}
+              amount: {type: string, description: Amount per cheque, or percentage of gross}
+              timing: {type: string, enum: [pretax, posttax], description: Pre-tax (pension, union dues) reduces taxable income only}
+        ytd:
+          type: object
+          description: Year-to-date figures from a pay statement. They replace estimates for later pay dates in the same year.
+          required: [asOf, pensionable, cpp, cpp2, ei]
+          properties:
+            asOf: {type: string, format: date}
+            pensionable: {$ref: '#/components/schemas/Amount'}
+            cpp: {$ref: '#/components/schemas/Amount'}
+            cpp2: {$ref: '#/components/schemas/Amount'}
+            ei: {$ref: '#/components/schemas/Amount'}
         province: {type: string, enum: [AB], default: AB}
         timezone: {type: string, default: America/Edmonton, description: IANA zone used to measure shift length}
+    Earning:
+      type: object
+      description: Irregular pay, taxed with the CRA bonus method on the first cheque paid on or after its date.
+      required: [id, employmentId, payDate, kind, amount]
+      properties:
+        id: {type: string, format: uuid}
+        employmentId: {type: string, format: uuid}
+        payDate: {type: string, format: date}
+        kind: {type: string, enum: [bonus, commission, retroactive, other]}
+        amount: {$ref: '#/components/schemas/Amount'}
+        description: {type: string, maxLength: 80}
     Shift:
       type: object
       required: [id, employmentId, date, start, end, breakMinutes]
@@ -329,7 +405,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         expectedVersion: {type: integer, minimum: 0}
-        kind: {type: string, enum: [account, expense, income, transfer, reverse, employment, shift, obligation, retire]}
+        kind: {type: string, enum: [account, expense, income, transfer, reverse, employment, shift, obligation, earning, retire]}
         name: {type: string}
         accountKind: {$ref: '#/components/schemas/AccountKind'}
         currency: {$ref: '#/components/schemas/Currency'}
@@ -347,11 +423,12 @@ components:
           description: Upserted by ID; unchanged imported shifts keep their existing version.
           items: {$ref: '#/components/schemas/Shift'}
         obligation: {$ref: '#/components/schemas/Obligation'}
+        earning: {$ref: '#/components/schemas/Earning'}
         retire:
           type: object
           required: [kind, id]
           properties:
-            kind: {type: string, enum: [employment, shift, obligation]}
+            kind: {type: string, enum: [employment, shift, obligation, earning]}
             id: {type: string, format: uuid}
     ForecastRequest:
       type: object
@@ -363,25 +440,45 @@ components:
         compareVersion: {type: integer, minimum: 0, description: Explain changes since this wallet version}
     Paycheck:
       type: object
-      required: [employmentId, periodStart, periodEnd, payDate, regularMinutes, overtimeMinutes, shiftCount, gross,
-        vacationPay, cpp, cpp2, ei, federalTax, provincialTax, net, rules]
+      required: [employmentId, periodStart, periodEnd, scheduledPayDate, payDate, regularMinutes, overtimeMinutes, holidayMinutes,
+        shiftCount, wages, holidayPay, vacationPay, vacationAccrued, bonus, gross, cpp, cpp2, ei, federalTax, provincialTax,
+        deductions, net, rules, holidays]
       properties:
         employmentId: {type: string, format: uuid}
         periodStart: {type: string, format: date}
         periodEnd: {type: string, format: date}
-        payDate: {type: string, format: date}
-        regularMinutes: {type: integer}
+        scheduledPayDate: {type: string, format: date}
+        payDate: {type: string, format: date, description: After the employer's weekend and holiday rule}
+        regularMinutes: {type: integer, description: Worked minutes, or standard minutes for salary}
         overtimeMinutes: {type: integer, description: Alberta greater-of daily over 8 or weekly over 44 hours}
+        holidayMinutes: {type: integer, description: Minutes worked on Alberta general holidays}
         shiftCount: {type: integer}
-        gross: {$ref: '#/components/schemas/Amount'}
+        wages: {$ref: '#/components/schemas/Amount'}
+        holidayPay: {$ref: '#/components/schemas/Amount'}
         vacationPay: {$ref: '#/components/schemas/Amount'}
-        cpp: {$ref: '#/components/schemas/Amount'}
+        vacationAccrued: {$ref: '#/components/schemas/Amount'}
+        bonus: {$ref: '#/components/schemas/Amount'}
+        gross: {$ref: '#/components/schemas/Amount'}
+        cpp: {allOf: [{$ref: '#/components/schemas/Amount'}], description: Base and first additional contributions together}
         cpp2: {$ref: '#/components/schemas/Amount'}
         ei: {$ref: '#/components/schemas/Amount'}
         federalTax: {$ref: '#/components/schemas/Amount'}
         provincialTax: {$ref: '#/components/schemas/Amount'}
+        deductions:
+          type: array
+          items:
+            type: object
+            required: [name, amount, timing]
+            properties:
+              name: {type: string}
+              amount: {$ref: '#/components/schemas/Amount'}
+              timing: {type: string, enum: [pretax, posttax]}
         net: {$ref: '#/components/schemas/Amount'}
         rules: {type: string, description: Payroll rule version, or unsupported when no published rules cover the pay date}
+        holidays:
+          type: array
+          description: Alberta general holidays that earned holiday pay in this period
+          items: {type: string}
     ForecastEvent:
       type: object
       required: [date, kind, basis, description, amount, sourceId]

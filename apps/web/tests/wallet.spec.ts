@@ -165,7 +165,8 @@ test("a removed shift lowers the estimated paycheque and the forecast explains w
 
   const log = page.getByRole("region", { name: "What changed" });
   await expect(log).toBeVisible({ timeout: 15_000 });
-  await expect(log.getByText(/Riverside Grocery paycheque/)).toBeVisible();
+  // Holiday pay averages the four preceding weeks, so a later cheque can change too.
+  await expect(log.getByText(/Riverside Grocery paycheque/).first()).toBeVisible();
   await expect(log.getByText(`Shift on ${shift.date}`)).toBeVisible();
   await expect(log.getByText(/your projected balance on .* fell by/)).toBeVisible();
   await page.screenshot({ path: info.outputPath("future-desktop.png"), fullPage: true, animations: "disabled" });

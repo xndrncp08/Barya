@@ -20,7 +20,7 @@ export type Forecast = components["schemas"]["Forecast"];
 export type ForecastEvent = components["schemas"]["ForecastEvent"];
 export type Draft = Omit<Mutation, "id" | "expectedVersion">;
 
-export const emptyPlans: Plans = { employments: [], shifts: [], obligations: [] };
+export const emptyPlans: Plans = { employments: [], shifts: [], obligations: [], earnings: [] };
 
 export const currencies = ["CAD", "USD", "EUR", "GBP", "PHP"] as const satisfies readonly Currency[];
 export const accountNames: Record<AccountKind, string> = { cash: "Cash", chequing: "Chequing", savings: "Savings", credit: "Credit card" };

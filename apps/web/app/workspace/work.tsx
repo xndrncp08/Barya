@@ -12,6 +12,10 @@ type Paycheck = NonNullable<ForecastEvent["paycheck"]>;
 
 const frequencies: Record<Employment["frequency"], string> = { weekly: "Weekly", biweekly: "Every two weeks", semimonthly: "Twice a month", monthly: "Monthly" };
 
+export function currentRate(job: Employment) {
+  return job.rates?.at(-1)?.amount ?? job.hourlyRate ?? "0.00";
+}
+
 export function hours(minutes: number) {
   const whole = Math.floor(minutes / 60);
   const rest = minutes % 60;
@@ -66,7 +70,7 @@ export function Work({ plans, accounts, forecast, submit, loading }: {
       <div>
         <p className="eyebrow">Employment</p>
         <h2>{job.name}</h2>
-        <p className="muted">{money(cents(job.hourlyRate), "CAD")}/h · {frequencies[job.frequency]} · paid {job.payDelayDays} days after each period · Alberta</p>
+        <p className="muted">{money(cents(currentRate(job)), "CAD")}{job.payType === "salary" ? "/yr" : "/h"} · {frequencies[job.frequency]} · paid {job.payDelayDays} days after each period · Alberta</p>
       </div>
       <div className="work-actions">
         <button className="button button-outline" onClick={() => setDialog("import")}><Upload size={16} /> Import calendar</button>
@@ -151,20 +155,23 @@ function EmploymentForm({ accounts, current, submit }: { accounts: Account[]; cu
     if (!/^\d{1,2}(\.\d{1,2})?$/.test(data.vacation || "0")) return setError("Enter vacation pay as a percentage, for example 4.");
     try {
       await submit({ kind: "employment", employment: {
-        id: current?.id ?? crypto.randomUUID(), name: data.name.trim(), accountId: data.accountId, hourlyRate: data.rate,
+        ...current, id: current?.id ?? crypto.randomUUID(), name: data.name.trim(), accountId: data.accountId, payType: "hourly",
+        rates: [...(current?.rates ?? []).slice(0, -1), { from: current?.rates?.at(-1)?.from ?? "2000-01-01", amount: data.rate }],
         frequency: data.frequency as Employment["frequency"], periodEnd: data.periodEnd, payDelayDays: Number(data.delay),
-        vacationPayPercent: data.vacation || "0", province: "AB", timezone: current?.timezone ?? "America/Edmonton",
+        payDateRule: current?.payDateRule ?? "exact",
+        vacation: Number(data.vacation || 0) > 0 ? { treatment: "per_cheque", percent: data.vacation } : { treatment: "none", percent: "0" },
+        province: "AB", timezone: current?.timezone ?? "America/Edmonton",
       } });
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Barya could not save this job."); }
   }}>
     <Field label="Employer"><input name="name" required maxLength={80} defaultValue={current?.name} placeholder="e.g. Riverside Grocery" /></Field>
     <div className="field-grid">
-      <Field label="Hourly rate (CAD)"><input name="rate" inputMode="decimal" required defaultValue={current?.hourlyRate} placeholder="0.00" /></Field>
+      <Field label="Hourly rate (CAD)"><input name="rate" inputMode="decimal" required defaultValue={current && currentRate(current)} placeholder="0.00" /></Field>
       <Field label="Paid into"><select name="accountId" defaultValue={current?.accountId}>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></Field>
       <Field label="Pay frequency"><select name="frequency" defaultValue={current?.frequency ?? "biweekly"}>{Object.entries(frequencies).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
       <Field label="A recent period ended on" note="Any past pay period end date"><input name="periodEnd" type="date" required defaultValue={current?.periodEnd} /></Field>
       <Field label="Days until payday" note="From period end to deposit"><input name="delay" type="number" min={0} max={31} required defaultValue={current?.payDelayDays ?? 6} /></Field>
-      <Field label="Vacation pay %" note="Paid on each cheque, if any"><input name="vacation" inputMode="decimal" defaultValue={current?.vacationPayPercent === "0.00" ? "" : current?.vacationPayPercent} placeholder="0" /></Field>
+      <Field label="Vacation pay %" note="Paid on each cheque, if any"><input name="vacation" inputMode="decimal" defaultValue={current?.vacation?.treatment === "per_cheque" ? current.vacation.percent : ""} placeholder="0" /></Field>
     </div>
     <p className="form-note">Estimates use Alberta and federal rules with the basic personal amounts (TD1 claim code 1).</p>
     {error && <p className="field-error" role="alert">{error}</p>}
@@ -189,7 +196,7 @@ function ShiftForm({ job, submit }: { job: Employment; submit: Submit }) {
       <Field label="Start"><input name="start" type="time" required defaultValue="09:00" /></Field>
       <Field label="End" note="Earlier than start means overnight"><input name="end" type="time" required defaultValue="17:00" /></Field>
     </div>
-    <p className="form-note"><Clock3 size={14} aria-hidden="true" /> {hours(shiftMinutes(preview))} paid · about {money(cents(job.hourlyRate) * BigInt(shiftMinutes(preview)) / 60n, "CAD")} before deductions</p>
+    <p className="form-note"><Clock3 size={14} aria-hidden="true" /> {hours(shiftMinutes(preview))} paid · about {money(cents(currentRate(job)) * BigInt(shiftMinutes(preview)) / 60n, "CAD")} before deductions</p>
     <button className="button button-primary">Add shift <ArrowRight size={17} /></button>
   </form>;
 }

@@ -225,12 +225,14 @@ export interface components {
         };
         /** @description Employment, shift and obligation records in effect at the wallet version. */
         Plans: {
+            earnings: components["schemas"]["Earning"][];
             employments: components["schemas"]["Employment"][];
             shifts: components["schemas"]["Shift"][];
             obligations: components["schemas"]["Obligation"][];
         };
         /** @enum {string} */
         PayFrequency: "weekly" | "biweekly" | "semimonthly" | "monthly";
+        /** @description Employer terms as stated by the employer and the employee's TD1 forms. Absent terms take the stated defaults; nothing is inferred. Each employer withholds independently. */
         Employment: {
             /** Format: uuid */
             id: string;
@@ -240,17 +242,80 @@ export interface components {
              * @description CAD cash
              */
             accountId: string;
-            hourlyRate: components["schemas"]["Amount"];
+            /**
+             * @default hourly
+             * @enum {string}
+             */
+            payType: "hourly" | "salary";
+            /** @description Hourly rate or annual salary by effective date, ascending. Hourly pay uses the rate on each worked day; salary uses the rate on the period end. */
+            rates?: {
+                /** Format: date */
+                from: string;
+                amount: components["schemas"]["Amount"];
+            }[];
+            /**
+             * @deprecated
+             * @description Accepted on input as a single rate when rates is absent. Never returned.
+             */
+            hourlyRate?: components["schemas"]["Amount"];
+            /** @description Standard weekly hours; required for salary */
+            weeklyHours?: string;
             frequency: components["schemas"]["PayFrequency"];
             /**
              * Format: date
              * @description The last day of any one pay period
              */
             periodEnd: string;
-            /** @description Days from period end to pay date */
+            /** @description Days from period end to scheduled pay date */
             payDelayDays: number;
-            /** @default 0 */
-            vacationPayPercent: string;
+            /**
+             * @description How the employer moves a pay date that falls on a weekend or Alberta general holiday
+             * @default exact
+             * @enum {string}
+             */
+            payDateRule: "exact" | "previous_business_day" | "next_business_day";
+            vacation?: {
+                /** @enum {string} */
+                treatment: "none" | "per_cheque" | "accrued";
+                /** @description Percentage of wages including general holiday pay */
+                percent: string;
+            };
+            /**
+             * @deprecated
+             * @description Accepted on input as per-cheque vacation pay. Never returned.
+             */
+            vacationPayPercent?: string;
+            holiday?: {
+                /** @description The employee is entitled to Alberta general holiday pay */
+                eligible: boolean;
+                /** @description Weekdays normally worked, 0 = Sunday. A holiday on one of these earns an average daily wage. */
+                normalDays: number[];
+            };
+            /** @description TD1 total claim amount; absent means the basic personal amount (claim code 1) */
+            federalClaim?: string;
+            /** @description TD1AB total claim amount; absent means the Alberta basic personal amount */
+            provincialClaim?: string;
+            deductions?: {
+                name: string;
+                /** @enum {string} */
+                kind: "fixed" | "percent";
+                /** @description Amount per cheque */
+                amount: string;
+                /**
+                 * @description Pre-tax (pension
+                 * @enum {string}
+                 */
+                timing: "pretax" | "posttax";
+            }[];
+            /** @description Year-to-date figures from a pay statement. They replace estimates for later pay dates in the same year. */
+            ytd?: {
+                /** Format: date */
+                asOf: string;
+                pensionable: components["schemas"]["Amount"];
+                cpp: components["schemas"]["Amount"];
+                cpp2: components["schemas"]["Amount"];
+                ei: components["schemas"]["Amount"];
+            };
             /**
              * @default AB
              * @enum {string}
@@ -261,6 +326,19 @@ export interface components {
              * @default America/Edmonton
              */
             timezone: string;
+        };
+        /** @description Irregular pay, taxed with the CRA bonus method on the first cheque paid on or after its date. */
+        Earning: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            employmentId: string;
+            /** Format: date */
+            payDate: string;
+            /** @enum {string} */
+            kind: "bonus" | "commission" | "retroactive" | "other";
+            amount: components["schemas"]["Amount"];
+            description?: string;
         };
         Shift: {
             /**
@@ -322,7 +400,7 @@ export interface components {
             id: string;
             expectedVersion: number;
             /** @enum {string} */
-            kind: "account" | "expense" | "income" | "transfer" | "reverse" | "employment" | "shift" | "obligation" | "retire";
+            kind: "account" | "expense" | "income" | "transfer" | "reverse" | "employment" | "shift" | "obligation" | "earning" | "retire";
             name?: string;
             accountKind?: components["schemas"]["AccountKind"];
             currency?: components["schemas"]["Currency"];
@@ -340,9 +418,10 @@ export interface components {
             /** @description Upserted by ID; unchanged imported shifts keep their existing version. */
             shifts?: components["schemas"]["Shift"][];
             obligation?: components["schemas"]["Obligation"];
+            earning?: components["schemas"]["Earning"];
             retire?: {
                 /** @enum {string} */
-                kind: "employment" | "shift" | "obligation";
+                kind: "employment" | "shift" | "obligation" | "earning";
                 /** Format: uuid */
                 id: string;
             };
@@ -366,21 +445,42 @@ export interface components {
             /** Format: date */
             periodEnd: string;
             /** Format: date */
+            scheduledPayDate: string;
+            /**
+             * Format: date
+             * @description After the employer's weekend and holiday rule
+             */
             payDate: string;
+            /** @description Worked minutes */
             regularMinutes: number;
             /** @description Alberta greater-of daily over 8 or weekly over 44 hours */
             overtimeMinutes: number;
+            /** @description Minutes worked on Alberta general holidays */
+            holidayMinutes: number;
             shiftCount: number;
-            gross: components["schemas"]["Amount"];
+            wages: components["schemas"]["Amount"];
+            holidayPay: components["schemas"]["Amount"];
             vacationPay: components["schemas"]["Amount"];
+            vacationAccrued: components["schemas"]["Amount"];
+            bonus: components["schemas"]["Amount"];
+            gross: components["schemas"]["Amount"];
+            /** @description Base and first additional contributions together */
             cpp: components["schemas"]["Amount"];
             cpp2: components["schemas"]["Amount"];
             ei: components["schemas"]["Amount"];
             federalTax: components["schemas"]["Amount"];
             provincialTax: components["schemas"]["Amount"];
+            deductions: {
+                name: string;
+                amount: components["schemas"]["Amount"];
+                /** @enum {string} */
+                timing: "pretax" | "posttax";
+            }[];
             net: components["schemas"]["Amount"];
             /** @description Payroll rule version */
             rules: string;
+            /** @description Alberta general holidays that earned holiday pay in this period */
+            holidays: string[];
         };
         ForecastEvent: {
             /** Format: date */

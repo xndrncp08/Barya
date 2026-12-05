@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -13,7 +14,20 @@ type planError string
 
 func (e planError) Error() string { return string(e) }
 
-var planTables = map[string]string{"employment": "employments", "shift": "shifts", "obligation": "obligations"}
+var planTables = map[string]string{"employment": "employments", "shift": "shifts", "obligation": "obligations", "earning": "earnings"}
+
+// employmentTerms is the stored document for terms that are lists or nested settings.
+type employmentTerms struct {
+	Rates           []rateChange   `json:"rates"`
+	WeeklyHours     string         `json:"weeklyHours,omitempty"`
+	PayDateRule     string         `json:"payDateRule"`
+	Vacation        vacationTerms  `json:"vacation"`
+	Holiday         holidayTerms   `json:"holiday"`
+	FederalClaim    string         `json:"federalClaim,omitempty"`
+	ProvincialClaim string         `json:"provincialClaim,omitempty"`
+	Deductions      []payDeduction `json:"deductions"`
+	YTD             *ytdSnapshot   `json:"ytd,omitempty"`
+}
 
 const validAt = "user_id = $1 and valid_from <= $2 and (valid_to is null or valid_to > $2)"
 
@@ -24,13 +38,33 @@ func postPlan(ctx context.Context, tx pgx.Tx, userID string, version int64, requ
 		if err := requireCashAccount(ctx, tx, userID, e.AccountID, "CAD"); err != nil {
 			return err
 		}
-		rate, _ := moneyMinor(e.HourlyRate)
+		terms, err := json.Marshal(employmentTerms{Rates: e.Rates, WeeklyHours: e.WeeklyHours, PayDateRule: e.PayDateRule,
+			Vacation: e.Vacation, Holiday: e.Holiday, FederalClaim: e.FederalClaim, ProvincialClaim: e.ProvincialClaim,
+			Deductions: e.Deductions, YTD: e.YTD})
+		if err != nil {
+			return err
+		}
 		return replaceCurrent(ctx, tx, userID, version, "employment", e.ID, `
-			insert into barya.employments (user_id, id, valid_from, name, account_id, hourly_rate_minor, frequency,
-				period_end, pay_delay_days, vacation_pay_percent, province, timezone)
-			values ($1, $2, $3, $4, $5, $6, $7, $8::text::date, $9, $10::text::numeric, $11, $12)`,
-			userID, e.ID, version, e.Name, e.AccountID, rate, e.Frequency, e.PeriodEnd, e.PayDelayDays,
-			e.VacationPayPercent, e.Province, e.Timezone)
+			insert into barya.employments (user_id, id, valid_from, name, account_id, pay_type, terms, frequency,
+				period_end, pay_delay_days, province, timezone)
+			values ($1, $2, $3, $4, $5, $6, $7::text::jsonb, $8, $9::text::date, $10, $11, $12)`,
+			userID, e.ID, version, e.Name, e.AccountID, e.PayType, string(terms), e.Frequency, e.PeriodEnd, e.PayDelayDays,
+			e.Province, e.Timezone)
+	case "earning":
+		x := request.Earning
+		var current bool
+		if err := tx.QueryRow(ctx, `select exists (select 1 from barya.employments
+			where user_id = $1 and id = $2 and valid_to is null)`, userID, x.EmploymentID).Scan(&current); err != nil {
+			return err
+		}
+		if !current {
+			return errNotFound
+		}
+		amount, _ := moneyMinor(x.Amount)
+		return replaceCurrent(ctx, tx, userID, version, "earning", x.ID, `
+			insert into barya.earnings (user_id, id, valid_from, employment_id, pay_date, kind, amount_minor, description)
+			values ($1, $2, $3, $4, $5::text::date, $6, $7, $8)`,
+			userID, x.ID, version, x.EmploymentID, x.PayDate, x.Kind, amount, x.Description)
 	case "shift":
 		for _, s := range request.Shifts {
 			var current bool
@@ -125,19 +159,28 @@ func replaceCurrent(ctx context.Context, tx pgx.Tx, userID string, version int64
 
 // readPlans returns the plan records in effect at a wallet version.
 func readPlans(ctx context.Context, tx pgx.Tx, userID string, version int64) (plans, error) {
-	result := plans{Employments: []employment{}, Shifts: []shift{}, Obligations: []obligation{}}
+	result := plans{Employments: []employment{}, Shifts: []shift{}, Obligations: []obligation{}, Earnings: []earning{}}
 	rows, err := tx.Query(ctx, `
-		select id::text, name, account_id::text, (hourly_rate_minor * 0.01)::text, frequency,
-			to_char(period_end, 'YYYY-MM-DD'), pay_delay_days, vacation_pay_percent::text, province, timezone
+		select id::text, name, account_id::text, pay_type, terms::text, frequency,
+			to_char(period_end, 'YYYY-MM-DD'), pay_delay_days, province, timezone
 		from barya.employments where `+validAt+` order by valid_from, id`, userID, version)
 	if err != nil {
 		return plans{}, err
 	}
 	if result.Employments, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (employment, error) {
 		var e employment
-		err := row.Scan(&e.ID, &e.Name, &e.AccountID, &e.HourlyRate, &e.Frequency, &e.PeriodEnd,
-			&e.PayDelayDays, &e.VacationPayPercent, &e.Province, &e.Timezone)
-		return e, err
+		var terms string
+		if err := row.Scan(&e.ID, &e.Name, &e.AccountID, &e.PayType, &terms, &e.Frequency, &e.PeriodEnd,
+			&e.PayDelayDays, &e.Province, &e.Timezone); err != nil {
+			return e, err
+		}
+		var t employmentTerms
+		if err := json.Unmarshal([]byte(terms), &t); err != nil {
+			return e, err
+		}
+		e.Rates, e.WeeklyHours, e.PayDateRule, e.Vacation, e.Holiday = t.Rates, t.WeeklyHours, t.PayDateRule, t.Vacation, t.Holiday
+		e.FederalClaim, e.ProvincialClaim, e.Deductions, e.YTD = t.FederalClaim, t.ProvincialClaim, t.Deductions, t.YTD
+		return e, nil
 	}); err != nil {
 		return plans{}, err
 	}
@@ -167,6 +210,20 @@ func readPlans(ctx context.Context, tx pgx.Tx, userID string, version int64) (pl
 		var o obligation
 		err := row.Scan(&o.ID, &o.Name, &o.AccountID, &o.Amount, &o.Cadence, &o.FirstDue, &o.EndsOn)
 		return o, err
+	})
+	if err != nil {
+		return plans{}, err
+	}
+	rows, err = tx.Query(ctx, `
+		select id::text, employment_id::text, to_char(pay_date, 'YYYY-MM-DD'), kind, (amount_minor * 0.01)::text, description
+		from barya.earnings where `+validAt+` order by pay_date, id`, userID, version)
+	if err != nil {
+		return plans{}, err
+	}
+	result.Earnings, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (earning, error) {
+		var x earning
+		err := row.Scan(&x.ID, &x.EmploymentID, &x.PayDate, &x.Kind, &x.Amount, &x.Description)
+		return x, err
 	})
 	if err != nil {
 		return plans{}, err

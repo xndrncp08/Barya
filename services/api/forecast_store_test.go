@@ -138,4 +138,28 @@ func TestShiftChangesPropagateToForecast(t *testing.T) {
 	if response := submit("worker", 716, 5, `"kind":"shift","shift":{}`); response.Code != http.StatusBadRequest {
 		t.Fatalf("unknown field %d", response.Code)
 	}
+
+	// A salaried second employer with claim code 0 and a bonus pays independently into the same account.
+	second := testID(750)
+	ok(submit("worker", 751, 5, fmt.Sprintf(`"kind":"employment","employment":{"id":%q,"name":"Weekend Studio","accountId":%q,
+		"payType":"salary","rates":[{"from":"2026-01-01","amount":"26000"}],"weeklyHours":"10","frequency":"semimonthly",
+		"periodEnd":"2026-11-30","payDelayDays":0,"payDateRule":"previous_business_day","federalClaim":"0","provincialClaim":"0",
+		"vacation":{"treatment":"none","percent":"0"},"holiday":{"eligible":false,"normalDays":[]},"deductions":[]}`, second, account)))
+	ok(submit("worker", 752, 6, fmt.Sprintf(`"kind":"earning","earning":{"id":%q,"employmentId":%q,"payDate":"2026-12-15",
+		"kind":"bonus","amount":"500","description":"Holiday bonus"}`, testID(753), second)))
+	multi := forecast(`,"compareVersion":5`)
+	var studio []forecastEvent
+	for _, event := range multi.Events {
+		if event.Kind == "paycheck" && event.SourceID == second {
+			studio = append(studio, event)
+		}
+	}
+	// Semimonthly cheques on Dec 15 (a Tuesday) and Dec 31; the bonus rides on the Dec 15 cheque.
+	if len(studio) != 2 || studio[0].Date != "2026-12-15" || studio[0].Paycheck.Bonus != "500.00" ||
+		studio[0].Paycheck.Gross != "1583.33" || studio[1].Paycheck.Bonus != "0.00" {
+		t.Fatalf("second employer %+v", studio)
+	}
+	if causes := multi.Comparison.Causes; len(causes) != 2 || causes[0].Summary != "Bonus on 2026-12-15" || causes[1].Summary != "Weekend Studio" {
+		t.Fatalf("causes %+v", causes)
+	}
 }

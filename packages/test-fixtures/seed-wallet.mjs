@@ -72,8 +72,10 @@ const periodEnd = new Date(anchor);
 periodEnd.setDate(periodEnd.getDate() - ((periodEnd.getDay() + 1) % 7) - 7); // a recent Saturday
 const local = (value) => [value.getFullYear(), String(value.getMonth() + 1).padStart(2, "0"), String(value.getDate()).padStart(2, "0")].join("-");
 await post("employment", { kind: "employment", employment: {
-  id: job, name: "Riverside Grocery", accountId, hourlyRate: "21.50", frequency: "biweekly",
-  periodEnd: local(periodEnd), payDelayDays: 6, vacationPayPercent: "4", province: "AB", timezone: "America/Edmonton",
+  id: job, name: "Riverside Grocery", accountId, payType: "hourly", rates: [{ from: "2026-01-01", amount: "21.50" }],
+  frequency: "biweekly", periodEnd: local(periodEnd), payDelayDays: 6, payDateRule: "previous_business_day",
+  vacation: { treatment: "per_cheque", percent: "4" }, holiday: { eligible: true, normalDays: [1, 3, 5, 6] }, deductions: [],
+  province: "AB", timezone: "America/Edmonton",
 } });
 const shifts = [];
 for (const [offset, start, end] of [[-9, "09:00", "17:30"], [-7, "12:00", "20:30"], [-4, "09:00", "17:30"], [-2, "16:00", "00:30"],

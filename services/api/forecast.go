@@ -155,9 +155,9 @@ func forecastAt(ctx context.Context, tx pgx.Tx, userID string, input forecastReq
 		AnchorDate: input.AnchorDate, Points: make([]scenarioPoint, 0, input.Days), Events: []forecastEvent{},
 		Assumptions: []string{
 			"Posted entries dated after the anchor are treated as confirmed.",
-			"Paycheques are estimated from recorded shifts using CRA T4127 claim code 1 with no other payroll deductions.",
-			"Year-to-date CPP and EI come only from shifts recorded in Barya for the calendar year.",
-			"Statutory holiday pay, tips, bonuses and benefits are not estimated.",
+			"Paycheques are estimated with CRA T4127 option 1 from recorded shifts or salary, the employer terms entered in Work, and TD1 basic amounts unless other claim amounts were entered.",
+			"Each employer withholds independently. Year-to-date CPP and EI start from the latest entered pay statement figures, then add estimated paycheques for the calendar year.",
+			"Alberta general holiday pay is estimated only for employments marked eligible, using the normal work days entered. Tips, benefits and taxable allowances are not estimated, and bonuses use the CRA bonus method.",
 			"Recurring obligations are user-entered plans and are included on each due date.",
 		},
 	}
@@ -227,7 +227,7 @@ func forecastAt(ctx context.Context, tx pgx.Tx, userID string, input forecastReq
 		if cashCurrency[e.AccountID] != input.Currency {
 			continue
 		}
-		for _, check := range estimatePaychecks(e, current.Shifts, end, anchor) {
+		for _, check := range estimatePaychecks(e, current.Shifts, current.Earnings, end, anchor) {
 			pay := civil(check.PayDate)
 			if !pay.After(anchor) || check.netMinor == 0 {
 				continue
@@ -376,6 +376,8 @@ func readCauses(ctx context.Context, tx pgx.Tx, userID string, from, to int64) (
 				from barya.shifts s where s.user_id = m.user_id and m.version in (s.valid_from, s.valid_to)),
 			(select o.name from barya.obligations o where o.user_id = m.user_id
 				and m.version in (o.valid_from, o.valid_to) order by o.valid_from desc limit 1),
+			(select initcap(x.kind) || ' on ' || to_char(x.pay_date, 'YYYY-MM-DD') from barya.earnings x
+				where x.user_id = m.user_id and m.version in (x.valid_from, x.valid_to) order by x.valid_from desc limit 1),
 			'')
 		from barya.mutations m where m.user_id = $1 and m.version > $2 and m.version <= $3
 		order by m.version desc limit 50
