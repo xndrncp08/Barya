@@ -214,7 +214,7 @@ input[type=checkbox], input[type=radio] { width: 16px; height: 16px; margin: 0; 
 .tabs-bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--sel); }
 .currency-picker { display: flex; align-items: center; gap: 8px; }
 .currency-picker select { height: 28px; font: 400 12px var(--mono); }
-.content { padding: 20px var(--gutter) 48px; max-width: 1680px; }
+.content { padding: 20px var(--gutter) 48px; }
 .view { display: grid; gap: 16px; min-width: 0; }
 .launch { min-height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 18px; background: var(--barya-forest); --orbit-back: #DAD6C6; --orbit-front: #F7F1DF; --orbit-star: #C7EF59; }
 .launch .inst { color: #B9C6BE; }

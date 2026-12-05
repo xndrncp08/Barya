@@ -113,3 +113,22 @@ Line styles: solid for confirmed or historical, dashed for estimated or projecte
 - **Screens:** screenshots at 320, 390, 430, 768, 1024, 1280, 1440 and 1920px, in dark and light, for each workspace.
 - **Automated checks:** axe on every workspace, keyboard-only journeys, and the contrast checker.
 - **Review:** an independent visual review of the actual screenshots, which must answer whether the result still reads as a generic finance dashboard.
+
+## Implementation (web, 2026-12-05)
+
+**Components** live in `apps/web/app/ui`:
+- `Figure` (sign, whole part and cents, tabular) with `CountingFigure` for figures that count to new values; `InstrumentLabel`, `UnitTag` and `Readout`.
+- `Button`, `IconButton`, `Input`, `Select`, `SegmentedControl` (sliding thumb), `Tabs` (moving underline), `StatusIndicator`, `EmptyState`, `Skeleton` and `ErrorState`.
+- `ChartFrame`: exact bigint scaling, grid with mono labels, zero line and hatched shortfall band, event markers by basis, a crosshair driven by pointer or keyboard (arrows, Shift for weeks, Page keys, Home, End, `T` for today), and a data table rendered on demand.
+- `OrbitMark` and `Wordmark`: the approved paths with colours from CSS, and the one-time reveal.
+
+The ledger table (`EntryRows`), event timeline (`EventRows`), native `<dialog>` (a bottom sheet on phones) and the `popover` account menu complete the set. No dependencies were added: the long-ledger case does not need virtualization at current wallet sizes, and motion is CSS and SVG.
+
+**Deviations from the specification above:**
+- *Sync status* sits in the top bar with its word label (`Connected`, `Offline`, `Sync interrupted`), not in the rail: those labels do not fit 64px. The rail keeps the mark, the workspaces and the account.
+- *Rail breakpoint.* The rail is used from 768px; the bottom tab bar below 768px. Panes collapse to one column below 1024px, and Today's three columns become two below 1280px.
+- *Primary action in light appearance* is a near-black fill with a citron label, so citron still marks the one primary action while meeting contrast on white.
+- *Cents* are always set in the Secondary colour; they shrink to 70% only from 22px figures up, where the smaller size stays legible.
+- *Reviewed and earlier forecasts* are drawn as a fine muted dotted line (`1 4`), distinct from hypothetical branches, which use the hypothetical hue with a dotted line and a per-branch dash pattern. Branches are named in the readout and table, never told apart by colour alone.
+- *View transitions* move panes by transform only, without fading, so automated contrast checks never sample a half-transparent frame.
+- *Charts* show 30 posted days joined to the projection on Today and Forecast; Chronos adds zoom levels and forecast-versus-actual.
