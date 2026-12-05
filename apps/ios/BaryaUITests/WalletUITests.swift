@@ -348,6 +348,27 @@ final class WalletUITests: XCTestCase {
         XCTAssertEqual(statement.documentHash?.count, 64)
     }
 
+    @MainActor func testHomeShowsTodayBriefAndCostInTime() throws {
+        let env = ProcessInfo.processInfo.environment
+        let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API to run this test.")
+        let token = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = address
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(scrolledTo(app, "Lowest projected cash"), app.debugDescription)
+        XCTAssertTrue(element(app, containing: "Next paycheque").exists && element(app, containing: "Bills in 14 days").exists)
+        keepScreenshot(of: app, named: "Barya Today Brief")
+        let price = app.textFields["cost-price"]
+        XCTAssertTrue(scrolledTo(app, price), app.debugDescription)
+        price.tap()
+        price.typeText("249.99")
+        XCTAssertTrue(app.staticTexts.matching(identifier: "cost-result").firstMatch.waitForExistence(timeout: 3)
+                      || element(app, containing: "of work").waitForExistence(timeout: 3), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Cost In Time")
+    }
+
     private func request<Result: Decodable>(_ address: String, _ path: String, token: String, body: [String: Any]? = nil) async throws -> Result {
         var request = URLRequest(url: try XCTUnwrap(URL(string: address + path)))
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
