@@ -306,7 +306,7 @@ test("confirms a candidate deposit, which leaves the forecast, and undoes the ma
   const candidate = row.locator(".candidate").filter({ hasText: `${name} payroll` }).first();
   await expect(candidate.getByText("Strong match")).toBeVisible();
   await expect(candidate.getByText("Amount equals the estimated net pay")).toBeVisible();
-  await expect(candidate.getByText("Posted 1 days from the expected pay date")).toBeVisible();
+  await expect(candidate.getByText("Posted 1 day from the expected pay date")).toBeVisible();
   // The seeded deposit near a past Riverside cheque is offered but never confirmed automatically.
   const seeded = page.locator(".candidate").filter({ hasText: "Riverside Grocery payroll" });
   await expect(seeded.getByText("Strong match")).toBeVisible();
