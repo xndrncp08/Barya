@@ -58,6 +58,40 @@ type authenticator struct {
 	baseURL string
 	apiKey  string
 	demoKey string
+	// Hosted settings: secretKey lets the API forward each user's IP to Supabase Auth with
+	// Sb-Forwarded-For; keys verifies access tokens locally; the limiters guard sign-in and refresh.
+	secretKey string
+	keys      *keySet
+	address   clientAddress
+	signIns   *limiter
+	accounts  *limiter
+	refreshes *limiter
+}
+
+// hosting configures the production authentication path. A secret key is used only for token
+// grants that carry the end user's IP, as Supabase's server-side guidance requires.
+func (a authenticator) hosting(secretKey, proxySecret string, trustedHops int, verifyLocally bool) (authenticator, error) {
+	if a.demoKey != "" {
+		return a, nil
+	}
+	if secretKey != "" && !strings.HasPrefix(secretKey, "sb_secret_") {
+		return authenticator{}, errors.New("SUPABASE_SECRET_KEY must be a Supabase secret API key")
+	}
+	if proxySecret != "" && len(proxySecret) < 32 {
+		return authenticator{}, errors.New("BARYA_PROXY_SECRET must be at least 32 characters")
+	}
+	if trustedHops < 0 || trustedHops > 4 {
+		return authenticator{}, errors.New("BARYA_TRUSTED_PROXY_HOPS must be between 0 and 4")
+	}
+	a.secretKey = secretKey
+	a.address = clientAddress{proxySecret: []byte(proxySecret), trustedHops: trustedHops, now: time.Now}
+	if verifyLocally {
+		a.keys = newKeySet(a.client, a.baseURL)
+	}
+	a.signIns = newLimiter(10, 5*time.Minute, time.Now)
+	a.accounts = newLimiter(5, 5*time.Minute, time.Now)
+	a.refreshes = newLimiter(30, 5*time.Minute, time.Now)
+	return a, nil
 }
 
 func newAuthenticator(baseURL, apiKey, demoKey string) (authenticator, error) {
@@ -102,16 +136,32 @@ func (a authenticator) authenticate(ctx context.Context, header string) (user, e
 		return user{}, errUnauthorized
 	}
 
+	if a.keys != nil {
+		if identity, err := a.keys.verify(ctx, token); !errors.Is(err, errNoSigningKeys) {
+			return identity, err
+		}
+	}
 	var upstream upstreamUser
-	if err := a.call(ctx, http.MethodGet, "/user", token, nil, &upstream); err != nil {
+	if err := a.call(ctx, http.MethodGet, "/user", token, "", nil, &upstream); err != nil {
 		return user{}, err
 	}
 	return upstream.identity()
 }
 
-func (a authenticator) exchange(ctx context.Context, input sessionRequest) (session, error) {
+func (a authenticator) exchange(ctx context.Context, input sessionRequest, clientIP string) (session, error) {
 	if a.demoKey != "" {
 		return session{}, errAuthUnavailable
+	}
+	if a.signIns != nil {
+		var allowed bool
+		if input.RefreshToken != "" {
+			allowed = a.refreshes.allow(clientIP)
+		} else {
+			allowed = a.signIns.allow(clientIP) && a.accounts.allow(strings.ToLower(input.Email))
+		}
+		if !allowed {
+			return session{}, errAuthLimited
+		}
 	}
 	path := "/token?grant_type=password"
 	payload := map[string]string{"email": input.Email, "password": input.Password}
@@ -125,7 +175,7 @@ func (a authenticator) exchange(ctx context.Context, input sessionRequest) (sess
 		ExpiresIn    int64        `json:"expires_in"`
 		User         upstreamUser `json:"user"`
 	}
-	if err := a.call(ctx, http.MethodPost, path, "", payload, &result); err != nil {
+	if err := a.call(ctx, http.MethodPost, path, "", clientIP, payload, &result); err != nil {
 		return session{}, err
 	}
 	identity, err := result.User.identity()
@@ -139,7 +189,7 @@ func (a authenticator) exchange(ctx context.Context, input sessionRequest) (sess
 		ExpiresIn: result.ExpiresIn, User: identity}, nil
 }
 
-func (a authenticator) call(ctx context.Context, method, path, token string, payload map[string]string, result any) error {
+func (a authenticator) call(ctx context.Context, method, path, token, clientIP string, payload map[string]string, result any) error {
 	var body io.Reader
 	if payload != nil {
 		data, err := json.Marshal(payload)
@@ -153,6 +203,10 @@ func (a authenticator) call(ctx context.Context, method, path, token string, pay
 		return errAuthUnavailable
 	}
 	request.Header.Set("apikey", a.apiKey)
+	if a.secretKey != "" && clientIP != "" {
+		request.Header.Set("apikey", a.secretKey)
+		request.Header.Set("Sb-Forwarded-For", clientIP)
+	}
 	request.Header.Set("Accept", "application/json")
 	if token != "" {
 		request.Header.Set("Authorization", "Bearer "+token)

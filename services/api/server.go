@@ -124,7 +124,7 @@ func (s server) session(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusBadRequest, "invalid_request", "supply a valid email and password")
 		return
 	}
-	result, err := s.auth.exchange(r.Context(), input)
+	result, err := s.auth.exchange(r.Context(), input, s.auth.address.of(r))
 	if err != nil {
 		writeAuthError(w, err)
 		return

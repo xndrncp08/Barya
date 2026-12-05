@@ -1,3 +1,5 @@
+import { createHmac } from "node:crypto";
+import { isIP } from "node:net";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import type { components } from "../../../../../packages/generated-clients/typescript/schema";
@@ -19,12 +21,26 @@ function error(code: string, message: string, status: number) {
   return result({ code, message }, status);
 }
 
-function endpoint(path: string, token?: string, body?: string) {
+// Signs the visitor's address for the API's per-client auth limits. Set BARYA_PROXY_SECRET only on a
+// platform that overwrites X-Forwarded-For at its edge (Vercel does); elsewhere the header is spoofable.
+function clientProof(request: NextRequest): Record<string, string> {
+  const secret = process.env.BARYA_PROXY_SECRET;
+  const ip = request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0].trim();
+  if (!secret || !ip || !isIP(ip)) return {};
+  const time = String(Math.floor(Date.now() / 1000));
+  return {
+    "X-Barya-Client-IP": ip, "X-Barya-Client-Time": time,
+    "X-Barya-Client-Proof": createHmac("sha256", secret).update(`${ip}\n${time}`).digest("hex"),
+  };
+}
+
+function endpoint(path: string, token?: string, body?: string, client: Record<string, string> = {}) {
   const base = process.env.BARYA_API_URL;
   if (!base) throw new Error("BARYA_API_URL is required");
   return fetch(new URL(path, base), {
     method: body === undefined ? "GET" : "POST",
     headers: {
+      ...client,
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(body === undefined ? {} : { "Content-Type": "application/json" }),
     },
@@ -97,7 +113,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
       try { parsed = JSON.parse(body ?? ""); } catch { return error("invalid_request", "Enter your email and password.", 400); }
       const credentials = login.safeParse(parsed);
       if (!credentials.success) return error("invalid_request", "Enter your email and password.", 400);
-      const upstream = await endpoint("/v1/session", undefined, JSON.stringify(credentials.data));
+      const upstream = await endpoint("/v1/session", undefined, JSON.stringify(credentials.data), clientProof(request));
       if (!upstream.ok) return await translate(upstream);
       const session = await upstream.json() as Session;
       const response = result(session.user);
@@ -139,7 +155,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
 
     const refreshToken = request.cookies.get(refreshCookie)?.value;
     if (!refreshToken) return error("unauthorized", "Sign in to access your workspace.", 401);
-    const refreshed = await endpoint("/v1/session", undefined, JSON.stringify({ refreshToken }));
+    const refreshed = await endpoint("/v1/session", undefined, JSON.stringify({ refreshToken }), clientProof(request));
     if (!refreshed.ok) {
       if (refreshed.status === 429 || refreshed.status >= 500) return await translate(refreshed);
       return error("unauthorized", "Your session has expired. Sign in again to sync.", 401);

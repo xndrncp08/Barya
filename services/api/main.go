@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -8,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 	_ "time/tzdata" // pay periods use IANA zones even in minimal images
@@ -28,6 +30,12 @@ func run() error {
 	defer stop()
 
 	auth, err := newAuthenticator(os.Getenv("SUPABASE_URL"), os.Getenv("SUPABASE_PUBLISHABLE_KEY"), os.Getenv("BARYA_DEMO_TOKEN"))
+	if err != nil {
+		return err
+	}
+	hops, _ := strconv.Atoi(cmp.Or(os.Getenv("BARYA_TRUSTED_PROXY_HOPS"), "0"))
+	auth, err = auth.hosting(os.Getenv("SUPABASE_SECRET_KEY"), os.Getenv("BARYA_PROXY_SECRET"), hops,
+		os.Getenv("BARYA_AUTH_VERIFY") != "user")
 	if err != nil {
 		return err
 	}
