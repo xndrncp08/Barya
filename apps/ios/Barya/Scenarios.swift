@@ -99,19 +99,33 @@ struct Forecast: Decodable {
         let employmentId: UUID
         let periodStart: String
         let periodEnd: String
+        let scheduledPayDate: String
         let payDate: String
         let regularMinutes: Int
         let overtimeMinutes: Int
+        let holidayMinutes: Int
         let shiftCount: Int
-        let gross: String
+        let wages: String
+        let holidayPay: String
         let vacationPay: String
+        let vacationAccrued: String
+        let bonus: String
+        let gross: String
         let cpp: String
         let cpp2: String
         let ei: String
         let federalTax: String
         let provincialTax: String
+        let deductions: [Line]
         let net: String
         let rules: String
+        let holidays: [String]
+
+        struct Line: Decodable, Hashable {
+            let name: String
+            let amount: String
+            let timing: Employment.Deduction.Timing
+        }
     }
 
     struct Comparison: Decodable {
@@ -136,5 +150,131 @@ struct Forecast: Decodable {
             let kind: String
             let summary: String
         }
+    }
+}
+
+struct ReviewRequest: Encodable {
+    let anchorDate: String
+}
+
+/// Estimated paycheques with their reconciliation status. Candidates are suggestions; only the user decides.
+struct PaychequeReview: Decodable {
+    let walletVersion: Int
+    let anchorDate: String
+    let paycheques: [Item]
+
+    struct Item: Decodable, Identifiable {
+        var id: String { employmentId.uuidString + periodEnd }
+        let employmentId: UUID
+        let employer: String
+        let periodStart: String
+        let periodEnd: String
+        let payDate: String
+        let expectedNet: String
+        let status: Status
+        let link: Link?
+        let statement: Comparison?
+        let candidates: [Candidate]
+
+        private enum CodingKeys: String, CodingKey {
+            case employmentId, employer, periodStart, periodEnd, payDate, expectedNet, status, link, statement, candidates
+        }
+
+        init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            employmentId = try c.decode(UUID.self, forKey: .employmentId)
+            employer = try c.decode(String.self, forKey: .employer)
+            periodStart = try c.decode(String.self, forKey: .periodStart)
+            periodEnd = try c.decode(String.self, forKey: .periodEnd)
+            payDate = try c.decode(String.self, forKey: .payDate)
+            expectedNet = try c.decode(String.self, forKey: .expectedNet)
+            status = try c.decode(Status.self, forKey: .status)
+            link = try c.decodeIfPresent(Link.self, forKey: .link)
+            statement = try c.decodeIfPresent(Comparison.self, forKey: .statement)
+            // The API sends null rather than an empty list when no deposit is near the pay date.
+            candidates = try c.decodeIfPresent([Candidate].self, forKey: .candidates) ?? []
+        }
+    }
+
+    enum Status: String, Decodable {
+        case reconciled, candidates, upcoming, awaiting, missing
+        var title: String {
+            switch self {
+            case .reconciled: "Reconciled"
+            case .candidates: "Possible deposits"
+            case .upcoming: "Upcoming"
+            case .awaiting: "Awaiting deposit"
+            case .missing: "No deposit found"
+            }
+        }
+        var icon: String {
+            switch self {
+            case .reconciled: "checkmark.seal"
+            case .candidates: "questionmark.circle"
+            case .upcoming: "calendar"
+            case .awaiting: "hourglass"
+            case .missing: "exclamationmark.triangle"
+            }
+        }
+    }
+
+    struct Link: Decodable {
+        let id: UUID
+        let entryIds: [UUID]
+        let actual: String
+        let difference: String
+    }
+
+    struct Comparison: Decodable {
+        let statementId: UUID
+        let lines: [Line]
+
+        struct Line: Decodable {
+            let name: String
+            let expected: String
+            let statement: String
+            let flagged: Bool
+        }
+    }
+
+    struct Candidate: Decodable {
+        let entryIds: [UUID]
+        let actual: String
+        let difference: String
+        let dayOffset: Int
+        let score: Int
+        let confidence: Confidence
+        let reasons: [String]
+
+        enum Confidence: String, Decodable {
+            case strong, possible
+            var title: String { self == .strong ? "Strong match" : "Possible match" }
+        }
+    }
+}
+
+struct StatementText: Encodable {
+    let text: String
+}
+
+/// Candidate fields the API read from statement text, each with its source line.
+struct ParsedStatement: Decodable {
+    let parser: String
+    let fields: [Field]
+    let checks: [Check]
+
+    struct Field: Decodable {
+        let name: String
+        let value: String
+        let ytd: String?
+        let confidence: String
+        let line: Int
+        let source: String
+    }
+
+    struct Check: Decodable {
+        let name: String
+        let passed: Bool
+        let detail: String
     }
 }

@@ -182,6 +182,15 @@ final class WalletStore {
         try await authorizedPreview { api, token in try await api.reconcile(request, token: token) }
     }
 
+    func reviewPaycheques(anchorDate: String) async throws -> PaychequeReview {
+        try await authorizedPreview { api, token in try await api.reviewPaycheques(ReviewRequest(anchorDate: anchorDate), token: token) }
+    }
+
+    /// Sends only text extracted on this device; the document itself never leaves it.
+    func parseStatement(text: String) async throws -> ParsedStatement {
+        try await authorizedPreview { api, token in try await api.parseStatement(StatementText(text: text), token: token) }
+    }
+
     private func authorizedPreview<Result>(
         _ preview: (API, String) async throws -> Result
     ) async throws -> Result {

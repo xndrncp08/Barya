@@ -15,20 +15,36 @@ targets:
     platform: iOS
     sources:
       - path: Barya
-        excludes: [Info.plist]
+        excludes: [Info.plist, Barya.entitlements]
       - path: ../../packages/design-tokens/generated/BaryaTokens.swift
     dependencies:
       - sdk: libsqlite3.tbd
+      - target: BaryaShare
     configFiles:
       Debug: Config.xcconfig
       Release: Config.xcconfig
     settings:
       base:
         INFOPLIST_FILE: Barya/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Barya/Barya.entitlements
         PRODUCT_BUNDLE_IDENTIFIER: com.barya.ios
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         TARGETED_DEVICE_FAMILY: '1,2'
+  BaryaShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: BaryaShare
+        excludes: [Info.plist, BaryaShare.entitlements]
+    settings:
+      base:
+        INFOPLIST_FILE: BaryaShare/Info.plist
+        CODE_SIGN_ENTITLEMENTS: BaryaShare/BaryaShare.entitlements
+        PRODUCT_BUNDLE_IDENTIFIER: com.barya.ios.share
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        TARGETED_DEVICE_FAMILY: '1,2'
+        APPLICATION_EXTENSION_API_ONLY: YES
   BaryaTests:
     type: bundle.unit-test
     platform: iOS
@@ -43,7 +59,11 @@ targets:
   BaryaUITests:
     type: bundle.ui-testing
     platform: iOS
-    sources: BaryaUITests
+    sources:
+      - path: BaryaUITests
+      - path: BaryaUITests/Fixtures
+        buildPhase: resources
+        type: folder
     dependencies:
       - target: Barya
     settings:

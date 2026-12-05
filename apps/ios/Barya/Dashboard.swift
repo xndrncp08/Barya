@@ -8,6 +8,7 @@ struct Dashboard: View {
     let edit: (Mutation.Kind) -> Void
     let settings: SettingsView
     @State private var selectedCurrency = Currency.CAD
+    @State private var forecasts: [Currency: Forecast] = [:]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -19,7 +20,13 @@ struct Dashboard: View {
                 }
                 if let wallet = store.wallet {
                     glance(wallet)
+                    if let forecast = forecasts[selectedCurrency] {
+                        TodayBriefCard(brief: TodayBrief(forecast), currency: selectedCurrency)
+                    }
                     quickActions(wallet)
+                    if !wallet.plans.employments.isEmpty {
+                        CostInTimeCard(rate: forecasts[.CAD].flatMap { CostInTime.rate($0.events) })
+                    }
                     activity(wallet)
                     recent(wallet)
                 } else {
@@ -34,9 +41,29 @@ struct Dashboard: View {
         .background(BaryaTokens.canvas)
         .foregroundStyle(BaryaTokens.text)
         .toolbar(.hidden, for: .navigationBar)
-        .refreshable { await store.sync() }
+        .scrollDismissesKeyboard(.interactively)
+        .refreshable {
+            await store.sync()
+            await loadForecasts()
+        }
+        .task(id: ForecastKey(version: store.wallet?.version, currency: selectedCurrency)) { await loadForecasts() }
         .onChange(of: availableCurrencies, initial: true) { _, values in
             if !values.contains(selectedCurrency) { selectedCurrency = values[0] }
+        }
+    }
+
+    private struct ForecastKey: Equatable {
+        let version: Int?
+        let currency: Currency
+    }
+
+    /// The selected currency's forecast for the brief, and CAD paycheques for cost in time.
+    private func loadForecasts() async {
+        guard store.wallet != nil else { return }
+        for currency in Set([selectedCurrency, .CAD]) where currency == selectedCurrency || store.wallet?.plans.employments.isEmpty == false {
+            if let result = try? await store.forecast(ForecastRequest(currency: currency, anchorDate: ledgerDay(.now), days: 60)) {
+                forecasts[currency] = result
+            }
         }
     }
 

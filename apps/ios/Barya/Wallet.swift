@@ -135,25 +135,213 @@ struct Plans: Codable, Equatable {
     var employments: [Employment] = []
     var shifts: [Shift] = []
     var obligations: [Obligation] = []
+    var earnings: [Earning] = []
+    var links: [PaychequeLink] = []
+    var statements: [PayStatement] = []
 }
 
+extension Plans {
+    // Encrypted caches written before earnings, links and statements existed lack those keys.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        employments = try container.decodeIfPresent([Employment].self, forKey: .employments) ?? []
+        shifts = try container.decodeIfPresent([Shift].self, forKey: .shifts) ?? []
+        obligations = try container.decodeIfPresent([Obligation].self, forKey: .obligations) ?? []
+        earnings = try container.decodeIfPresent([Earning].self, forKey: .earnings) ?? []
+        links = try container.decodeIfPresent([PaychequeLink].self, forKey: .links) ?? []
+        statements = try container.decodeIfPresent([PayStatement].self, forKey: .statements) ?? []
+    }
+}
+
+/// Employer terms as the employer and the employee's TD1 forms state them. Amounts stay exact decimal strings.
 struct Employment: Codable, Equatable, Identifiable {
     var id = UUID()
     var name: String
     var accountId: UUID
-    var hourlyRate: String
+    var payType = PayType.hourly
+    var rates: [Rate]
+    var weeklyHours: String?
     var frequency: Frequency
     var periodEnd: String
     var payDelayDays: Int
-    var vacationPayPercent = "0"
+    var payDateRule = PayDateRule.exact
+    var vacation = Vacation()
+    var holiday = Holiday()
+    var federalClaim: String?
+    var provincialClaim: String?
+    var deductions: [Deduction] = []
+    var ytd: YearToDate?
     var province = "AB"
     var timezone = "America/Edmonton"
+
+    enum PayType: String, Codable, CaseIterable, Identifiable {
+        case hourly, salary
+        var id: Self { self }
+        var title: String { self == .hourly ? "Hourly" : "Salary" }
+    }
+
+    struct Rate: Codable, Equatable {
+        var from: String
+        var amount: String
+    }
 
     enum Frequency: String, Codable, CaseIterable, Identifiable {
         case weekly, biweekly, semimonthly, monthly
         var id: Self { self }
         var title: String { self == .semimonthly ? "Twice a month" : rawValue.capitalized }
     }
+
+    enum PayDateRule: String, Codable, CaseIterable, Identifiable {
+        case exact, previousBusinessDay = "previous_business_day", nextBusinessDay = "next_business_day"
+        var id: Self { self }
+        var title: String {
+            switch self {
+            case .exact: "On the scheduled date"
+            case .previousBusinessDay: "Previous business day"
+            case .nextBusinessDay: "Next business day"
+            }
+        }
+    }
+
+    struct Vacation: Codable, Equatable {
+        enum Treatment: String, Codable, CaseIterable, Identifiable {
+            case none, perCheque = "per_cheque", accrued
+            var id: Self { self }
+            var title: String {
+                switch self {
+                case .none: "No vacation pay"
+                case .perCheque: "Paid on each cheque"
+                case .accrued: "Accrued"
+                }
+            }
+        }
+        var treatment = Treatment.none
+        var percent = "0"
+    }
+
+    struct Holiday: Codable, Equatable {
+        var eligible = false
+        /// Weekdays normally worked, 0 is Sunday.
+        var normalDays: [Int] = []
+    }
+
+    struct Deduction: Codable, Equatable {
+        enum Kind: String, Codable, CaseIterable, Identifiable {
+            case fixed, percent
+            var id: Self { self }
+            var title: String { self == .fixed ? "Amount" : "Percent" }
+        }
+        enum Timing: String, Codable, CaseIterable, Identifiable {
+            case pretax, posttax
+            var id: Self { self }
+            var title: String { self == .pretax ? "Before tax" : "After tax" }
+        }
+        var name: String
+        var kind: Kind
+        var amount: String
+        var timing: Timing
+    }
+
+    /// The rate in effect on a civil date; rates ascend by effective date.
+    func rate(on day: String) -> String? {
+        (rates.last { $0.from <= day } ?? rates.first)?.amount
+    }
+}
+
+struct YearToDate: Codable, Equatable {
+    var asOf: String
+    var pensionable: String
+    var cpp: String
+    var cpp2: String
+    var ei: String
+}
+
+extension Employment {
+    private enum LegacyKeys: String, CodingKey { case hourlyRate, vacationPayPercent }
+
+    /// Caches and queued drafts written before full terms stored one hourly rate and a per-cheque percentage.
+    /// They map exactly as the API maps them, so a queued draft keeps its request content.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let legacy = try decoder.container(keyedBy: LegacyKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        accountId = try container.decode(UUID.self, forKey: .accountId)
+        payType = try container.decodeIfPresent(PayType.self, forKey: .payType) ?? .hourly
+        if let rates = try container.decodeIfPresent([Rate].self, forKey: .rates), !rates.isEmpty {
+            self.rates = rates
+        } else {
+            rates = [Rate(from: "2000-01-01", amount: try legacy.decode(String.self, forKey: .hourlyRate))]
+        }
+        weeklyHours = try container.decodeIfPresent(String.self, forKey: .weeklyHours)
+        frequency = try container.decode(Frequency.self, forKey: .frequency)
+        periodEnd = try container.decode(String.self, forKey: .periodEnd)
+        payDelayDays = try container.decode(Int.self, forKey: .payDelayDays)
+        payDateRule = try container.decodeIfPresent(PayDateRule.self, forKey: .payDateRule) ?? .exact
+        if let vacation = try container.decodeIfPresent(Vacation.self, forKey: .vacation) {
+            self.vacation = vacation
+        } else if let percent = try legacy.decodeIfPresent(String.self, forKey: .vacationPayPercent), percent != "0", !percent.isEmpty {
+            vacation = Vacation(treatment: .perCheque, percent: percent)
+        }
+        holiday = try container.decodeIfPresent(Holiday.self, forKey: .holiday) ?? Holiday()
+        federalClaim = try container.decodeIfPresent(String.self, forKey: .federalClaim)
+        provincialClaim = try container.decodeIfPresent(String.self, forKey: .provincialClaim)
+        deductions = try container.decodeIfPresent([Deduction].self, forKey: .deductions) ?? []
+        ytd = try container.decodeIfPresent(YearToDate.self, forKey: .ytd)
+        province = try container.decodeIfPresent(String.self, forKey: .province) ?? "AB"
+        timezone = try container.decodeIfPresent(String.self, forKey: .timezone) ?? "America/Edmonton"
+    }
+}
+
+/// Irregular pay, such as a bonus, taxed with the cheque paid on or after its date.
+struct Earning: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var employmentId: UUID
+    var payDate: String
+    var kind: Kind
+    var amount: String
+    var description: String?
+
+    enum Kind: String, Codable, CaseIterable, Identifiable {
+        case bonus, commission, retroactive, other
+        var id: Self { self }
+        var title: String { self == .retroactive ? "Retroactive pay" : rawValue.capitalized }
+    }
+}
+
+/// The user's decision that deposits do or do not pay an estimated paycheque.
+struct PaychequeLink: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var employmentId: UUID
+    var periodEnd: String
+    var decision: Decision
+    var entryIds: [UUID]
+
+    enum Decision: String, Codable { case matched, rejected }
+}
+
+/// Figures the user reviewed from an earning statement. Absent fields were not on the statement.
+struct PayStatement: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var employmentId: UUID
+    var documentHash: String?
+    var source: Source
+    var periodStart: String?
+    var periodEnd: String
+    var payDate: String
+    var hours: String?
+    var gross: String
+    var net: String
+    var cpp: String?
+    var cpp2: String?
+    var ei: String?
+    var federalTax: String?
+    var provincialTax: String?
+    var incomeTax: String?
+    var otherDeductions: String?
+    var ytd: YearToDate?
+
+    enum Source: String, Codable { case pdf, image, manual }
 }
 
 struct Shift: Codable, Equatable, Identifiable {
@@ -301,7 +489,7 @@ enum Money {
 
 struct Mutation: Codable, Equatable, Identifiable {
     enum Kind: String, Codable, CaseIterable, Identifiable {
-        case account, expense, income, transfer, reverse, employment, shift, obligation, retire
+        case account, expense, income, transfer, reverse, employment, shift, obligation, earning, reconciliation, statement, retire
         var id: Self { self }
         var title: String {
             switch self {
@@ -313,6 +501,9 @@ struct Mutation: Codable, Equatable, Identifiable {
             case .employment: "Set up employment"
             case .shift: "Add shifts"
             case .obligation: "Add bill"
+            case .earning: "Add bonus"
+            case .reconciliation: "Paycheque decision"
+            case .statement: "Import pay statement"
             case .retire: "Remove plan"
             }
         }
@@ -326,6 +517,9 @@ struct Mutation: Codable, Equatable, Identifiable {
             case .employment: "briefcase"
             case .shift: "clock"
             case .obligation: "calendar.badge.clock"
+            case .earning: "gift"
+            case .reconciliation: "checkmark.circle"
+            case .statement: "doc.text"
             case .retire: "trash"
             }
         }
@@ -346,12 +540,15 @@ struct Mutation: Codable, Equatable, Identifiable {
     var employment: Employment?
     var shifts: [Shift]?
     var obligation: Obligation?
+    var earning: Earning?
+    var reconciliation: PaychequeLink?
+    var statement: PayStatement?
     var retire: Retirement?
 
     var title: String { name ?? description ?? employment?.name ?? obligation?.name ?? kind.title }
 
     struct Retirement: Codable, Equatable {
-        enum Kind: String, Codable { case employment, shift, obligation }
+        enum Kind: String, Codable { case employment, shift, obligation, earning, reconciliation, statement }
         let kind: Kind
         let id: UUID
     }
@@ -396,6 +593,38 @@ struct LocalWallet: Codable, Equatable {
         queue[0].mutation.id = UUID()
         queue[0].mutation.expectedVersion = version
         queue[0].problem = nil
+    }
+}
+
+extension LocalWallet {
+    /// Confirmed records with queued drafts applied and queued removals taken out, in first-seen order.
+    private func effective<Record: Identifiable>(
+        _ confirmed: [Record], _ kind: Mutation.Retirement.Kind, _ drafts: (Mutation) -> [Record]
+    ) -> [Record] where Record.ID == UUID {
+        var order = confirmed.map(\.id)
+        var records = Dictionary(confirmed.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for item in queue {
+            for record in drafts(item.mutation) {
+                if records[record.id] == nil && !order.contains(record.id) { order.append(record.id) }
+                records[record.id] = record
+            }
+            if let retire = item.mutation.retire, retire.kind == kind { records[retire.id] = nil }
+        }
+        return order.compactMap { records[$0] }
+    }
+
+    var effectiveEmployments: [Employment] { effective(wallet?.plans.employments ?? [], .employment) { $0.employment.map { [$0] } ?? [] } }
+    var effectiveShifts: [Shift] { effective(wallet?.plans.shifts ?? [], .shift) { $0.shifts ?? [] } }
+    var effectiveEarnings: [Earning] { effective(wallet?.plans.earnings ?? [], .earning) { $0.earning.map { [$0] } ?? [] } }
+    var effectiveLinks: [PaychequeLink] { effective(wallet?.plans.links ?? [], .reconciliation) { $0.reconciliation.map { [$0] } ?? [] } }
+    var effectiveStatements: [PayStatement] { effective(wallet?.plans.statements ?? [], .statement) { $0.statement.map { [$0] } ?? [] } }
+
+    /// Records with a draft still waiting to sync.
+    var pendingRecordIDs: Set<UUID> {
+        Set(queue.flatMap { item -> [UUID] in
+            let m = item.mutation
+            return (m.shifts ?? []).map(\.id) + [m.employment?.id, m.earning?.id, m.reconciliation?.id, m.statement?.id, m.obligation?.id].compactMap { $0 }
+        })
     }
 }
 

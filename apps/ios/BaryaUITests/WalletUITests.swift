@@ -163,8 +163,48 @@ final class WalletUITests: XCTestCase {
         }
         XCTAssertTrue(posted)
         XCTAssertTrue(scrolledTo(app, "47 min unpaid break"), app.debugDescription)
-        XCTAssertTrue(scrolledTo(app, "Estimated paycheque"), app.debugDescription)
         keepScreenshot(of: app, named: "Barya Work")
+
+        // A bonus is added, shown as pending until it syncs, then removed.
+        let bonusName = "Synthetic bonus " + UUID().uuidString.prefix(4)
+        XCTAssertTrue(scrolledTo(app, "Add bonus"), app.debugDescription)
+        element(app, containing: "Add bonus").tap()
+        let earning = app.textFields["earning-amount"]
+        XCTAssertTrue(earning.waitForExistence(timeout: 5))
+        earning.tap()
+        earning.typeText("250")
+        let description = app.textFields["earning-description"]
+        description.tap()
+        description.typeText(bonusName)
+        app.buttons["save-earning"].tap()
+        XCTAssertTrue(scrolledTo(app, bonusName), app.debugDescription)
+        let bonusRow = element(app, containing: bonusName)
+        // Removal is offered once the server confirms the bonus.
+        XCTAssertTrue(element(app, containing: "Pending").waitForNonExistence(timeout: 15), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Work Bonus")
+        bonusRow.swipeLeft()
+        app.buttons["Remove"].firstMatch.tap()
+        XCTAssertTrue(element(app, containing: bonusName).waitForNonExistence(timeout: 10), app.debugDescription)
+
+        XCTAssertTrue(scrolledTo(app, "Estimated net pay"), app.debugDescription)
+        app.buttons.matching(identifier: "paycheque-row").firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Estimate, not a payroll statement"].waitForExistence(timeout: 5), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Paycheque Detail")
+        XCTAssertTrue(scrolledTo(app, "Payroll rules"), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Paycheque Detail Lines")
+        goBack(app)
+
+        XCTAssertTrue(scrolledTo(app, "Edit employment", up: true), app.debugDescription)
+        // A tap while the list is still decelerating only stops the scroll.
+        for _ in 0..<3 where !app.textFields["employer-name"].exists {
+            app.buttons["Edit employment"].firstMatch.tap()
+            _ = app.textFields["employer-name"].waitForExistence(timeout: 3)
+        }
+        XCTAssertTrue(scrolledTo(app, "Tax claims"), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Employment Terms")
+        XCTAssertTrue(scrolledTo(app, "second job"), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Employment Terms Claims")
+        app.buttons["Cancel"].tap()
 
         app.tabBars.buttons["Chronos"].tap()
         app.buttons["Future"].tap()
@@ -183,17 +223,189 @@ final class WalletUITests: XCTestCase {
         keepScreenshot(of: app, named: "Barya Future")
     }
 
-    /// Form rows load lazily, so scroll until the row exists.
-    @MainActor private func scrolledTo(_ app: XCUIApplication, _ text: String) -> Bool {
-        let target = element(app, containing: text)
-        for _ in 0..<6 {
-            if target.waitForExistence(timeout: 2) { return true }
-            app.swipeUp()
+    @MainActor func testPaychequeReviewConfirmsAndUndoesAMatch() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API to run this test.")
+        let token = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+
+        // A deposit equal to an estimated paycheque, recorded elsewhere, becomes a strong candidate.
+        let review: ReviewRecords = try await request(address, "/v1/paycheques/review", token: token, body: ["anchorDate": day(offset: 0)])
+        let check = try XCTUnwrap(review.paycheques.first { $0.expectedNet != "0.00" && $0.status != "reconciled" })
+        let wallet: WalletRecords = try await request(address, "/v1/wallet", token: token)
+        let chequing = try XCTUnwrap(wallet.accounts.first { $0.name == "Everyday Chequing" })
+        let _: WalletRecords = try await request(address, "/v1/wallet/mutations", token: token, body: [
+            "id": UUID().uuidString, "expectedVersion": wallet.version, "kind": "income", "description": "Riverside Grocery payroll",
+            "amount": check.expectedNet, "date": check.payDate, "accountId": chequing.id.uuidString
+        ])
+
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = address
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
+        app.tabBars.buttons["Work"].tap()
+        XCTAssertTrue(scrolledTo(app, "Review paycheques"), app.debugDescription)
+        app.buttons["Review paycheques"].tap()
+
+        let confirm = app.buttons.matching(identifier: "confirm-match").firstMatch
+        XCTAssertTrue(scrolledTo(app, confirm), app.debugDescription)
+        XCTAssertTrue(element(app, containing: "Strong match").exists, app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Paycheque Review")
+        confirm.tap()
+        XCTAssertTrue(element(app, containing: "Undo match").waitForExistence(timeout: 15), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Paycheque Reconciled")
+
+        let plans: LinkRecords = try await request(address, "/v1/wallet", token: token)
+        XCTAssertEqual(plans.plans.links.filter { $0.decision == "matched" }.count, 1)
+
+        element(app, containing: "Undo match").tap()
+        XCTAssertTrue(scrolledTo(app, confirm), app.debugDescription)
+        let after: LinkRecords = try await request(address, "/v1/wallet", token: token)
+        XCTAssertTrue(after.plans.links.isEmpty)
+    }
+
+    /// The simulator's calendar permission cannot be granted reliably from a test, so the app reads synthetic events.
+    @MainActor func testCalendarImportPreviewsThenQueuesShifts() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API to run this test.")
+        let token = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = address
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
+        app.launchEnvironment["BARYA_FAKE_CALENDAR"] = "1"
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
+        app.tabBars.buttons["Work"].tap()
+        XCTAssertTrue(scrolledTo(app, "Import from Calendar"), app.debugDescription)
+        app.buttons["Import from Calendar"].tap()
+
+        let calendar = app.switches["calendar-Synthetic Dayforce"]
+        XCTAssertTrue(calendar.waitForExistence(timeout: 5), app.debugDescription)
+        if calendar.value as? String != "1" { calendar.switches.firstMatch.exists ? calendar.switches.firstMatch.tap() : calendar.tap() }
+        XCTAssertEqual(calendar.value as? String, "1")
+        let preview = app.buttons["preview-calendar"]
+        XCTAssertTrue(scrolledTo(app, preview), app.debugDescription)
+        preview.tap()
+        XCTAssertTrue(scrolledTo(app, "another recorded or imported shift"), app.debugDescription)
+        XCTAssertTrue(element(app, containing: "all-day event was skipped").exists, app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Calendar Preview")
+        XCTAssertTrue(scrolledTo(app, "Overlaps"), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Calendar Preview Rows")
+
+        let importButton = app.buttons["import-calendar"]
+        XCTAssertTrue(scrolledTo(app, importButton, up: true), app.debugDescription)
+        importButton.tap()
+        XCTAssertTrue(element(app, containing: "shifts saved").waitForExistence(timeout: 5), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Calendar Imported")
+
+        var imported = 0
+        for _ in 0..<15 where imported < 3 {
+            let wallet: ShiftRecords = try await request(address, "/v1/wallet", token: token)
+            imported = wallet.plans.shifts.filter { $0.source == "calendar" }.count
+            if imported < 3 { try await Task.sleep(for: .seconds(1)) }
+        }
+        XCTAssertEqual(imported, 3)
+
+        // Previewing again finds nothing new: the stable identity makes re-import an upsert.
+        XCTAssertTrue(scrolledTo(app, preview, up: true), app.debugDescription)
+        preview.tap()
+        XCTAssertTrue(scrolledTo(app, "Nothing to import"), app.debugDescription)
+    }
+
+    /// A synthetic PDF arrives through the App Group inbox, as the Share Extension delivers it, and opens the review.
+    @MainActor func testSharedStatementIsReadOnDeviceReviewedAndQueued() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API to run this test.")
+        let token = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "synthetic-statement", withExtension: "pdf", subdirectory: "Fixtures"))
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = address
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
+        app.launchEnvironment["BARYA_SHARED_STATEMENT"] = fixture.path
+        app.launch()
+        XCTAssertTrue(element(app, containing: "The document stays on this iPhone").waitForExistence(timeout: 20), app.debugDescription)
+        let net = app.textFields["statement-net"]
+        XCTAssertTrue(scrolledTo(app, net), app.debugDescription)
+        XCTAssertEqual(net.value as? String, "825.73")
+        XCTAssertTrue(element(app, containing: "Net Pay 825.73 16,514.60").exists, app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Statement Review")
+        let save = app.buttons["save-statement"]
+        XCTAssertTrue(scrolledTo(app, save), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Statement Review Checks")
+        save.tap()
+        XCTAssertTrue(element(app, containing: "Statement queued").waitForExistence(timeout: 5), app.debugDescription)
+
+        var statements: [StatementRecords.Statement] = []
+        for _ in 0..<15 where statements.isEmpty {
+            let wallet: StatementRecords = try await request(address, "/v1/wallet", token: token)
+            statements = wallet.plans.statements
+            if statements.isEmpty { try await Task.sleep(for: .seconds(1)) }
+        }
+        let statement = try XCTUnwrap(statements.first)
+        XCTAssertEqual(statement.net, "825.73")
+        XCTAssertEqual(statement.gross, "1000.00")
+        XCTAssertEqual(statement.source, "pdf")
+        XCTAssertEqual(statement.documentHash?.count, 64)
+    }
+
+    @MainActor func testHomeShowsTodayBriefAndCostInTime() throws {
+        let env = ProcessInfo.processInfo.environment
+        let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API to run this test.")
+        let token = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = address
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(scrolledTo(app, "Lowest projected cash"), app.debugDescription)
+        XCTAssertTrue(element(app, containing: "Next paycheque").exists && element(app, containing: "Bills in 14 days").exists)
+        keepScreenshot(of: app, named: "Barya Today Brief")
+        let price = app.textFields["cost-price"]
+        XCTAssertTrue(scrolledTo(app, price), app.debugDescription)
+        price.tap()
+        price.typeText("249.99")
+        XCTAssertTrue(app.staticTexts.matching(identifier: "cost-result").firstMatch.waitForExistence(timeout: 3)
+                      || element(app, containing: "of work").waitForExistence(timeout: 3), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Cost In Time")
+    }
+
+    private func request<Result: Decodable>(_ address: String, _ path: String, token: String, body: [String: Any]? = nil) async throws -> Result {
+        var request = URLRequest(url: try XCTUnwrap(URL(string: address + path)))
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let body {
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200, String(decoding: data, as: UTF8.self))
+        return try JSONDecoder().decode(Result.self, from: data)
+    }
+
+    @MainActor private func scrolledTo(_ app: XCUIApplication, _ target: XCUIElement, up: Bool = false) -> Bool {
+        for _ in 0..<8 {
+            if target.waitForExistence(timeout: 2) && target.isHittable { return true }
+            if up { app.swipeDown() } else { app.swipeUp() }
         }
         return target.waitForExistence(timeout: 2)
     }
 
-    private func element(_ app: XCUIApplication, containing text: String) -> XCUIElement {
+    /// Form rows load lazily, so scroll until the row is on screen.
+    @MainActor private func scrolledTo(_ app: XCUIApplication, _ text: String, up: Bool = false) -> Bool {
+        let target = element(app, containing: text)
+        for _ in 0..<8 {
+            if target.waitForExistence(timeout: 2) && target.isHittable { return true }
+            if up { app.swipeDown() } else { app.swipeUp() }
+        }
+        return target.waitForExistence(timeout: 2)
+    }
+
+    @MainActor private func goBack(_ app: XCUIApplication) {
+        let back = app.navigationBars.buttons["BackButton"]
+        if back.exists { back.tap() } else { app.navigationBars.buttons.element(boundBy: 0).tap() }
+    }
+
+    @MainActor private func element(_ app: XCUIApplication, containing text: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
@@ -223,6 +435,25 @@ final class WalletUITests: XCTestCase {
         let shifts: [Shift]
     }
     private struct WalletRecords: Decodable { let version: Int; let accounts: [AccountRecord] }
+    private struct StatementRecords: Decodable {
+        struct Plans: Decodable { let statements: [Statement] }
+        struct Statement: Decodable { let gross, net, source: String; let documentHash: String? }
+        let plans: Plans
+    }
+    private struct ShiftRecords: Decodable {
+        struct Plans: Decodable { let shifts: [Shift] }
+        struct Shift: Decodable { let source: String }
+        let plans: Plans
+    }
+    private struct ReviewRecords: Decodable {
+        struct Item: Decodable { let payDate, expectedNet, status: String }
+        let paycheques: [Item]
+    }
+    private struct LinkRecords: Decodable {
+        struct Plans: Decodable { let links: [Link] }
+        struct Link: Decodable { let decision: String }
+        let plans: Plans
+    }
     private struct RemoteAccount: Encodable {
         let id: UUID
         let expectedVersion: Int
@@ -231,7 +462,7 @@ final class WalletUITests: XCTestCase {
         let accountKind = "savings"
         let currency = "CAD"
     }
-    private struct AccountRecord: Decodable { let name: String; let balance: String }
+    private struct AccountRecord: Decodable { let id: UUID; let name: String; let balance: String }
 }
 
 private func XCTUnwrapOrSkip<Value>(_ value: Value?, _ reason: String) throws -> Value {
