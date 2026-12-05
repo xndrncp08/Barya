@@ -223,6 +223,68 @@ final class WalletUITests: XCTestCase {
         keepScreenshot(of: app, named: "Barya Future")
     }
 
+    @MainActor func testPaychequeReviewConfirmsAndUndoesAMatch() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API to run this test.")
+        let token = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+
+        // A deposit equal to an estimated paycheque, recorded elsewhere, becomes a strong candidate.
+        let review: ReviewRecords = try await request(address, "/v1/paycheques/review", token: token, body: ["anchorDate": day(offset: 0)])
+        let check = try XCTUnwrap(review.paycheques.first { $0.expectedNet != "0.00" && $0.status != "reconciled" })
+        let wallet: WalletRecords = try await request(address, "/v1/wallet", token: token)
+        let chequing = try XCTUnwrap(wallet.accounts.first { $0.name == "Everyday Chequing" })
+        let _: WalletRecords = try await request(address, "/v1/wallet/mutations", token: token, body: [
+            "id": UUID().uuidString, "expectedVersion": wallet.version, "kind": "income", "description": "Riverside Grocery payroll",
+            "amount": check.expectedNet, "date": check.payDate, "accountId": chequing.id.uuidString
+        ])
+
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = address
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
+        app.tabBars.buttons["Work"].tap()
+        XCTAssertTrue(scrolledTo(app, "Review paycheques"), app.debugDescription)
+        app.buttons["Review paycheques"].tap()
+
+        let confirm = app.buttons.matching(identifier: "confirm-match").firstMatch
+        XCTAssertTrue(scrolledTo(app, confirm), app.debugDescription)
+        XCTAssertTrue(element(app, containing: "Strong match").exists, app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Paycheque Review")
+        confirm.tap()
+        XCTAssertTrue(element(app, containing: "Undo match").waitForExistence(timeout: 15), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Paycheque Reconciled")
+
+        let plans: LinkRecords = try await request(address, "/v1/wallet", token: token)
+        XCTAssertEqual(plans.plans.links.filter { $0.decision == "matched" }.count, 1)
+
+        element(app, containing: "Undo match").tap()
+        XCTAssertTrue(scrolledTo(app, confirm), app.debugDescription)
+        let after: LinkRecords = try await request(address, "/v1/wallet", token: token)
+        XCTAssertTrue(after.plans.links.isEmpty)
+    }
+
+    private func request<Result: Decodable>(_ address: String, _ path: String, token: String, body: [String: Any]? = nil) async throws -> Result {
+        var request = URLRequest(url: try XCTUnwrap(URL(string: address + path)))
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let body {
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200, String(decoding: data, as: UTF8.self))
+        return try JSONDecoder().decode(Result.self, from: data)
+    }
+
+    @MainActor private func scrolledTo(_ app: XCUIApplication, _ target: XCUIElement) -> Bool {
+        for _ in 0..<8 {
+            if target.waitForExistence(timeout: 2) && target.isHittable { return true }
+            app.swipeUp()
+        }
+        return target.waitForExistence(timeout: 2)
+    }
+
     /// Form rows load lazily, so scroll until the row is on screen.
     @MainActor private func scrolledTo(_ app: XCUIApplication, _ text: String, up: Bool = false) -> Bool {
         let target = element(app, containing: text)
@@ -268,6 +330,15 @@ final class WalletUITests: XCTestCase {
         let shifts: [Shift]
     }
     private struct WalletRecords: Decodable { let version: Int; let accounts: [AccountRecord] }
+    private struct ReviewRecords: Decodable {
+        struct Item: Decodable { let payDate, expectedNet, status: String }
+        let paycheques: [Item]
+    }
+    private struct LinkRecords: Decodable {
+        struct Plans: Decodable { let links: [Link] }
+        struct Link: Decodable { let decision: String }
+        let plans: Plans
+    }
     private struct RemoteAccount: Encodable {
         let id: UUID
         let expectedVersion: Int
@@ -276,7 +347,7 @@ final class WalletUITests: XCTestCase {
         let accountKind = "savings"
         let currency = "CAD"
     }
-    private struct AccountRecord: Decodable { let name: String; let balance: String }
+    private struct AccountRecord: Decodable { let id: UUID; let name: String; let balance: String }
 }
 
 private func XCTUnwrapOrSkip<Value>(_ value: Value?, _ reason: String) throws -> Value {

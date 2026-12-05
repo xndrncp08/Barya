@@ -8,6 +8,7 @@ struct WalletTabs: View {
     @State private var edit: Mutation.Kind?
     @State private var showQueue = false
     @State private var feedback = 0
+    @State private var workRoute: WorkRoute?
 
     private enum Tab { case home, wallet, work, chronos, scenario }
 
@@ -22,7 +23,7 @@ struct WalletTabs: View {
                 LedgerView(store: store, showQueue: { showQueue = true }, edit: open)
             }
             .tabItem { Label("Wallet", systemImage: "wallet.pass") }.tag(Tab.wallet)
-            NavigationStack { WorkView(store: store) }
+            NavigationStack { WorkView(store: store, route: $workRoute) }
                 .tabItem { Label("Work", systemImage: "briefcase") }.tag(Tab.work)
             NavigationStack { ChronosView(store: store) }
                 .tabItem { Label("Chronos", systemImage: "calendar") }.tag(Tab.chronos)

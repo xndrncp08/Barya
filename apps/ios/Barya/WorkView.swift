@@ -2,6 +2,7 @@ import SwiftUI
 
 struct WorkView: View {
     let store: WalletStore
+    @Binding var route: WorkRoute?
     @State private var selectedID: UUID?
     @State private var sheet: Sheet?
     @State private var removing: Employment?
@@ -27,6 +28,11 @@ struct WorkView: View {
             }
         }
         .navigationTitle("Work")
+        .navigationDestination(item: $route) { route in
+            switch route {
+            case .review: PaychequeReviewView(store: store)
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Add shift", systemImage: "plus") { sheet = .shift }
@@ -78,6 +84,9 @@ struct WorkView: View {
                 shifts(employment)
                 earnings(employment)
                 paycheques(employment)
+                Section("Pay records") {
+                    Button("Review paycheques", systemImage: "checklist") { route = .review }
+                }
             } else {
                 Section {
                     Text("Add your employer, pay schedule and rate. Barya estimates each paycheque from the shifts you record.")
@@ -256,6 +265,11 @@ struct WorkView: View {
         Task { await store.sync() }
         return true
     }
+}
+
+/// Destinations inside Work, reachable from its rows and from other parts of the app.
+enum WorkRoute: Hashable {
+    case review
 }
 
 struct PendingBadge: View {
