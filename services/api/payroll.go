@@ -80,6 +80,26 @@ func rulesFor(province string, payDate time.Time) (payrollRules, bool) {
 	return rules, ok
 }
 
+// projectedRulesFor carries the latest published rules forward to a later year, for long projections
+// only. The returned version is marked "projected" so every paycheque shows the assumption.
+func projectedRulesFor(province string, payDate time.Time) (payrollRules, bool) {
+	if rules, ok := rulesFor(province, payDate); ok || province != "AB" {
+		return rules, ok
+	}
+	latest := 0
+	for year := range albertaRules {
+		if year <= payDate.Year() {
+			latest = max(latest, year)
+		}
+	}
+	if latest == 0 {
+		return payrollRules{}, false
+	}
+	rules := albertaRules[latest]
+	rules.version += "-projected"
+	return rules, true
+}
+
 type payrollYTD struct {
 	pensionable, cpp, cpp2, ei int64
 }

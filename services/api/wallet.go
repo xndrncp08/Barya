@@ -63,6 +63,7 @@ type mutation struct {
 	Earning         *earning       `json:"earning,omitempty"`
 	Reconciliation  *paychequeLink `json:"reconciliation,omitempty"`
 	Statement       *payStatement  `json:"statement,omitempty"`
+	Scenario        *savedScenario `json:"scenario,omitempty"`
 	Retire          *retirement    `json:"retire,omitempty"`
 }
 
@@ -152,7 +153,7 @@ func (m *mutation) validate() (int64, error) {
 	}
 
 	nested := 0
-	for _, present := range []bool{m.Employment != nil, m.Shifts != nil, m.Obligation != nil, m.Earning != nil, m.Reconciliation != nil, m.Statement != nil, m.Retire != nil} {
+	for _, present := range []bool{m.Employment != nil, m.Shifts != nil, m.Obligation != nil, m.Earning != nil, m.Reconciliation != nil, m.Statement != nil, m.Scenario != nil, m.Retire != nil} {
 		if present {
 			nested++
 		}
@@ -233,6 +234,11 @@ func (m *mutation) validate() (int64, error) {
 			return 0, errors.New("send the reviewed statement")
 		}
 		return 0, m.Statement.validate()
+	case "scenario":
+		if m.Scenario == nil {
+			return 0, errors.New("send the scenario")
+		}
+		return 0, m.Scenario.validate()
 	case "retire":
 		if m.Retire == nil {
 			return 0, errors.New("choose a record to remove")

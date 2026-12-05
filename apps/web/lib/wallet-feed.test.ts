@@ -60,7 +60,7 @@ test("replaces plans from a plan page and accounts for every revision", () => {
       frequency: "biweekly" as const, periodEnd: "2026-11-28", payDelayDays: 6, payDateRule: "exact" as const,
       vacation: { treatment: "none" as const, percent: "0.00" }, holiday: { eligible: false, normalDays: [] }, deductions: [],
       province: "AB" as const, timezone: "America/Edmonton" }],
-    shifts: [], obligations: [], earnings: [], links: [], statements: [],
+    shifts: [], obligations: [], earnings: [], links: [], statements: [], scenarios: [],
   };
   const page = { fromVersion: 1, version: 2, hasMore: false, planChanges: 1, accounts: [], entries: [], plans };
   const merged = mergeWalletFeed(current, parseWalletFeed(page, 1));

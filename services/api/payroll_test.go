@@ -59,6 +59,9 @@ func TestContributionCapsAndSecondCPP(t *testing.T) {
 	if _, ok := rulesFor("AB", time.Date(2028, 1, 7, 0, 0, 0, 0, time.UTC)); ok {
 		t.Fatal("unpublished years must not silently reuse other rules")
 	}
+	if projected, ok := projectedRulesFor("AB", time.Date(2028, 1, 7, 0, 0, 0, 0, time.UTC)); !ok || projected.version != "ca-ab-2027-01-projected" {
+		t.Fatalf("projection must name the carried-forward rules, got %q", projected.version)
+	}
 	if _, ok := rulesFor("BC", time.Date(2026, 1, 7, 0, 0, 0, 0, time.UTC)); ok {
 		t.Fatal("unsupported provinces must not receive Alberta rules")
 	}

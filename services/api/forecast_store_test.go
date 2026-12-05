@@ -237,4 +237,65 @@ func TestShiftChangesPropagateToForecast(t *testing.T) {
 			t.Fatalf("CPP after a maximum statement %+v", event.Paycheck)
 		}
 	}
+
+	// Multiverse: a pinned scenario keeps its baseline; a live one follows new records. Neither writes.
+	current := func() wallet {
+		var w wallet
+		_ = json.Unmarshal(perform(h, http.MethodGet, "/v1/wallet", "worker", "").Body.Bytes(), &w)
+		return w
+	}
+	start := current()
+	scenario := func(id int, name, refresh string, base int64) string {
+		return fmt.Sprintf(`"kind":"scenario","scenario":{"id":%q,"name":%q,"refresh":%q,"baseVersion":%d,"changes":[
+			{"kind":"purchase","date":"2026-12-20","amount":"800","description":"Laptop"},
+			{"kind":"loan","date":"2026-12-22","amount":"20000","downPayment":"2000","annualRate":"6.00","termMonths":60,"description":"Car"}]}`,
+			testID(id), name, refresh, base)
+	}
+	ok(submit("worker", 770, start.Version, scenario(770, "Pinned car", "pinned", start.Version)))
+	ok(submit("worker", 771, start.Version+1, scenario(771, "Live car", "live", start.Version)))
+	evaluate := func() multiverseResult {
+		t.Helper()
+		response := perform(h, http.MethodPost, "/v1/multiverse/evaluate", "worker",
+			fmt.Sprintf(`{"currency":"CAD","anchorDate":"2026-12-04","days":365,"scenarioIds":[%q,%q]}`, testID(770), testID(771)))
+		ok(response)
+		var result multiverseResult
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	initial := evaluate()
+	pinned, live := initial.Branches[0], initial.Branches[1]
+	if pinned.EvaluatedAt != start.Version || live.EvaluatedAt != start.Version+2 || pinned.Metrics.Debt == "0.00" ||
+		len(pinned.Events) != 2+11 { // purchase, down payment and eleven car payments before the horizon ends
+		t.Fatalf("branches %+v %+v", pinned.Metrics, len(pinned.Events))
+	}
+	ok(submit("worker", 772, start.Version+2, fmt.Sprintf(`"kind":"income","accountId":%q,"description":"Gift","amount":"100.00","date":"2026-12-01"`, account)))
+	later := evaluate()
+	if later.Branches[0].Metrics.EndingBalance != pinned.Metrics.EndingBalance {
+		t.Fatalf("pinned scenario drifted: %s → %s", pinned.Metrics.EndingBalance, later.Branches[0].Metrics.EndingBalance)
+	}
+	if must(moneyMinor(later.Branches[1].Metrics.EndingBalance))-must(moneyMinor(live.Metrics.EndingBalance)) != 10000 {
+		t.Fatalf("live scenario did not follow the new deposit: %s → %s", live.Metrics.EndingBalance, later.Branches[1].Metrics.EndingBalance)
+	}
+	finished := current()
+	if len(finished.Entries) != len(start.Entries)+1 || len(finished.Plans.Scenarios) != 2 {
+		t.Fatalf("scenarios changed the ledger: %d → %d entries", len(start.Entries), len(finished.Entries))
+	}
+
+	// Decision Lab: financing versus paying cash for the same car, from the same projection.
+	response := perform(h, http.MethodPost, "/v1/decisions/evaluate", "worker", `{"currency":"CAD","anchorDate":"2026-12-04",
+		"monthlyCosts":"150","decision":{"kind":"loan","date":"2026-12-22","amount":"20000","downPayment":"2000","annualRate":"6.00","termMonths":60,"description":"Car"}}`)
+	ok(response)
+	var decision decisionResult
+	if err := json.Unmarshal(response.Body.Bytes(), &decision); err != nil {
+		t.Fatal(err)
+	}
+	finance, cash := decision.Options[0], decision.Options[1]
+	if finance.Name != "Finance" || cash.Name != "Pay cash" || cash.Impact.Immediate != "-20150.00" || finance.Impact.Immediate != "-2150.00" {
+		t.Fatalf("decision options %+v / %+v", finance.Impact, cash.Impact)
+	}
+	if finance.Branch.Metrics.Debt == "0.00" || cash.Branch.Metrics.Debt != "0.00" || finance.Impact.WorkMinutes <= 0 {
+		t.Fatalf("decision metrics %+v %+v", finance.Branch.Metrics, finance.Impact)
+	}
 }

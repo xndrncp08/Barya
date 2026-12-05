@@ -15,7 +15,7 @@ type planError string
 func (e planError) Error() string { return string(e) }
 
 var planTables = map[string]string{"employment": "employments", "shift": "shifts", "obligation": "obligations", "earning": "earnings",
-	"reconciliation": "paycheque_links", "statement": "pay_statements"}
+	"reconciliation": "paycheque_links", "statement": "pay_statements", "scenario": "scenarios"}
 
 func jsonText(value any) (string, error) {
 	data, err := json.Marshal(value)
@@ -33,6 +33,8 @@ type employmentTerms struct {
 	ProvincialClaim string         `json:"provincialClaim,omitempty"`
 	Deductions      []payDeduction `json:"deductions"`
 	YTD             *ytdSnapshot   `json:"ytd,omitempty"`
+	StartDate       string         `json:"startDate,omitempty"`
+	EndDate         string         `json:"endDate,omitempty"`
 }
 
 const validAt = "user_id = $1 and valid_from <= $2 and (valid_to is null or valid_to > $2)"
@@ -46,7 +48,7 @@ func postPlan(ctx context.Context, tx pgx.Tx, userID string, version int64, requ
 		}
 		terms, err := json.Marshal(employmentTerms{Rates: e.Rates, WeeklyHours: e.WeeklyHours, PayDateRule: e.PayDateRule,
 			Vacation: e.Vacation, Holiday: e.Holiday, FederalClaim: e.FederalClaim, ProvincialClaim: e.ProvincialClaim,
-			Deductions: e.Deductions, YTD: e.YTD})
+			Deductions: e.Deductions, YTD: e.YTD, StartDate: e.StartDate, EndDate: e.EndDate})
 		if err != nil {
 			return err
 		}
@@ -60,6 +62,8 @@ func postPlan(ctx context.Context, tx pgx.Tx, userID string, version int64, requ
 		return postLink(ctx, tx, userID, version, request.Reconciliation)
 	case "statement":
 		return postStatement(ctx, tx, userID, version, request.Statement)
+	case "scenario":
+		return postScenario(ctx, tx, userID, version, request.Scenario)
 	case "earning":
 		x := request.Earning
 		var current bool
@@ -170,7 +174,7 @@ func replaceCurrent(ctx context.Context, tx pgx.Tx, userID string, version int64
 // readPlans returns the plan records in effect at a wallet version.
 func readPlans(ctx context.Context, tx pgx.Tx, userID string, version int64) (plans, error) {
 	result := plans{Employments: []employment{}, Shifts: []shift{}, Obligations: []obligation{}, Earnings: []earning{},
-		Links: []paychequeLink{}, Statements: []payStatement{}}
+		Links: []paychequeLink{}, Statements: []payStatement{}, Scenarios: []savedScenario{}}
 	rows, err := tx.Query(ctx, `
 		select id::text, name, account_id::text, pay_type, terms::text, frequency,
 			to_char(period_end, 'YYYY-MM-DD'), pay_delay_days, province, timezone
@@ -191,6 +195,7 @@ func readPlans(ctx context.Context, tx pgx.Tx, userID string, version int64) (pl
 		}
 		e.Rates, e.WeeklyHours, e.PayDateRule, e.Vacation, e.Holiday = t.Rates, t.WeeklyHours, t.PayDateRule, t.Vacation, t.Holiday
 		e.FederalClaim, e.ProvincialClaim, e.Deductions, e.YTD = t.FederalClaim, t.ProvincialClaim, t.Deductions, t.YTD
+		e.StartDate, e.EndDate = t.StartDate, t.EndDate
 		return e, nil
 	}); err != nil {
 		return plans{}, err
@@ -263,6 +268,21 @@ func readPlans(ctx context.Context, tx pgx.Tx, userID string, version int64) (pl
 			return p, err
 		}
 		return p, json.Unmarshal([]byte(text), &p)
+	})
+	if err != nil {
+		return plans{}, err
+	}
+	rows, err = tx.Query(ctx, `select definition::text from barya.scenarios where `+validAt+` order by valid_from, id`, userID, version)
+	if err != nil {
+		return plans{}, err
+	}
+	result.Scenarios, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (savedScenario, error) {
+		var text string
+		var s savedScenario
+		if err := row.Scan(&text); err != nil {
+			return s, err
+		}
+		return s, json.Unmarshal([]byte(text), &s)
 	})
 	if err != nil {
 		return plans{}, err

@@ -67,6 +67,8 @@ type employment struct {
 	ProvincialClaim    string         `json:"provincialClaim,omitempty"`
 	Deductions         []payDeduction `json:"deductions"`
 	YTD                *ytdSnapshot   `json:"ytd,omitempty"`
+	StartDate          string         `json:"startDate,omitempty"`
+	EndDate            string         `json:"endDate,omitempty"`
 	Province           string         `json:"province"`
 	Timezone           string         `json:"timezone"`
 }
@@ -114,6 +116,7 @@ type plans struct {
 	Earnings    []earning       `json:"earnings"`
 	Links       []paychequeLink `json:"links"`
 	Statements  []payStatement  `json:"statements"`
+	Scenarios   []savedScenario `json:"scenarios"`
 }
 
 func amountWithin(value string, low, high int64) (int64, bool) {
@@ -238,6 +241,14 @@ func (e *employment) validate() error {
 	}
 	if anchor, err := civilDate(e.PeriodEnd); err != nil || anchor.Year() < 2000 || anchor.Year() > 2100 {
 		return errors.New("enter the end date of a recent pay period")
+	}
+	for _, date := range []string{e.StartDate, e.EndDate} {
+		if _, err := civilDate(date); date != "" && err != nil {
+			return errors.New("use valid start and end dates")
+		}
+	}
+	if e.StartDate != "" && e.EndDate != "" && e.EndDate < e.StartDate {
+		return errors.New("the employment must end after it starts")
 	}
 	if _, err := time.LoadLocation(e.Timezone); err != nil || !strings.Contains(e.Timezone, "/") {
 		return errors.New("choose a valid IANA time zone")
@@ -553,6 +564,17 @@ func estimatePaychecks(e employment, shifts []shift, earnings []earning, stateme
 				applied = snap.AsOf
 			}
 		}
+		// Periods entirely outside the employment's dates pay nothing; salary is prorated by calendar day.
+		active := int64(0)
+		for day := period.start; !day.After(period.end); day = day.AddDate(0, 0, 1) {
+			if (e.StartDate == "" || !day.Before(civil(e.StartDate))) && (e.EndDate == "" || !day.After(civil(e.EndDate))) {
+				active++
+			}
+		}
+		if active == 0 {
+			period = e.periodContaining(period.end.AddDate(0, 0, 1))
+			continue
+		}
 		check := paycheck{EmploymentID: e.ID, PeriodStart: period.start.Format(time.DateOnly), PeriodEnd: period.end.Format(time.DateOnly),
 			ScheduledPayDate: period.payDate.Format(time.DateOnly), PayDate: payDate.Format(time.DateOnly),
 			Deductions: []paycheckLine{}, Holidays: []string{}}
@@ -593,10 +615,10 @@ func estimatePaychecks(e employment, shifts []shift, earnings []earning, stateme
 			}
 		}
 		if !hourly {
-			earned = new(big.Rat).Quo(e.rateOn(period.end), big.NewRat(periods, 1))
-			weekly := cents(must(moneyMinor(e.WeeklyHours)))
 			days := int64(dayCount(period.start, period.end) + 1)
-			check.RegularMinutes = int(roundCents(mul(weekly, big.NewRat(60*days, 7))) / 100)
+			earned = mul(new(big.Rat).Quo(e.rateOn(period.end), big.NewRat(periods, 1)), big.NewRat(active, days))
+			weekly := cents(must(moneyMinor(e.WeeklyHours)))
+			check.RegularMinutes = int(roundCents(mul(weekly, big.NewRat(60*active, 7))) / 100)
 		}
 		check.workedMinor = roundCents(earned)
 		check.Wages = wireMoney(check.workedMinor)
@@ -639,7 +661,7 @@ func estimatePaychecks(e employment, shifts []shift, earnings []earning, stateme
 			check.Deductions = append(check.Deductions, paycheckLine{Name: d.Name, Amount: wireMoney(amount), Timing: d.Timing})
 		}
 		var taken deductions
-		if rules, ok := rulesFor(e.Province, payDate); ok {
+		if rules, ok := projectedRulesFor(e.Province, payDate); ok {
 			taken = rules.deduct(payInput{regular: regular, bonus: bonus, pretax: pretax, periods: periods, ytd: ytd,
 				federalClaim: claimOf(e.FederalClaim), provincialClaim: claimOf(e.ProvincialClaim)})
 			check.Rules = rules.version

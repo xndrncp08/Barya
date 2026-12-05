@@ -7,7 +7,7 @@ import { cents, dateLabel, dayKey, money } from "@/lib/money";
 import { Dialog } from "./forms";
 
 type Submit = (draft: Draft) => Promise<void>;
-const basisNames: Record<ForecastEvent["basis"], string> = { confirmed: "Posted", estimated: "Estimate", planned: "Planned" };
+const basisNames: Record<ForecastEvent["basis"], string> = { confirmed: "Posted", estimated: "Estimate", planned: "Planned", hypothetical: "What-if" };
 const causeNames: Record<string, string> = {
   account: "Account added", expense: "Expense", income: "Income", transfer: "Transfer", reverse: "Reversal",
   employment: "Job updated", shift: "Shifts changed", obligation: "Bill updated", retire: "Removed",

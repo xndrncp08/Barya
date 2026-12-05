@@ -39,7 +39,7 @@ const feed = z.object({
       federalClaim: amount.optional(), provincialClaim: amount.optional(),
       deductions: z.array(z.object({ name: z.string(), kind: z.enum(["fixed", "percent"]), amount, timing: z.enum(["pretax", "posttax"]) })).max(10),
       ytd: z.object({ asOf: z.iso.date(), pensionable: amount, cpp: amount, cpp2: amount, ei: amount }).optional(),
-      province: z.literal("AB"), timezone: z.string(),
+      province: z.literal("AB"), timezone: z.string(), startDate: z.iso.date().optional(), endDate: z.iso.date().optional(),
     })),
     shifts: z.array(z.object({
       id: identifier, employmentId: identifier, date: z.iso.date(), start: z.string().regex(/^\d{2}:\d{2}$/),
@@ -65,6 +65,11 @@ const feed = z.object({
       federalTax: amount.optional(), provincialTax: amount.optional(), incomeTax: amount.optional(), otherDeductions: amount.optional(),
       ytd: z.object({ asOf: z.iso.date(), pensionable: amount, cpp: amount, cpp2: amount, ei: amount }).optional(),
     })),
+    // Scenario changes are validated by the server; the client keeps them as received.
+    scenarios: z.array(z.object({
+      id: identifier, name: z.string(), parentId: identifier.optional(), baseVersion: revision,
+      refresh: z.enum(["live", "pinned"]), archived: z.boolean(), changes: z.array(z.looseObject({ kind: z.string() })).max(40),
+    })),
   }).optional(),
 });
 
@@ -84,7 +89,8 @@ export function parseWalletFeed(input: unknown, after: number): WalletFeedPage {
       page.entries.length > revisions || page.entries.some((entry, index) => index > 0 && entry.date > page.entries[index - 1].date)) {
     throw malformed();
   }
-  return page;
+  // Scenario changes are validated by the server and kept as received.
+  return page as WalletFeedPage;
 }
 
 export function mergeWalletFeed(wallet: Wallet, page: WalletFeedPage): Wallet {

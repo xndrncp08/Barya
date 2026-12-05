@@ -199,6 +199,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/multiverse/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Projects the current plan and up to four saved or draft scenarios over 30–365 days from one consistent snapshot. Pinned scenarios use the wallet as it was at their base version; live scenarios follow the current wallet. Nothing is written. */
+        post: operations["evaluateMultiverse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/decisions/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Evaluates one decision against the current plan over 365 days. The server turns the decision into the scenario changes for each alternative (a loan is compared with paying cash), so every client sees the same options. Save an option by creating a scenario with its changes. */
+        post: operations["evaluateDecision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -259,6 +293,7 @@ export interface components {
         };
         /** @description Employment, shift and obligation records in effect at the wallet version. */
         Plans: {
+            scenarios: components["schemas"]["Scenario"][];
             links: components["schemas"]["PaychequeLink"][];
             statements: components["schemas"]["PayStatement"][];
             earnings: components["schemas"]["Earning"][];
@@ -362,6 +397,16 @@ export interface components {
              * @default America/Edmonton
              */
             timezone: string;
+            /**
+             * Format: date
+             * @description First day of employment; earlier periods pay nothing
+             */
+            startDate?: string;
+            /**
+             * Format: date
+             * @description Last day of employment; salary is prorated by calendar day
+             */
+            endDate?: string;
         };
         /** @description Irregular pay, taxed with the CRA bonus method on the first cheque paid on or after its date. */
         Earning: {
@@ -436,7 +481,7 @@ export interface components {
             id: string;
             expectedVersion: number;
             /** @enum {string} */
-            kind: "account" | "expense" | "income" | "transfer" | "reverse" | "employment" | "shift" | "obligation" | "earning" | "reconciliation" | "statement" | "retire";
+            kind: "account" | "expense" | "income" | "transfer" | "reverse" | "employment" | "shift" | "obligation" | "earning" | "reconciliation" | "statement" | "scenario" | "retire";
             name?: string;
             accountKind?: components["schemas"]["AccountKind"];
             currency?: components["schemas"]["Currency"];
@@ -457,9 +502,10 @@ export interface components {
             earning?: components["schemas"]["Earning"];
             reconciliation?: components["schemas"]["PaychequeLink"];
             statement?: components["schemas"]["PayStatement"];
+            scenario?: components["schemas"]["Scenario"];
             retire?: {
                 /** @enum {string} */
-                kind: "employment" | "shift" | "obligation" | "earning" | "reconciliation" | "statement";
+                kind: "employment" | "shift" | "obligation" | "earning" | "reconciliation" | "statement" | "scenario";
                 /** Format: uuid */
                 id: string;
             };
@@ -582,6 +628,134 @@ export interface components {
                 detail: string;
             }[];
         };
+        /** @description One hypothetical difference from the recorded plan. purchase and income are one-time; recurring repeats (direction expense or income); job adds an employment (optionally replacing one); end_job, raise, extra_shifts, fewer_shifts and weekly_shifts change an employment; loan finances amount less downPayment at annualRate percent over termMonths; bill_change sets a new bill amount from date, or removes the bill when amount is absent. Promotion turns changes into planned records only after the user confirms. */
+        ScenarioChange: {
+            /** @enum {string} */
+            kind: "purchase" | "income" | "recurring" | "job" | "end_job" | "raise" | "extra_shifts" | "fewer_shifts" | "weekly_shifts" | "loan" | "bill_change";
+            description?: string;
+            /** Format: date */
+            date?: string;
+            /** Format: date */
+            until?: string;
+            amount?: components["schemas"]["Amount"];
+            /** @enum {string} */
+            direction?: "expense" | "income";
+            /** @enum {string} */
+            cadence?: "weekly" | "biweekly" | "monthly";
+            /** Format: uuid */
+            employmentId?: string;
+            /** Format: uuid */
+            obligationId?: string;
+            employment?: components["schemas"]["Employment"];
+            /** Format: uuid */
+            replaces?: string;
+            weekdays?: number[];
+            start?: string;
+            end?: string;
+            breakMinutes?: number;
+            shifts?: components["schemas"]["Shift"][];
+            downPayment?: components["schemas"]["Amount"];
+            /** @description Annual interest percent */
+            annualRate?: string;
+            termMonths?: number;
+        };
+        Scenario: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /**
+             * Format: uuid
+             * @description The scenario this one was forked from
+             */
+            parentId?: string;
+            /** @description Wallet version the scenario was created from */
+            baseVersion: number;
+            /**
+             * @description pinned evaluates against baseVersion; live against the current wallet
+             * @enum {string}
+             */
+            refresh: "live" | "pinned";
+            archived: boolean;
+            changes: components["schemas"]["ScenarioChange"][];
+        };
+        BranchMetrics: {
+            endingBalance: components["schemas"]["Amount"];
+            lowestBalance: components["schemas"]["Amount"];
+            /** Format: date */
+            firstShortfall?: string;
+            shortfallDays: number;
+            /** @description Days the ending cash covers spending at the recent 90-day posted rate or the branch's recurring outflows */
+            runwayDays: number;
+            dailyOutflow: components["schemas"]["Amount"];
+            /** @description Scenario loan principal outstanding at the horizon */
+            debt: components["schemas"]["Amount"];
+            /** @description Ending cash plus credit card balances less scenario debt */
+            netWorth: components["schemas"]["Amount"];
+            income: components["schemas"]["Amount"];
+            outflow: components["schemas"]["Amount"];
+        };
+        Branch: {
+            id: string;
+            name: string;
+            parentId?: string;
+            refresh: string;
+            /** @description Wallet version the branch was projected from */
+            evaluatedAt: number;
+            changes: components["schemas"]["ScenarioChange"][];
+            points: {
+                /** Format: date */
+                date: string;
+                balance: components["schemas"]["Amount"];
+                change: components["schemas"]["Amount"];
+            }[];
+            /** @description Hypothetical events only */
+            events: components["schemas"]["ForecastEvent"][];
+            metrics: components["schemas"]["BranchMetrics"];
+            assumptions: string[];
+        };
+        MultiverseResult: {
+            walletVersion: number;
+            /** @constant */
+            calculationVersion: "multiverse-v1";
+            currency: components["schemas"]["Currency"];
+            /** Format: date */
+            anchorDate: string;
+            baseline: components["schemas"]["Branch"];
+            branches: components["schemas"]["Branch"][];
+        };
+        DecisionResult: {
+            walletVersion: number;
+            /** @constant */
+            calculationVersion: "multiverse-v1";
+            baseline: components["schemas"]["Branch"];
+            notes: string[];
+            options: {
+                name: string;
+                changes: components["schemas"]["ScenarioChange"][];
+                branch: components["schemas"]["Branch"];
+                impact: {
+                    /** @description Cash difference on the first changed day */
+                    immediate: components["schemas"]["Amount"];
+                    /** @description Difference the day before the next estimated paycheque */
+                    beforePayday: components["schemas"]["Amount"];
+                    /** Format: date */
+                    paydayDate?: string;
+                    day30: components["schemas"]["Amount"];
+                    day90: components["schemas"]["Amount"];
+                    day365: components["schemas"]["Amount"];
+                    /** @description Hypothetical spending in the first 30 days in minutes of estimated net working time */
+                    workMinutes: number;
+                    /** Format: date */
+                    shortfallBefore?: string;
+                    /** Format: date */
+                    shortfallAfter?: string;
+                    /** @description Additional days below zero */
+                    shortfallDays: number;
+                    runwayDaysBefore: number;
+                    runwayDaysAfter: number;
+                };
+            }[];
+        };
         ForecastRequest: {
             currency: components["schemas"]["Currency"];
             /**
@@ -642,9 +816,9 @@ export interface components {
             /** Format: date */
             date: string;
             /** @enum {string} */
-            kind: "scheduled" | "paycheck" | "obligation";
+            kind: "scheduled" | "paycheck" | "obligation" | "hypothetical";
             /** @enum {string} */
-            basis: "confirmed" | "estimated" | "planned";
+            basis: "confirmed" | "estimated" | "planned" | "hypothetical";
             description: string;
             amount: components["schemas"]["Amount"];
             /** Format: uuid */
@@ -1079,6 +1253,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ParsedStatement"];
+                };
+            };
+            default: components["responses"]["ApiError"];
+        };
+    };
+    evaluateMultiverse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    currency: components["schemas"]["Currency"];
+                    /** Format: date */
+                    anchorDate: string;
+                    days: number;
+                    scenarioIds?: string[];
+                    draft?: components["schemas"]["Scenario"];
+                };
+            };
+        };
+        responses: {
+            /** @description Branch projections and metrics */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MultiverseResult"];
+                };
+            };
+            default: components["responses"]["ApiError"];
+        };
+    };
+    evaluateDecision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    currency: components["schemas"]["Currency"];
+                    /** Format: date */
+                    anchorDate: string;
+                    decision: components["schemas"]["ScenarioChange"];
+                    /** @description Running costs that start on the decision date */
+                    monthlyCosts?: components["schemas"]["Amount"];
+                    /** @description A one-time deposit */
+                    deposit?: components["schemas"]["Amount"];
+                };
+            };
+        };
+        responses: {
+            /** @description Baseline and option impacts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionResult"];
                 };
             };
             default: components["responses"]["ApiError"];

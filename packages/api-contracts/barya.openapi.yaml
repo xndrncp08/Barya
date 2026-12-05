@@ -208,6 +208,60 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ParsedStatement'}
         default: {$ref: '#/components/responses/ApiError'}
+  /v1/multiverse/evaluate:
+    post:
+      operationId: evaluateMultiverse
+      description: >-
+        Projects the current plan and up to four saved or draft scenarios over 30–365 days from one consistent
+        snapshot. Pinned scenarios use the wallet as it was at their base version; live scenarios follow the
+        current wallet. Nothing is written.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currency, anchorDate, days]
+              properties:
+                currency: {$ref: '#/components/schemas/Currency'}
+                anchorDate: {type: string, format: date}
+                days: {type: integer, minimum: 30, maximum: 365}
+                scenarioIds: {type: array, maxItems: 4, items: {type: string, format: uuid}}
+                draft: {$ref: '#/components/schemas/Scenario'}
+      responses:
+        '200':
+          description: Branch projections and metrics
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MultiverseResult'}
+        default: {$ref: '#/components/responses/ApiError'}
+  /v1/decisions/evaluate:
+    post:
+      operationId: evaluateDecision
+      description: >-
+        Evaluates one decision against the current plan over 365 days. The server turns the decision into the
+        scenario changes for each alternative (a loan is compared with paying cash), so every client sees the
+        same options. Save an option by creating a scenario with its changes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currency, anchorDate, decision]
+              properties:
+                currency: {$ref: '#/components/schemas/Currency'}
+                anchorDate: {type: string, format: date}
+                decision: {$ref: '#/components/schemas/ScenarioChange'}
+                monthlyCosts: {allOf: [{$ref: '#/components/schemas/Amount'}], description: Running costs that start on the decision date}
+                deposit: {allOf: [{$ref: '#/components/schemas/Amount'}], description: A one-time deposit, e.g. for a move}
+      responses:
+        '200':
+          description: Baseline and option impacts
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DecisionResult'}
+        default: {$ref: '#/components/responses/ApiError'}
 components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
@@ -287,8 +341,11 @@ components:
     Plans:
       type: object
       description: Employment, shift and obligation records in effect at the wallet version.
-      required: [employments, shifts, obligations, earnings, links, statements]
+      required: [employments, shifts, obligations, earnings, links, statements, scenarios]
       properties:
+        scenarios:
+          type: array
+          items: {$ref: '#/components/schemas/Scenario'}
         links:
           type: array
           items: {$ref: '#/components/schemas/PaychequeLink'}
@@ -384,6 +441,8 @@ components:
             ei: {$ref: '#/components/schemas/Amount'}
         province: {type: string, enum: [AB], default: AB}
         timezone: {type: string, default: America/Edmonton, description: IANA zone used to measure shift length}
+        startDate: {type: string, format: date, description: First day of employment; earlier periods pay nothing}
+        endDate: {type: string, format: date, description: Last day of employment; salary is prorated by calendar day}
     Earning:
       type: object
       description: Irregular pay, taxed with the CRA bonus method on the first cheque paid on or after its date.
@@ -457,7 +516,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         expectedVersion: {type: integer, minimum: 0}
-        kind: {type: string, enum: [account, expense, income, transfer, reverse, employment, shift, obligation, earning, reconciliation, statement, retire]}
+        kind: {type: string, enum: [account, expense, income, transfer, reverse, employment, shift, obligation, earning, reconciliation, statement, scenario, retire]}
         name: {type: string}
         accountKind: {$ref: '#/components/schemas/AccountKind'}
         currency: {$ref: '#/components/schemas/Currency'}
@@ -478,11 +537,12 @@ components:
         earning: {$ref: '#/components/schemas/Earning'}
         reconciliation: {$ref: '#/components/schemas/PaychequeLink'}
         statement: {$ref: '#/components/schemas/PayStatement'}
+        scenario: {$ref: '#/components/schemas/Scenario'}
         retire:
           type: object
           required: [kind, id]
           properties:
-            kind: {type: string, enum: [employment, shift, obligation, earning, reconciliation, statement]}
+            kind: {type: string, enum: [employment, shift, obligation, earning, reconciliation, statement, scenario]}
             id: {type: string, format: uuid}
     PaychequeLink:
       type: object
@@ -617,6 +677,125 @@ components:
               name: {type: string}
               passed: {type: boolean}
               detail: {type: string}
+    ScenarioChange:
+      type: object
+      description: >-
+        One hypothetical difference from the recorded plan. purchase and income are one-time; recurring repeats
+        (direction expense or income); job adds an employment (optionally replacing one); end_job, raise,
+        extra_shifts, fewer_shifts and weekly_shifts change an employment; loan finances amount less downPayment
+        at annualRate percent over termMonths; bill_change sets a new bill amount from date, or removes the bill
+        when amount is absent. Promotion turns changes into planned records only after the user confirms.
+      required: [kind]
+      properties:
+        kind: {type: string, enum: [purchase, income, recurring, job, end_job, raise, extra_shifts, fewer_shifts, weekly_shifts, loan, bill_change]}
+        description: {type: string, maxLength: 80}
+        date: {type: string, format: date}
+        until: {type: string, format: date}
+        amount: {$ref: '#/components/schemas/Amount'}
+        direction: {type: string, enum: [expense, income]}
+        cadence: {type: string, enum: [weekly, biweekly, monthly]}
+        employmentId: {type: string, format: uuid}
+        obligationId: {type: string, format: uuid}
+        employment: {$ref: '#/components/schemas/Employment'}
+        replaces: {type: string, format: uuid}
+        weekdays: {type: array, items: {type: integer, minimum: 0, maximum: 6}}
+        start: {type: string}
+        end: {type: string}
+        breakMinutes: {type: integer, minimum: 0, maximum: 720}
+        shifts: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/Shift'}}
+        downPayment: {$ref: '#/components/schemas/Amount'}
+        annualRate: {type: string, description: Annual interest percent, e.g. 6.49}
+        termMonths: {type: integer, minimum: 1, maximum: 120}
+    Scenario:
+      type: object
+      required: [id, name, baseVersion, refresh, archived, changes]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, maxLength: 80}
+        parentId: {type: string, format: uuid, description: The scenario this one was forked from}
+        baseVersion: {type: integer, minimum: 0, description: Wallet version the scenario was created from}
+        refresh: {type: string, enum: [live, pinned], description: pinned evaluates against baseVersion; live against the current wallet}
+        archived: {type: boolean}
+        changes: {type: array, maxItems: 40, items: {$ref: '#/components/schemas/ScenarioChange'}}
+    BranchMetrics:
+      type: object
+      required: [endingBalance, lowestBalance, shortfallDays, runwayDays, dailyOutflow, debt, netWorth, income, outflow]
+      properties:
+        endingBalance: {$ref: '#/components/schemas/Amount'}
+        lowestBalance: {$ref: '#/components/schemas/Amount'}
+        firstShortfall: {type: string, format: date}
+        shortfallDays: {type: integer}
+        runwayDays: {type: integer, description: Days the ending cash covers spending at the recent 90-day posted rate or the branch's recurring outflows, whichever is higher, with no income}
+        dailyOutflow: {$ref: '#/components/schemas/Amount'}
+        debt: {allOf: [{$ref: '#/components/schemas/Amount'}], description: Scenario loan principal outstanding at the horizon}
+        netWorth: {allOf: [{$ref: '#/components/schemas/Amount'}], description: Ending cash plus credit card balances less scenario debt}
+        income: {$ref: '#/components/schemas/Amount'}
+        outflow: {$ref: '#/components/schemas/Amount'}
+    Branch:
+      type: object
+      required: [id, name, refresh, evaluatedAt, changes, points, events, metrics, assumptions]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        parentId: {type: string}
+        refresh: {type: string}
+        evaluatedAt: {type: integer, description: Wallet version the branch was projected from}
+        changes: {type: array, items: {$ref: '#/components/schemas/ScenarioChange'}}
+        points:
+          type: array
+          items:
+            type: object
+            required: [date, balance, change]
+            properties:
+              date: {type: string, format: date}
+              balance: {$ref: '#/components/schemas/Amount'}
+              change: {$ref: '#/components/schemas/Amount'}
+        events: {type: array, description: Hypothetical events only, items: {$ref: '#/components/schemas/ForecastEvent'}}
+        metrics: {$ref: '#/components/schemas/BranchMetrics'}
+        assumptions: {type: array, items: {type: string}}
+    MultiverseResult:
+      type: object
+      required: [walletVersion, calculationVersion, currency, anchorDate, baseline, branches]
+      properties:
+        walletVersion: {type: integer}
+        calculationVersion: {type: string, const: multiverse-v1}
+        currency: {$ref: '#/components/schemas/Currency'}
+        anchorDate: {type: string, format: date}
+        baseline: {$ref: '#/components/schemas/Branch'}
+        branches: {type: array, items: {$ref: '#/components/schemas/Branch'}}
+    DecisionResult:
+      type: object
+      required: [walletVersion, calculationVersion, baseline, options, notes]
+      properties:
+        walletVersion: {type: integer}
+        calculationVersion: {type: string, const: multiverse-v1}
+        baseline: {$ref: '#/components/schemas/Branch'}
+        notes: {type: array, items: {type: string}}
+        options:
+          type: array
+          items:
+            type: object
+            required: [name, changes, branch, impact]
+            properties:
+              name: {type: string}
+              changes: {type: array, items: {$ref: '#/components/schemas/ScenarioChange'}}
+              branch: {$ref: '#/components/schemas/Branch'}
+              impact:
+                type: object
+                required: [immediate, beforePayday, day30, day90, day365, workMinutes, shortfallDays, runwayDaysBefore, runwayDaysAfter]
+                properties:
+                  immediate: {allOf: [{$ref: '#/components/schemas/Amount'}], description: Cash difference on the first changed day}
+                  beforePayday: {allOf: [{$ref: '#/components/schemas/Amount'}], description: Difference the day before the next estimated paycheque}
+                  paydayDate: {type: string, format: date}
+                  day30: {$ref: '#/components/schemas/Amount'}
+                  day90: {$ref: '#/components/schemas/Amount'}
+                  day365: {$ref: '#/components/schemas/Amount'}
+                  workMinutes: {type: integer, description: Hypothetical spending in the first 30 days in minutes of estimated net working time}
+                  shortfallBefore: {type: string, format: date}
+                  shortfallAfter: {type: string, format: date}
+                  shortfallDays: {type: integer, description: Additional days below zero}
+                  runwayDaysBefore: {type: integer}
+                  runwayDaysAfter: {type: integer}
     ForecastRequest:
       type: object
       required: [currency, anchorDate, days]
@@ -671,8 +850,8 @@ components:
       required: [date, kind, basis, description, amount, sourceId]
       properties:
         date: {type: string, format: date}
-        kind: {type: string, enum: [scheduled, paycheck, obligation]}
-        basis: {type: string, enum: [confirmed, estimated, planned]}
+        kind: {type: string, enum: [scheduled, paycheck, obligation, hypothetical]}
+        basis: {type: string, enum: [confirmed, estimated, planned, hypothetical]}
         description: {type: string}
         amount: {$ref: '#/components/schemas/Amount'}
         sourceId: {type: string, format: uuid}

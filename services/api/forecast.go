@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -33,6 +34,7 @@ type forecastEvent struct {
 	Paycheck    *paycheck `json:"paycheck,omitempty"`
 	key         string
 	minor       int64
+	recurring   bool
 }
 
 type forecastResult struct {
@@ -146,22 +148,31 @@ func (s walletStore) forecast(ctx context.Context, userID string, input forecast
 	return result, tx.Commit(ctx)
 }
 
+// forecastInputs are the records a projection reads, as they existed at one wallet version.
+type forecastInputs struct {
+	opening      int64
+	posted       []forecastEvent
+	plans        plans
+	cashCurrency map[string]string
+	// recentOutflow is posted cash spending (expenses, net of reversals) in the 90 days through the
+	// anchor; credit is the credit card balance at the anchor. Both serve runway and net worth.
+	recentOutflow int64
+	credit        int64
+}
+
 // forecastAt projects cash using only records that existed at the given wallet version.
 func forecastAt(ctx context.Context, tx pgx.Tx, userID string, input forecastRequest, version int64) (forecastResult, error) {
+	in, err := loadForecast(ctx, tx, userID, input, version)
+	if err != nil {
+		return forecastResult{}, err
+	}
+	return projectForecast(in, input, version, nil)
+}
+
+func loadForecast(ctx context.Context, tx pgx.Tx, userID string, input forecastRequest, version int64) (forecastInputs, error) {
 	anchor := civil(input.AnchorDate)
 	end := anchor.AddDate(0, 0, input.Days)
-	result := forecastResult{
-		WalletVersion: version, CalculationVersion: forecastVersion, Currency: input.Currency,
-		AnchorDate: input.AnchorDate, Points: make([]scenarioPoint, 0, input.Days), Events: []forecastEvent{},
-		Assumptions: []string{
-			"Posted entries dated after the anchor are treated as confirmed.",
-			"Paycheques are estimated with CRA T4127 option 1 from recorded shifts or salary, the employer terms entered in Work, and TD1 basic amounts unless other claim amounts were entered.",
-			"Each employer withholds independently. Year-to-date CPP and EI start from the latest entered pay statement figures, then add estimated paycheques for the calendar year.",
-			"Alberta general holiday pay is estimated only for employments marked eligible, using the normal work days entered. Tips, benefits and taxable allowances are not estimated, and bonuses use the CRA bonus method.",
-			"Recurring obligations are user-entered plans and are included on each due date.",
-		},
-	}
-
+	var in forecastInputs
 	var opening string
 	err := tx.QueryRow(ctx, `
 		with cash as (
@@ -174,10 +185,10 @@ func forecastAt(ctx context.Context, tx pgx.Tx, userID string, input forecastReq
 		where j.user_id = $1 and j.currency = $2 and m.version <= $4 and j.effective_on <= $3::text::date
 	`, userID, input.Currency, input.AnchorDate, version).Scan(&opening)
 	if err != nil {
-		return forecastResult{}, err
+		return forecastInputs{}, err
 	}
-	if result.opening, err = strconv.ParseInt(opening, 10, 64); err != nil {
-		return forecastResult{}, errScenarioOverflow
+	if in.opening, err = strconv.ParseInt(opening, 10, 64); err != nil {
+		return forecastInputs{}, errScenarioOverflow
 	}
 
 	rows, err := tx.Query(ctx, `
@@ -194,7 +205,7 @@ func forecastAt(ctx context.Context, tx pgx.Tx, userID string, input forecastReq
 		select id::text, description, to_char(effective_on, 'YYYY-MM-DD'), delta from moves where delta <> 0
 	`, userID, input.Currency, input.AnchorDate, end.Format(time.DateOnly), version)
 	if err != nil {
-		return forecastResult{}, err
+		return forecastInputs{}, err
 	}
 	posted, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (forecastEvent, error) {
 		var e forecastEvent
@@ -203,25 +214,64 @@ func forecastAt(ctx context.Context, tx pgx.Tx, userID string, input forecastReq
 		return e, err
 	})
 	if err != nil {
-		return forecastResult{}, err
+		return forecastInputs{}, err
 	}
-	result.Events = append(result.Events, posted...)
-
-	current, err := readPlans(ctx, tx, userID, version)
+	in.posted = posted
+	if in.plans, err = readPlans(ctx, tx, userID, version); err != nil {
+		return forecastInputs{}, err
+	}
+	err = tx.QueryRow(ctx, `
+		with credit as (
+			select id from barya.accounts where user_id = $1 and currency = $2 and kind = 'credit'
+		), cash as (
+			select id from barya.accounts where user_id = $1 and currency = $2 and kind in ('cash', 'chequing', 'savings')
+		), posted as (
+			select j.* from barya.journal j join barya.mutations m using (user_id, id)
+			where j.user_id = $1 and j.currency = $2 and m.version <= $4 and j.effective_on <= $3::text::date
+		)
+		select
+			coalesce((select sum(case when p.kind = 'expense' then p.amount_minor else -o.amount_minor end) from posted p
+				left join posted o on o.id = p.reversal_of
+				where p.effective_on > $3::text::date - 90 and p.display_account_id in (select id from cash)
+					and (p.kind = 'expense' or (p.kind = 'reversal' and o.kind = 'expense'))), 0),
+			coalesce((select sum(case when debit_id in (select id from credit) then abs(amount_minor) else 0 end -
+				case when credit_id in (select id from credit) then abs(amount_minor) else 0 end) from posted), 0)`,
+		userID, input.Currency, input.AnchorDate, version).Scan(&in.recentOutflow, &in.credit)
 	if err != nil {
-		return forecastResult{}, err
+		return forecastInputs{}, err
 	}
-	cashCurrency := map[string]string{}
+	in.cashCurrency = map[string]string{}
 	rows, err = tx.Query(ctx, `select id::text, currency from barya.accounts where user_id = $1
 		and kind in ('cash', 'chequing', 'savings')`, userID)
 	if err != nil {
-		return forecastResult{}, err
+		return forecastInputs{}, err
 	}
 	var id, currency string
-	if _, err := pgx.ForEachRow(rows, []any{&id, &currency}, func() error { cashCurrency[id] = currency; return nil }); err != nil {
-		return forecastResult{}, err
+	if _, err := pgx.ForEachRow(rows, []any{&id, &currency}, func() error { in.cashCurrency[id] = currency; return nil }); err != nil {
+		return forecastInputs{}, err
 	}
+	return in, nil
+}
 
+// projectForecast is the pure projection shared by the forecast, Multiverse and Decision Lab. Extra
+// events are hypothetical and never come from the ledger.
+func projectForecast(in forecastInputs, input forecastRequest, version int64, extra []forecastEvent) (forecastResult, error) {
+	anchor := civil(input.AnchorDate)
+	end := anchor.AddDate(0, 0, input.Days)
+	current, cashCurrency := in.plans, in.cashCurrency
+	result := forecastResult{
+		WalletVersion: version, CalculationVersion: forecastVersion, Currency: input.Currency,
+		AnchorDate: input.AnchorDate, Points: make([]scenarioPoint, 0, input.Days), Events: []forecastEvent{},
+		Assumptions: []string{
+			"Posted entries dated after the anchor are treated as confirmed.",
+			"Paycheques are estimated with CRA T4127 option 1 from recorded shifts or salary, the employer terms entered in Work, and TD1 basic amounts unless other claim amounts were entered.",
+			"Each employer withholds independently. Year-to-date CPP and EI start from the latest entered pay statement figures, then add estimated paycheques for the calendar year.",
+			"Alberta general holiday pay is estimated only for employments marked eligible, using the normal work days entered. Tips, benefits and taxable allowances are not estimated, and bonuses use the CRA bonus method.",
+			"Recurring obligations are user-entered plans and are included on each due date.",
+		},
+	}
+	result.opening = in.opening
+	result.Events = append(append(result.Events, in.posted...), extra...)
 	rules := map[string]bool{}
 	reconciled := map[string]bool{}
 	for _, link := range current.Links {
@@ -252,6 +302,9 @@ func forecastAt(ctx context.Context, tx pgx.Tx, userID string, input forecastReq
 			if r.version == version {
 				result.Assumptions = append(result.Assumptions, "Payroll rules "+r.version+": "+r.source+".")
 			}
+		}
+		if strings.HasSuffix(version, "-projected") {
+			result.Assumptions = append(result.Assumptions, "Pay dates after the latest published CRA edition use "+strings.TrimSuffix(version, "-projected")+" unchanged; CRA has not published rules for those years.")
 		}
 		if version == "unsupported" {
 			result.Assumptions = append(result.Assumptions, "Some pay dates fall in a year without published rules, so no deductions were estimated for them.")
@@ -388,6 +441,8 @@ func readCauses(ctx context.Context, tx pgx.Tx, userID string, from, to int64) (
 				where l.user_id = m.user_id and m.version in (l.valid_from, l.valid_to) order by l.valid_from desc limit 1),
 			(select 'Pay statement for ' || to_char(p.pay_date, 'YYYY-MM-DD') from barya.pay_statements p
 				where p.user_id = m.user_id and m.version in (p.valid_from, p.valid_to) order by p.valid_from desc limit 1),
+			(select 'Scenario ' || (c.definition ->> 'name') from barya.scenarios c
+				where c.user_id = m.user_id and m.version in (c.valid_from, c.valid_to) order by c.valid_from desc limit 1),
 			(select initcap(x.kind) || ' on ' || to_char(x.pay_date, 'YYYY-MM-DD') from barya.earnings x
 				where x.user_id = m.user_id and m.version in (x.valid_from, x.valid_to) order by x.valid_from desc limit 1),
 			'')
