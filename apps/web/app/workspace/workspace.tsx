@@ -7,9 +7,9 @@ import { QueryClient, QueryClientProvider, keepPreviousData, useQuery, useQueryC
 import { liveQuery } from "dexie";
 import {
   ArrowDownLeft, ArrowRight, ArrowUpRight, BriefcaseBusiness, CalendarRange, CircleAlert, Command, GitBranch, Orbit,
-  LogOut, Plus, Search, Sun, TrendingUp, Wallet as WalletIcon,
+  LogOut, Plus, ReceiptText, Search, Sun, TrendingUp, Wallet as WalletIcon,
 } from "lucide-react";
-import { ApiError, api, currencies, emptyPlans, entryNames, type Account, type Currency, type Draft, type Entry, type Forecast, type User, type Wallet } from "@/lib/model";
+import { ApiError, api, currencies, emptyPlans, entryNames, type Account, type Currency, type Draft, type Entry, type Forecast, type Mutation, type User, type Wallet } from "@/lib/model";
 import { cents, dateLabel, dayKey, history, money, monthActivity } from "@/lib/money";
 import { enqueue, getRecord, getSession, replay, resolveQueue, setSession, synchronizeWallet } from "@/lib/offline";
 import { AccountRows, BalanceHistory, EntryAmount, EntryRows } from "./figures";
@@ -17,6 +17,7 @@ import { AddForm, Dialog } from "./forms";
 import { Scenario } from "./scenario";
 import { Reconciliation } from "./reconciliation";
 import { Work } from "./work";
+import { Paycheques } from "./paycheques";
 import { ForecastView } from "./future";
 
 const sessionKey = ["session"];
@@ -33,9 +34,22 @@ const futureViews = [
   { key: "chronos", label: "Chronos", icon: CalendarRange },
   { key: "multiverse", label: "Multiverse", icon: GitBranch },
 ] as const;
-type Destination = Page | typeof futureViews[number]["key"];
-const destinations = [...navigation, ...futureViews.slice(1)];
-const pageOf = (destination: Destination): Page => destination === "chronos" || destination === "multiverse" ? "future" : destination;
+// Work holds employers and shifts, and the paycheque review with statement import.
+const workViews = [
+  { key: "work", label: "Jobs", icon: BriefcaseBusiness },
+  { key: "paycheques", label: "Paycheques", icon: ReceiptText },
+] as const;
+type Destination = Page | typeof futureViews[number]["key"] | typeof workViews[number]["key"];
+const destinations = [...navigation, ...futureViews.slice(1), ...workViews.slice(1)];
+const pageOf = (destination: Destination): Page => destination === "chronos" || destination === "multiverse" ? "future" : destination === "paycheques" ? "work" : destination;
+const planChanges: Partial<Record<Mutation["kind"], string>> = {
+  employment: "Employment terms", shift: "Shifts", obligation: "Recurring bill", earning: "Irregular pay",
+  reconciliation: "Paycheque match", retire: "Removal", reverse: "Transaction reversal",
+};
+function pendingLabel(mutation: Mutation) {
+  if (mutation.statement) return `Pay statement for ${dateLabel(mutation.statement.payDate)}`;
+  return mutation.description ?? mutation.name ?? planChanges[mutation.kind] ?? "Change";
+}
 type Modal = "account" | "expense" | "command" | Entry | { account: Account };
 
 export function Workspace({ sampleAvailable }: { sampleAvailable: boolean }) {
@@ -314,7 +328,7 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
         {authExpired && <div className="notice" role="alert"><CircleAlert size={18} /><span>Sign in again to sync. Pending changes are saved on this device.</span><button className="text-button" onClick={signInAgain}>Sign in</button></div>}
         {cacheError && <div className="notice" role="alert"><CircleAlert size={18} /><span>Barya needs local storage to save changes on this device.</span></div>}
         {head?.issue && <div className="notice issue" role="alert"><CircleAlert size={18} /><div><strong>Review a pending change</strong>
-          <p>{head.mutation.description ?? head.mutation.name ?? "Transaction reversal"} · {head.issue.message}</p></div>
+          <p>{pendingLabel(head.mutation)} · {head.issue.message}</p></div>
           <div className="issue-actions">
             {head.issue.code === "version_conflict" && <button className="text-button" onClick={() => void review("retry")} disabled={cursorAhead}>Apply to latest ledger</button>}
             <button className="text-button" onClick={() => void review("discard")} disabled={cursorAhead}>Discard change</button>
@@ -331,6 +345,9 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
               {page === "wallet" && <button className="button button-outline" onClick={() => setModal("account")}><Plus size={17} /> Add account</button>}
             </div>
             {page === "future" && <nav className="subnav" aria-label="Future views">{futureViews.map(({ key, label, icon: Icon }) =>
+              <a key={key} href={`/workspace#${key}`} aria-current={destination === key ? "page" : undefined}
+                onClick={(event) => { event.preventDefault(); go(key); }}><Icon size={16} />{label}</a>)}</nav>}
+            {page === "work" && <nav className="subnav" aria-label="Work views">{workViews.map(({ key, label, icon: Icon }) =>
               <a key={key} href={`/workspace#${key}`} aria-current={destination === key ? "page" : undefined}
                 onClick={(event) => { event.preventDefault(); go(key); }}><Icon size={16} />{label}</a>)}</nav>}
             {page === "overview" && <>
@@ -368,7 +385,8 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
                 <EntryRows accounts={accounts} entries={visible} choose={chooseEntry} />
               </section>
             </div>}
-            {page === "work" && <Work plans={plans} accounts={accounts} forecast={forecast.data?.currency === "CAD" ? forecast.data : undefined}
+            {destination === "paycheques" && <Paycheques owner={user.id} wallet={wallet} submit={submit} offline={offline} />}
+            {destination === "work" && <Work plans={plans} accounts={accounts} forecast={forecast.data?.currency === "CAD" ? forecast.data : undefined}
               loading={forecast.isFetching} submit={submit} />}
             {destination === "future" && <ForecastView forecast={forecast.data} currency={currency} loading={forecast.isFetching} offline={offline || forecast.isError}
               horizon={horizon} setHorizon={setHorizon} acknowledge={acknowledge} obligations={plans.obligations}
@@ -383,7 +401,7 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
     </Dialog>}
     {modal === "command" && <Dialog title="Find in Barya" close={() => setModal(undefined)}>
       <div className="command-list"><label className="filter-box"><Search size={17} /><input autoFocus type="search" placeholder="Search transactions or go to a view" aria-label="Command search" value={commandFilter} onChange={(event) => setCommandFilter(event.target.value)} /></label>
-        {[...navigation, ...futureViews].filter(({ label }) => label.toLowerCase().includes(commandFilter.toLowerCase())).map(({ key, label, icon: Icon }) =>
+        {[...navigation, ...futureViews, ...workViews.slice(1)].filter(({ label }) => label.toLowerCase().includes(commandFilter.toLowerCase())).map(({ key, label, icon: Icon }) =>
           <button key={key} onClick={() => go(key)}><Icon size={18} />{label}<ArrowRight size={16} /></button>)}
         {wallet && commandFilter.trim() && <button onClick={() => { setFilter(commandFilter.trim()); setEntryFilter(""); go("wallet"); }}><Search size={18} />Search ledger for “{commandFilter.trim()}”<ArrowRight size={16} /></button>}
       </div>
