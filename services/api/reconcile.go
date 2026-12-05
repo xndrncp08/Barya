@@ -157,7 +157,14 @@ func scoreDeposits(expected int64, payDate time.Time, employer, account string, 
 		default:
 			c.Reasons = append(c.Reasons, fmt.Sprintf("Amount differs from the estimate by %s (%d.%02d%%)", wireMoney(difference), spread/100, spread%100))
 		}
-		c.Reasons = append(c.Reasons, fmt.Sprintf("Posted %d days from the expected pay date", offset))
+		switch offset {
+		case 0:
+			c.Reasons = append(c.Reasons, "Posted on the expected pay date")
+		case 1:
+			c.Reasons = append(c.Reasons, "Posted 1 day from the expected pay date")
+		default:
+			c.Reasons = append(c.Reasons, fmt.Sprintf("Posted %d days from the expected pay date", offset))
+		}
 		if named {
 			c.Score += 15
 			c.Reasons = append(c.Reasons, "Description names the employer")
@@ -190,6 +197,9 @@ func scoreDeposits(expected int64, payDate time.Time, employer, account string, 
 	slices.SortStableFunc(result, func(a, b depositCandidate) int {
 		return cmp.Or(cmp.Compare(b.Score, a.Score), cmp.Compare(strings.Join(a.EntryIDs, ","), strings.Join(b.EntryIDs, ",")))
 	})
+	if result == nil {
+		return []depositCandidate{}
+	}
 	return result[:min(len(result), 5)]
 }
 

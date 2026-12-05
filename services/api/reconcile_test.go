@@ -35,7 +35,7 @@ func TestDepositScoringExplainsEveryCandidate(t *testing.T) {
 	for _, c := range scoreDeposits(161473, pay, "Riverside Grocery", testID(9), deposits[:1], rejected) {
 		t.Fatalf("rejected deposit suggested %+v", c)
 	}
-	if len(scoreDeposits(161473, pay, "Riverside Grocery", testID(9), deposits[3:], nil)) != 0 {
+	if none := scoreDeposits(161473, pay, "Riverside Grocery", testID(9), deposits[3:], nil); none == nil || len(none) != 0 {
 		t.Fatal("a $99.99 refund matched a $1,614.73 paycheque")
 	}
 }
