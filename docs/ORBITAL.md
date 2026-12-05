@@ -131,4 +131,10 @@ The ledger table (`EntryRows`), event timeline (`EventRows`), native `<dialog>` 
 - *Cents* are always set in the Secondary colour; they shrink to 70% only from 22px figures up, where the smaller size stays legible.
 - *Reviewed and earlier forecasts* are drawn as a fine muted dotted line (`1 4`), distinct from hypothetical branches, which use the hypothetical hue with a dotted line and a per-branch dash pattern. Branches are named in the readout and table, never told apart by colour alone.
 - *View transitions* move panes by transform only, without fading, so automated contrast checks never sample a half-transparent frame.
-- *Charts* show 30 posted days joined to the projection on Today and Forecast; Chronos adds zoom levels and forecast-versus-actual.
+- *Today's chart* is a compact band from now to payday with the low point marked, inside the primary instrument; its readout appears only while scrubbing. The full trajectory belongs to Future's flight deck (30D, 90D and 1Y, with Multiverse's baseline for the year, branch overlays and forecast-versus-actual).
+- *Below Today's instrument* is a day-grouped agenda of the next 14 days (events and shifts together) beside a single log column: Sentinel findings, changes since the last visit, the month and accounts. On phones Today is the instrument, the band, the briefing and links.
+- *Value labels* sit in a 44–56px gutter left of the plot. *Event markers* show one marker per day with a count, binned by week when days fall closer than 8px.
+- *Versions* (rule sets, calculation and ledger versions) live in a provenance popover; people read "Alberta 2026 tables" and dates such as "Fri Nov 20", including inside server text.
+- *Citron in light appearance:* the current workspace is a citron cell in the rail, primary figures carry a citron underline, and selection bars, the pay-date mark and the low-point mark are citron with a dark outline.
+- *Content* is capped at 1440px and centred, with the top bar aligned to it.
+- *Type floor:* 12px for text and labels, 11px for uppercase unit tags.
