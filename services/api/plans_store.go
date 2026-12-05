@@ -14,7 +14,13 @@ type planError string
 
 func (e planError) Error() string { return string(e) }
 
-var planTables = map[string]string{"employment": "employments", "shift": "shifts", "obligation": "obligations", "earning": "earnings"}
+var planTables = map[string]string{"employment": "employments", "shift": "shifts", "obligation": "obligations", "earning": "earnings",
+	"reconciliation": "paycheque_links", "statement": "pay_statements"}
+
+func jsonText(value any) (string, error) {
+	data, err := json.Marshal(value)
+	return string(data), err
+}
 
 // employmentTerms is the stored document for terms that are lists or nested settings.
 type employmentTerms struct {
@@ -50,6 +56,10 @@ func postPlan(ctx context.Context, tx pgx.Tx, userID string, version int64, requ
 			values ($1, $2, $3, $4, $5, $6, $7::text::jsonb, $8, $9::text::date, $10, $11, $12)`,
 			userID, e.ID, version, e.Name, e.AccountID, e.PayType, string(terms), e.Frequency, e.PeriodEnd, e.PayDelayDays,
 			e.Province, e.Timezone)
+	case "reconciliation":
+		return postLink(ctx, tx, userID, version, request.Reconciliation)
+	case "statement":
+		return postStatement(ctx, tx, userID, version, request.Statement)
 	case "earning":
 		x := request.Earning
 		var current bool
@@ -159,7 +169,8 @@ func replaceCurrent(ctx context.Context, tx pgx.Tx, userID string, version int64
 
 // readPlans returns the plan records in effect at a wallet version.
 func readPlans(ctx context.Context, tx pgx.Tx, userID string, version int64) (plans, error) {
-	result := plans{Employments: []employment{}, Shifts: []shift{}, Obligations: []obligation{}, Earnings: []earning{}}
+	result := plans{Employments: []employment{}, Shifts: []shift{}, Obligations: []obligation{}, Earnings: []earning{},
+		Links: []paychequeLink{}, Statements: []payStatement{}}
 	rows, err := tx.Query(ctx, `
 		select id::text, name, account_id::text, pay_type, terms::text, frequency,
 			to_char(period_end, 'YYYY-MM-DD'), pay_delay_days, province, timezone
@@ -224,6 +235,34 @@ func readPlans(ctx context.Context, tx pgx.Tx, userID string, version int64) (pl
 		var x earning
 		err := row.Scan(&x.ID, &x.EmploymentID, &x.PayDate, &x.Kind, &x.Amount, &x.Description)
 		return x, err
+	})
+	if err != nil {
+		return plans{}, err
+	}
+	rows, err = tx.Query(ctx, `
+		select id::text, employment_id::text, to_char(period_end, 'YYYY-MM-DD'), decision, entry_ids::text[]
+		from barya.paycheque_links where `+validAt+` order by period_end, id`, userID, version)
+	if err != nil {
+		return plans{}, err
+	}
+	if result.Links, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (paychequeLink, error) {
+		var l paychequeLink
+		err := row.Scan(&l.ID, &l.EmploymentID, &l.PeriodEnd, &l.Decision, &l.EntryIDs)
+		return l, err
+	}); err != nil {
+		return plans{}, err
+	}
+	rows, err = tx.Query(ctx, `select figures::text from barya.pay_statements where `+validAt+` order by pay_date, id`, userID, version)
+	if err != nil {
+		return plans{}, err
+	}
+	result.Statements, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (payStatement, error) {
+		var text string
+		var p payStatement
+		if err := row.Scan(&text); err != nil {
+			return p, err
+		}
+		return p, json.Unmarshal([]byte(text), &p)
 	})
 	if err != nil {
 		return plans{}, err

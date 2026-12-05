@@ -81,7 +81,7 @@ func TestEstimatedPaychecksCarryYearToDateAndChangeWithShifts(t *testing.T) {
 		{ID: testID(911), EmploymentID: e.ID, Date: "2026-12-01", Start: "09:00", End: "17:30", BreakMinutes: 30},
 		{ID: testID(912), EmploymentID: "other", Date: "2026-12-02", Start: "09:00", End: "17:00"},
 	}
-	checks := estimatePaychecks(e, shifts, nil, civil("2027-01-31"), civil("2026-12-04"))
+	checks := estimatePaychecks(e, shifts, nil, nil, civil("2027-01-31"), civil("2026-12-04"))
 	var december paycheck
 	for _, check := range checks {
 		if check.PayDate == "2026-12-18" {
@@ -99,7 +99,7 @@ func TestEstimatedPaychecksCarryYearToDateAndChangeWithShifts(t *testing.T) {
 		t.Fatalf("2027 paycheck %+v", last)
 	}
 	e.Vacation = vacationTerms{Treatment: "per_cheque", Percent: "4.00"}
-	withVacation := estimatePaychecks(e, shifts[:1], nil, civil("2026-12-31"), civil("2026-12-04"))
+	withVacation := estimatePaychecks(e, shifts[:1], nil, nil, civil("2026-12-31"), civil("2026-12-04"))
 	for _, check := range withVacation {
 		if check.PayDate == "2026-12-18" && (check.Gross != "166.40" || check.VacationPay != "6.40") {
 			t.Fatalf("vacation pay %+v", check)
@@ -157,18 +157,18 @@ func TestHolidayPayFollowsAlbertaRules(t *testing.T) {
 		return paycheck{}
 	}
 	// Christmas falls on a normal work day and is not worked: the average daily wage is paid.
-	off := find(estimatePaychecks(e, shifts, nil, civil("2027-01-31"), civil("2026-12-04")), "2027-01-01")
+	off := find(estimatePaychecks(e, shifts, nil, nil, civil("2027-01-31"), civil("2026-12-04")), "2027-01-01")
 	if off.HolidayPay != "160.00" || len(off.Holidays) != 1 {
 		t.Fatalf("holiday not worked %+v", off)
 	}
 	// Working Christmas adds 1.5× for the hours worked on top of the average daily wage.
 	worked := append(shifts, shift{ID: testID(2400), EmploymentID: e.ID, Date: "2026-12-25", Start: "09:00", End: "13:00"})
-	on := find(estimatePaychecks(e, worked, nil, civil("2027-01-31"), civil("2026-12-04")), "2027-01-01")
+	on := find(estimatePaychecks(e, worked, nil, nil, civil("2027-01-31"), civil("2026-12-04")), "2027-01-01")
 	if on.HolidayPay != "200.00" || on.HolidayMinutes != 240 {
 		t.Fatalf("holiday worked %+v", on)
 	}
 	e.Holiday.Eligible = false
-	if none := find(estimatePaychecks(e, shifts, nil, civil("2027-01-31"), civil("2026-12-04")), "2027-01-01"); none.HolidayPay != "0.00" {
+	if none := find(estimatePaychecks(e, shifts, nil, nil, civil("2027-01-31"), civil("2026-12-04")), "2027-01-01"); none.HolidayPay != "0.00" {
 		t.Fatalf("ineligible holiday pay %s", none.HolidayPay)
 	}
 }
@@ -180,7 +180,7 @@ func TestSalaryRateChangesBonusesAndDeductions(t *testing.T) {
 	if err := e.validate(); err != nil {
 		t.Fatal(err)
 	}
-	checks := estimatePaychecks(e, nil, []earning{{EmploymentID: e.ID, PayDate: "2026-12-16", Kind: "bonus", Amount: "1000"}},
+	checks := estimatePaychecks(e, nil, []earning{{EmploymentID: e.ID, PayDate: "2026-12-16", Kind: "bonus", Amount: "1000"}}, nil,
 		civil("2026-12-31"), civil("2026-12-04"))
 	var before, after paycheck
 	for _, c := range checks {
@@ -224,7 +224,7 @@ func TestYearToDateSnapshotSupersedesEstimates(t *testing.T) {
 	e := testEmployment()
 	e.YTD = &ytdSnapshot{AsOf: "2026-11-30", Pensionable: "80000.00", CPP: "4230.45", CPP2: "216.00", EI: "1123.07"}
 	shifts := []shift{{ID: testID(3000), EmploymentID: e.ID, Date: "2026-12-01", Start: "09:00", End: "17:00"}}
-	for _, c := range estimatePaychecks(e, shifts, nil, civil("2026-12-31"), civil("2026-12-04")) {
+	for _, c := range estimatePaychecks(e, shifts, nil, nil, civil("2026-12-31"), civil("2026-12-04")) {
 		if c.PayDate == "2026-12-18" && (c.CPP != "0.00" || c.EI != "0.00" || c.CPP2 != "6.40") {
 			t.Fatalf("year-to-date maxima should stop base CPP and EI: %+v", c)
 		}

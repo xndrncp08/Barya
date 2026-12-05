@@ -165,6 +165,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/paycheques/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Estimated paycheques paid from 60 days before the anchor to 14 days after it, with their reconciliation status, ranked deposit candidates and any reviewed statement comparison. Candidates are never applied automatically. */
+        post: operations["reviewPaycheques"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/statements/parse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Reads text extracted on the device from an earning statement and returns candidate fields with their source line and confidence, plus arithmetic checks. Nothing is stored; import a reviewed statement with a statement mutation. */
+        post: operations["parseStatement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -225,6 +259,8 @@ export interface components {
         };
         /** @description Employment, shift and obligation records in effect at the wallet version. */
         Plans: {
+            links: components["schemas"]["PaychequeLink"][];
+            statements: components["schemas"]["PayStatement"][];
             earnings: components["schemas"]["Earning"][];
             employments: components["schemas"]["Employment"][];
             shifts: components["schemas"]["Shift"][];
@@ -400,7 +436,7 @@ export interface components {
             id: string;
             expectedVersion: number;
             /** @enum {string} */
-            kind: "account" | "expense" | "income" | "transfer" | "reverse" | "employment" | "shift" | "obligation" | "earning" | "retire";
+            kind: "account" | "expense" | "income" | "transfer" | "reverse" | "employment" | "shift" | "obligation" | "earning" | "reconciliation" | "statement" | "retire";
             name?: string;
             accountKind?: components["schemas"]["AccountKind"];
             currency?: components["schemas"]["Currency"];
@@ -419,12 +455,132 @@ export interface components {
             shifts?: components["schemas"]["Shift"][];
             obligation?: components["schemas"]["Obligation"];
             earning?: components["schemas"]["Earning"];
+            reconciliation?: components["schemas"]["PaychequeLink"];
+            statement?: components["schemas"]["PayStatement"];
             retire?: {
                 /** @enum {string} */
-                kind: "employment" | "shift" | "obligation" | "earning";
+                kind: "employment" | "shift" | "obligation" | "earning" | "reconciliation" | "statement";
                 /** Format: uuid */
                 id: string;
             };
+        };
+        /** @description The user's decision that deposits do or do not pay an estimated paycheque. A deposit can pay one paycheque, and a paycheque is matched once. Matched paycheques leave the forecast. */
+        PaychequeLink: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            employmentId: string;
+            /** Format: date */
+            periodEnd: string;
+            /** @enum {string} */
+            decision: "matched" | "rejected";
+            entryIds: string[];
+        };
+        /** @description Figures the user reviewed from an earning statement. Absent fields were not on the statement. */
+        PayStatement: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            employmentId: string;
+            /** @description SHA-256 of the extracted text */
+            documentHash?: string;
+            /** @enum {string} */
+            source: "pdf" | "image" | "manual";
+            /** Format: date */
+            periodStart?: string;
+            /** Format: date */
+            periodEnd: string;
+            /** Format: date */
+            payDate: string;
+            hours?: string;
+            gross: components["schemas"]["Amount"];
+            net: components["schemas"]["Amount"];
+            cpp?: components["schemas"]["Amount"];
+            cpp2?: components["schemas"]["Amount"];
+            ei?: components["schemas"]["Amount"];
+            federalTax?: components["schemas"]["Amount"];
+            provincialTax?: components["schemas"]["Amount"];
+            /** @description Combined tax when not split */
+            incomeTax?: components["schemas"]["Amount"];
+            otherDeductions?: components["schemas"]["Amount"];
+            /** @description Year-to-date figures as of the pay date; they supersede estimates for later cheques. */
+            ytd?: {
+                /** Format: date */
+                asOf: string;
+                pensionable: components["schemas"]["Amount"];
+                cpp: components["schemas"]["Amount"];
+                cpp2: components["schemas"]["Amount"];
+                ei: components["schemas"]["Amount"];
+            };
+        };
+        PaychequeReview: {
+            walletVersion: number;
+            /** Format: date */
+            anchorDate: string;
+            paycheques: {
+                /** Format: uuid */
+                employmentId: string;
+                employer: string;
+                /** Format: date */
+                periodStart: string;
+                /** Format: date */
+                periodEnd: string;
+                /** Format: date */
+                payDate: string;
+                expectedNet: components["schemas"]["Amount"];
+                /**
+                 * @description awaiting covers three days after the pay date; missing follows with no candidate deposit
+                 * @enum {string}
+                 */
+                status: "reconciled" | "candidates" | "upcoming" | "awaiting" | "missing";
+                link?: {
+                    /** Format: uuid */
+                    id: string;
+                    entryIds: string[];
+                    actual: components["schemas"]["Amount"];
+                    /** @description Actual minus expected */
+                    difference: components["schemas"]["Amount"];
+                };
+                statement?: {
+                    /** Format: uuid */
+                    statementId: string;
+                    lines: {
+                        name: string;
+                        expected: components["schemas"]["Amount"];
+                        statement: components["schemas"]["Amount"];
+                        /** @description Differs by more than $1.00 and 1% */
+                        flagged: boolean;
+                    }[];
+                };
+                candidates: {
+                    entryIds: string[];
+                    actual: components["schemas"]["Amount"];
+                    difference: components["schemas"]["Amount"];
+                    dayOffset: number;
+                    score: number;
+                    /** @enum {string} */
+                    confidence: "strong" | "possible";
+                    reasons: string[];
+                }[];
+            }[];
+        };
+        ParsedStatement: {
+            parser: string;
+            fields: {
+                /** @enum {string} */
+                name: "payDate" | "periodStart" | "periodEnd" | "hours" | "gross" | "cpp" | "cpp2" | "ei" | "federalTax" | "provincialTax" | "incomeTax" | "net";
+                value: string;
+                ytd?: string;
+                /** @enum {string} */
+                confidence: "high" | "medium" | "low";
+                line: number;
+                source: string;
+            }[];
+            checks: {
+                name: string;
+                passed: boolean;
+                detail: string;
+            }[];
         };
         ForecastRequest: {
             currency: components["schemas"]["Currency"];
@@ -870,6 +1026,61 @@ export interface operations {
                 };
             };
             409: components["responses"]["ApiError"];
+            default: components["responses"]["ApiError"];
+        };
+    };
+    reviewPaycheques: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date */
+                    anchorDate: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Paycheque reconciliation review */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaychequeReview"];
+                };
+            };
+            default: components["responses"]["ApiError"];
+        };
+    };
+    parseStatement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Parsed statement preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParsedStatement"];
+                };
+            };
             default: components["responses"]["ApiError"];
         };
     };

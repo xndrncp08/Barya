@@ -162,4 +162,79 @@ func TestShiftChangesPropagateToForecast(t *testing.T) {
 	if causes := multi.Comparison.Causes; len(causes) != 2 || causes[0].Summary != "Bonus on 2026-12-15" || causes[1].Summary != "Weekend Studio" {
 		t.Fatalf("causes %+v", causes)
 	}
+
+	// The Dec 18 deposit arrives: it is offered as a strong match, never applied automatically.
+	var expected forecastEvent
+	for _, event := range multi.Events {
+		if event.Kind == "paycheck" && event.SourceID == job && event.Date == "2026-12-18" {
+			expected = event
+		}
+	}
+	deposit := testID(760)
+	ok(submit("worker", 760, 7, fmt.Sprintf(`"kind":"income","accountId":%q,"description":"PAYROLL SYNTHETIC GROCER","amount":%q,"date":"2026-12-18"`,
+		account, expected.Amount)))
+	review := func() reviewResult {
+		t.Helper()
+		response := perform(h, http.MethodPost, "/v1/paycheques/review", "worker", `{"anchorDate":"2026-12-04"}`)
+		ok(response)
+		var result reviewResult
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	find := func(r reviewResult) paychequeReview {
+		for _, p := range r.Paycheques {
+			if p.EmploymentID == job && p.PayDate == "2026-12-18" {
+				return p
+			}
+		}
+		t.Fatalf("no Dec 18 paycheque in review %+v", r)
+		return paychequeReview{}
+	}
+	candidate := find(review())
+	if candidate.Status != "candidates" || candidate.Candidates[0].Confidence != "strong" || candidate.Candidates[0].EntryIDs[0] != deposit {
+		t.Fatalf("candidate %+v", candidate)
+	}
+	beforeLink := forecast("")
+	link := fmt.Sprintf(`"kind":"reconciliation","reconciliation":{"id":%q,"employmentId":%q,"periodEnd":%q,"decision":"matched","entryIds":[%q]}`,
+		testID(761), job, candidate.PeriodEnd, deposit)
+	ok(submit("worker", 761, 8, link))
+	if reviewed := find(review()); reviewed.Status != "reconciled" || reviewed.Link.Difference != "0.00" {
+		t.Fatalf("reconciled %+v", reviewed)
+	}
+	// The posted deposit stays as confirmed income and the estimate leaves the forecast: no double counting.
+	afterLink := forecast("")
+	for _, event := range afterLink.Events {
+		if event.Kind == "paycheck" && event.SourceID == job && event.Date == "2026-12-18" {
+			t.Fatalf("reconciled paycheque still forecast %+v", event)
+		}
+	}
+	if net, _ := moneyMinor(expected.Amount); must(moneyMinor(beforeLink.EndingBalance))-must(moneyMinor(afterLink.EndingBalance)) != net {
+		t.Fatalf("ending %s → %s should drop by the double-counted %s", beforeLink.EndingBalance, afterLink.EndingBalance, expected.Amount)
+	}
+	duplicate := strings.Replace(strings.Replace(link, testID(761), testID(762), 1), candidate.PeriodEnd, "2026-12-26", 1)
+	if response := submit("worker", 762, 9, duplicate); response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "already reconciled") {
+		t.Fatalf("deposit matched twice: %d %s", response.Code, response.Body.String())
+	}
+
+	// A reviewed statement is stored once; its year-to-date figures supersede estimates for later cheques.
+	statement := fmt.Sprintf(`"kind":"statement","statement":{"id":%q,"employmentId":%q,"documentHash":%q,"source":"pdf",
+		"periodEnd":"2026-12-12","payDate":"2026-12-18","gross":"320.00","net":%q,"cpp":"10.99",
+		"ytd":{"asOf":"2026-12-18","pensionable":"80000.00","cpp":"4230.45","cpp2":"200.00","ei":"1123.07"}}`,
+		testID(763), job, strings.Repeat("ab", 32), expected.Amount)
+	ok(submit("worker", 763, 9, statement))
+	again := strings.Replace(statement, testID(763), testID(764), 1)
+	if response := submit("worker", 764, 10, again); response.Code != http.StatusBadRequest {
+		t.Fatalf("duplicate statement %d", response.Code)
+	}
+	reviewed := find(review())
+	if reviewed.Statement == nil || reviewed.Statement.Lines[0].Name != "Gross pay" || reviewed.Statement.Lines[0].Flagged {
+		t.Fatalf("statement comparison %+v", reviewed.Statement)
+	}
+	for _, event := range forecast("").Events {
+		if event.Kind == "paycheck" && event.SourceID == job && event.Date > "2026-12-18" && event.Paycheck.CPP != "0.00" {
+			t.Fatalf("CPP after a maximum statement %+v", event.Paycheck)
+		}
+	}
 }

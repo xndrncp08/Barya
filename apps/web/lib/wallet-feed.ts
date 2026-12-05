@@ -54,6 +54,17 @@ const feed = z.object({
       id: identifier, employmentId: identifier, payDate: z.iso.date(), kind: z.enum(["bonus", "commission", "retroactive", "other"]),
       amount, description: z.string(),
     })),
+    links: z.array(z.object({
+      id: identifier, employmentId: identifier, periodEnd: z.iso.date(), decision: z.enum(["matched", "rejected"]),
+      entryIds: z.array(identifier).min(1).max(5),
+    })),
+    statements: z.array(z.object({
+      id: identifier, employmentId: identifier, documentHash: z.string().optional(), source: z.enum(["pdf", "image", "manual"]),
+      periodStart: z.iso.date().optional(), periodEnd: z.iso.date(), payDate: z.iso.date(), hours: amount.optional(),
+      gross: amount, net: amount, cpp: amount.optional(), cpp2: amount.optional(), ei: amount.optional(),
+      federalTax: amount.optional(), provincialTax: amount.optional(), incomeTax: amount.optional(), otherDeductions: amount.optional(),
+      ytd: z.object({ asOf: z.iso.date(), pensionable: amount, cpp: amount, cpp2: amount, ei: amount }).optional(),
+    })),
   }).optional(),
 });
 

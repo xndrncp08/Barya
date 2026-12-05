@@ -223,13 +223,20 @@ func forecastAt(ctx context.Context, tx pgx.Tx, userID string, input forecastReq
 	}
 
 	rules := map[string]bool{}
+	reconciled := map[string]bool{}
+	for _, link := range current.Links {
+		if link.Decision == "matched" {
+			reconciled[link.EmploymentID+":"+link.PeriodEnd] = true
+		}
+	}
 	for _, e := range current.Employments {
 		if cashCurrency[e.AccountID] != input.Currency {
 			continue
 		}
-		for _, check := range estimatePaychecks(e, current.Shifts, current.Earnings, end, anchor) {
+		for _, check := range estimatePaychecks(e, current.Shifts, current.Earnings, current.Statements, end, anchor) {
 			pay := civil(check.PayDate)
-			if !pay.After(anchor) || check.netMinor == 0 {
+			// A reconciled paycheque is already in the ledger; counting it again would double the income.
+			if !pay.After(anchor) || check.netMinor == 0 || reconciled[e.ID+":"+check.PeriodEnd] {
 				continue
 			}
 			rules[check.Rules] = true
@@ -376,6 +383,11 @@ func readCauses(ctx context.Context, tx pgx.Tx, userID string, from, to int64) (
 				from barya.shifts s where s.user_id = m.user_id and m.version in (s.valid_from, s.valid_to)),
 			(select o.name from barya.obligations o where o.user_id = m.user_id
 				and m.version in (o.valid_from, o.valid_to) order by o.valid_from desc limit 1),
+			(select case l.decision when 'matched' then 'Paycheque for period ending ' else 'Rejected match for period ending ' end
+				|| to_char(l.period_end, 'YYYY-MM-DD') from barya.paycheque_links l
+				where l.user_id = m.user_id and m.version in (l.valid_from, l.valid_to) order by l.valid_from desc limit 1),
+			(select 'Pay statement for ' || to_char(p.pay_date, 'YYYY-MM-DD') from barya.pay_statements p
+				where p.user_id = m.user_id and m.version in (p.valid_from, p.valid_to) order by p.valid_from desc limit 1),
 			(select initcap(x.kind) || ' on ' || to_char(x.pay_date, 'YYYY-MM-DD') from barya.earnings x
 				where x.user_id = m.user_id and m.version in (x.valid_from, x.valid_to) order by x.valid_from desc limit 1),
 			'')

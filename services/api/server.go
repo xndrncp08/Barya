@@ -21,6 +21,7 @@ type storage interface {
 	cashOpening(context.Context, string, string, string) (int64, int64, error)
 	accountBalanceAsOf(context.Context, string, string, string) (string, int64, int64, error)
 	forecast(context.Context, string, forecastRequest) (forecastResult, error)
+	reviewPaycheques(context.Context, string, string) (reviewResult, error)
 }
 
 type server struct {
@@ -42,6 +43,8 @@ func (s server) handler() http.Handler {
 	mux.HandleFunc("POST /v1/scenarios/preview", s.authorized(s.scenarios))
 	mux.HandleFunc("POST /v1/wallet/reconciliation/preview", s.authorized(s.reconcile))
 	mux.HandleFunc("POST /v1/forecast", s.authorized(s.forecast))
+	mux.HandleFunc("POST /v1/paycheques/review", s.authorized(s.reviewPaycheques))
+	mux.HandleFunc("POST /v1/statements/parse", s.authorized(s.parseStatement))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")

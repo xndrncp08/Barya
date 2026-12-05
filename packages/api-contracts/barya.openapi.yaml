@@ -162,6 +162,52 @@ paths:
               schema: {$ref: '#/components/schemas/Forecast'}
         '409': {$ref: '#/components/responses/ApiError'}
         default: {$ref: '#/components/responses/ApiError'}
+  /v1/paycheques/review:
+    post:
+      operationId: reviewPaycheques
+      description: >-
+        Estimated paycheques paid from 60 days before the anchor to 14 days after it, with their reconciliation
+        status, ranked deposit candidates and any reviewed statement comparison. Candidates are never applied
+        automatically.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [anchorDate]
+              properties:
+                anchorDate: {type: string, format: date}
+      responses:
+        '200':
+          description: Paycheque reconciliation review
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaychequeReview'}
+        default: {$ref: '#/components/responses/ApiError'}
+  /v1/statements/parse:
+    post:
+      operationId: parseStatement
+      description: >-
+        Reads text extracted on the device from an earning statement and returns candidate fields with their
+        source line and confidence, plus arithmetic checks. Nothing is stored; import a reviewed statement with a
+        statement mutation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: {type: string, maxLength: 60000}
+      responses:
+        '200':
+          description: Parsed statement preview
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ParsedStatement'}
+        default: {$ref: '#/components/responses/ApiError'}
 components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
@@ -241,8 +287,14 @@ components:
     Plans:
       type: object
       description: Employment, shift and obligation records in effect at the wallet version.
-      required: [employments, shifts, obligations, earnings]
+      required: [employments, shifts, obligations, earnings, links, statements]
       properties:
+        links:
+          type: array
+          items: {$ref: '#/components/schemas/PaychequeLink'}
+        statements:
+          type: array
+          items: {$ref: '#/components/schemas/PayStatement'}
         earnings:
           type: array
           items: {$ref: '#/components/schemas/Earning'}
@@ -405,7 +457,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         expectedVersion: {type: integer, minimum: 0}
-        kind: {type: string, enum: [account, expense, income, transfer, reverse, employment, shift, obligation, earning, retire]}
+        kind: {type: string, enum: [account, expense, income, transfer, reverse, employment, shift, obligation, earning, reconciliation, statement, retire]}
         name: {type: string}
         accountKind: {$ref: '#/components/schemas/AccountKind'}
         currency: {$ref: '#/components/schemas/Currency'}
@@ -424,12 +476,147 @@ components:
           items: {$ref: '#/components/schemas/Shift'}
         obligation: {$ref: '#/components/schemas/Obligation'}
         earning: {$ref: '#/components/schemas/Earning'}
+        reconciliation: {$ref: '#/components/schemas/PaychequeLink'}
+        statement: {$ref: '#/components/schemas/PayStatement'}
         retire:
           type: object
           required: [kind, id]
           properties:
-            kind: {type: string, enum: [employment, shift, obligation, earning]}
+            kind: {type: string, enum: [employment, shift, obligation, earning, reconciliation, statement]}
             id: {type: string, format: uuid}
+    PaychequeLink:
+      type: object
+      description: >-
+        The user's decision that deposits do or do not pay an estimated paycheque. A deposit can pay one
+        paycheque, and a paycheque is matched once. Matched paycheques leave the forecast.
+      required: [id, employmentId, periodEnd, decision, entryIds]
+      properties:
+        id: {type: string, format: uuid}
+        employmentId: {type: string, format: uuid}
+        periodEnd: {type: string, format: date}
+        decision: {type: string, enum: [matched, rejected]}
+        entryIds:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items: {type: string, format: uuid}
+    PayStatement:
+      type: object
+      description: Figures the user reviewed from an earning statement. Absent fields were not on the statement.
+      required: [id, employmentId, source, periodEnd, payDate, gross, net]
+      properties:
+        id: {type: string, format: uuid}
+        employmentId: {type: string, format: uuid}
+        documentHash: {type: string, pattern: '^[0-9a-f]{64}$', description: SHA-256 of the extracted text, for duplicate detection}
+        source: {type: string, enum: [pdf, image, manual]}
+        periodStart: {type: string, format: date}
+        periodEnd: {type: string, format: date}
+        payDate: {type: string, format: date}
+        hours: {type: string}
+        gross: {$ref: '#/components/schemas/Amount'}
+        net: {$ref: '#/components/schemas/Amount'}
+        cpp: {$ref: '#/components/schemas/Amount'}
+        cpp2: {$ref: '#/components/schemas/Amount'}
+        ei: {$ref: '#/components/schemas/Amount'}
+        federalTax: {$ref: '#/components/schemas/Amount'}
+        provincialTax: {$ref: '#/components/schemas/Amount'}
+        incomeTax: {allOf: [{$ref: '#/components/schemas/Amount'}], description: Combined tax when not split}
+        otherDeductions: {$ref: '#/components/schemas/Amount'}
+        ytd:
+          type: object
+          description: Year-to-date figures as of the pay date; they supersede estimates for later cheques.
+          required: [asOf, pensionable, cpp, cpp2, ei]
+          properties:
+            asOf: {type: string, format: date}
+            pensionable: {$ref: '#/components/schemas/Amount'}
+            cpp: {$ref: '#/components/schemas/Amount'}
+            cpp2: {$ref: '#/components/schemas/Amount'}
+            ei: {$ref: '#/components/schemas/Amount'}
+    PaychequeReview:
+      type: object
+      required: [walletVersion, anchorDate, paycheques]
+      properties:
+        walletVersion: {type: integer, minimum: 0}
+        anchorDate: {type: string, format: date}
+        paycheques:
+          type: array
+          items:
+            type: object
+            required: [employmentId, employer, periodStart, periodEnd, payDate, expectedNet, status, candidates]
+            properties:
+              employmentId: {type: string, format: uuid}
+              employer: {type: string}
+              periodStart: {type: string, format: date}
+              periodEnd: {type: string, format: date}
+              payDate: {type: string, format: date}
+              expectedNet: {$ref: '#/components/schemas/Amount'}
+              status:
+                type: string
+                enum: [reconciled, candidates, upcoming, awaiting, missing]
+                description: awaiting covers three days after the pay date; missing follows with no candidate deposit
+              link:
+                type: object
+                required: [id, entryIds, actual, difference]
+                properties:
+                  id: {type: string, format: uuid}
+                  entryIds: {type: array, items: {type: string, format: uuid}}
+                  actual: {$ref: '#/components/schemas/Amount'}
+                  difference: {allOf: [{$ref: '#/components/schemas/Amount'}], description: Actual minus expected}
+              statement:
+                type: object
+                required: [statementId, lines]
+                properties:
+                  statementId: {type: string, format: uuid}
+                  lines:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, expected, statement, flagged]
+                      properties:
+                        name: {type: string}
+                        expected: {$ref: '#/components/schemas/Amount'}
+                        statement: {$ref: '#/components/schemas/Amount'}
+                        flagged: {type: boolean, description: Differs by more than $1.00 and 1%}
+              candidates:
+                type: array
+                maxItems: 5
+                items:
+                  type: object
+                  required: [entryIds, actual, difference, dayOffset, score, confidence, reasons]
+                  properties:
+                    entryIds: {type: array, items: {type: string, format: uuid}}
+                    actual: {$ref: '#/components/schemas/Amount'}
+                    difference: {$ref: '#/components/schemas/Amount'}
+                    dayOffset: {type: integer}
+                    score: {type: integer}
+                    confidence: {type: string, enum: [strong, possible]}
+                    reasons: {type: array, items: {type: string}}
+    ParsedStatement:
+      type: object
+      required: [parser, fields, checks]
+      properties:
+        parser: {type: string}
+        fields:
+          type: array
+          items:
+            type: object
+            required: [name, value, confidence, line, source]
+            properties:
+              name: {type: string, enum: [payDate, periodStart, periodEnd, hours, gross, cpp, cpp2, ei, federalTax, provincialTax, incomeTax, net]}
+              value: {type: string}
+              ytd: {type: string}
+              confidence: {type: string, enum: [high, medium, low]}
+              line: {type: integer}
+              source: {type: string}
+        checks:
+          type: array
+          items:
+            type: object
+            required: [name, passed, detail]
+            properties:
+              name: {type: string}
+              passed: {type: boolean}
+              detail: {type: string}
     ForecastRequest:
       type: object
       required: [currency, anchorDate, days]

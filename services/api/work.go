@@ -108,10 +108,12 @@ type retirement struct {
 }
 
 type plans struct {
-	Employments []employment `json:"employments"`
-	Shifts      []shift      `json:"shifts"`
-	Obligations []obligation `json:"obligations"`
-	Earnings    []earning    `json:"earnings"`
+	Employments []employment    `json:"employments"`
+	Shifts      []shift         `json:"shifts"`
+	Obligations []obligation    `json:"obligations"`
+	Earnings    []earning       `json:"earnings"`
+	Links       []paychequeLink `json:"links"`
+	Statements  []payStatement  `json:"statements"`
 }
 
 func amountWithin(value string, low, high int64) (int64, bool) {
@@ -487,7 +489,7 @@ func claimOf(value string) *big.Rat {
 // estimatePaychecks returns estimated paycheques with pay dates from the start of yearOf's year through
 // to. Earlier periods in a calendar year accumulate CPP and EI year-to-date amounts unless a year-to-date
 // snapshot from a pay statement supersedes them.
-func estimatePaychecks(e employment, shifts []shift, earnings []earning, through time.Time, yearOf time.Time) []paycheck {
+func estimatePaychecks(e employment, shifts []shift, earnings []earning, statements []payStatement, through time.Time, yearOf time.Time) []paycheck {
 	location, err := time.LoadLocation(e.Timezone)
 	if err != nil || len(e.Rates) == 0 {
 		return nil
@@ -521,21 +523,35 @@ func estimatePaychecks(e employment, shifts []shift, earnings []earning, through
 	for adjustPayDate(period.payDate, e.PayDateRule).Before(jan1) {
 		period = e.periodContaining(period.end.AddDate(0, 0, 1))
 	}
+	// Year-to-date snapshots: the employment's entered figures and every reviewed statement that has them.
+	var snapshots []ytdSnapshot
+	if e.YTD != nil {
+		snapshots = append(snapshots, *e.YTD)
+	}
+	for _, p := range statements {
+		if p.EmploymentID == e.ID && p.YTD != nil {
+			snapshots = append(snapshots, *p.YTD)
+		}
+	}
+	slices.SortStableFunc(snapshots, func(a, b ytdSnapshot) int { return strings.Compare(a.AsOf, b.AsOf) })
 	var result []paycheck
 	ytd := payrollYTD{}
-	year, snapshotApplied := jan1.Year(), false
+	year, applied := jan1.Year(), ""
 	for {
 		payDate := adjustPayDate(period.payDate, e.PayDateRule)
 		if payDate.After(through) {
 			return result
 		}
 		if payDate.Year() != year {
-			year, ytd, snapshotApplied = payDate.Year(), payrollYTD{}, false
+			year, ytd = payDate.Year(), payrollYTD{}
 		}
-		if e.YTD != nil && !snapshotApplied && civil(e.YTD.AsOf).Year() == year && payDate.After(civil(e.YTD.AsOf)) {
-			ytd = payrollYTD{pensionable: must(moneyMinor(e.YTD.Pensionable)), cpp: must(moneyMinor(e.YTD.CPP)),
-				cpp2: must(moneyMinor(e.YTD.CPP2)), ei: must(moneyMinor(e.YTD.EI))}
-			snapshotApplied = true
+		// The latest snapshot dated before this pay date in the same year replaces running estimates.
+		for _, snap := range snapshots {
+			if snap.AsOf > applied && civil(snap.AsOf).Year() == year && payDate.After(civil(snap.AsOf)) {
+				ytd = payrollYTD{pensionable: must(moneyMinor(snap.Pensionable)), cpp: must(moneyMinor(snap.CPP)),
+					cpp2: must(moneyMinor(snap.CPP2)), ei: must(moneyMinor(snap.EI))}
+				applied = snap.AsOf
+			}
 		}
 		check := paycheck{EmploymentID: e.ID, PeriodStart: period.start.Format(time.DateOnly), PeriodEnd: period.end.Format(time.DateOnly),
 			ScheduledPayDate: period.payDate.Format(time.DateOnly), PayDate: payDate.Format(time.DateOnly),

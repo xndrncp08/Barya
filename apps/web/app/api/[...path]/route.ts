@@ -137,7 +137,8 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
     }
 
     if (!((path === "me" || path === "wallet" || path === "wallet/changes" || path === "wallet/feed") && !write) &&
-        !((path === "wallet/mutations" || path === "scenarios/preview" || path === "wallet/reconciliation/preview" || path === "forecast") && write)) {
+        !((path === "wallet/mutations" || path === "scenarios/preview" || path === "wallet/reconciliation/preview" || path === "forecast" ||
+          path === "paycheques/review" || path === "statements/parse") && write)) {
       return error("not_found", "This route is unavailable.", 404);
     }
     const owner = request.cookies.get(ownerCookie)?.value;
