@@ -389,6 +389,16 @@ func TestShiftChangesPropagateToForecast(t *testing.T) {
 	if len(current().Entries) != len(start.Entries)+3 {
 		t.Fatalf("Autopilot created ledger entries")
 	}
+	// A disabled rule can be previewed by name but never runs.
+	ok(submit("worker", 793, v+3, fmt.Sprintf(`"kind":"automation","automation":{"id":%q,"name":"Draft","enabled":false,
+		"trigger":{"kind":"transaction_recorded"},"conditions":[],"actions":[{"kind":"inbox_item","title":"Recorded"}]}`, testID(793))))
+	named := perform(h, http.MethodPost, "/v1/autopilot/run", "worker", fmt.Sprintf(`{"anchorDate":"2026-12-04","dryRun":true,"automationId":%q}`, testID(793)))
+	var draftPreview autopilotResult
+	_ = json.Unmarshal(named.Body.Bytes(), &draftPreview)
+	if len(draftPreview.Runs) == 0 || len(autopilot(false).Runs) != 0 {
+		t.Fatalf("disabled rule preview %d runs", len(draftPreview.Runs))
+	}
+	v++
 	forged := `"kind":"autopilot","runs":[{"id":"x","automationId":"y","status":"succeeded","records":[]}]`
 	if response := submit("worker", 792, v+3, forged); response.Code != http.StatusBadRequest {
 		t.Fatalf("a client wrote Autopilot runs directly: %d", response.Code)

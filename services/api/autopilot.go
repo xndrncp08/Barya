@@ -371,7 +371,7 @@ type forecaster func(days int) (forecastResult, error)
 
 // plan works out pending runs inside one read snapshot. Already-recorded runs are skipped, so each
 // (rule, event) pair executes once no matter how often or from how many devices Autopilot runs.
-func (s walletStore) planAutopilot(ctx context.Context, tx pgx.Tx, userID, anchor string, version int64, only string) ([]autopilotRun, autopilotState, error) {
+func (s walletStore) planAutopilot(ctx context.Context, tx pgx.Tx, userID, anchor string, version int64, only string, dryRun bool) ([]autopilotRun, autopilotState, error) {
 	state, err := readAutopilot(ctx, tx, userID, version)
 	if err != nil {
 		return nil, state, err
@@ -388,7 +388,9 @@ func (s walletStore) planAutopilot(ctx context.Context, tx pgx.Tx, userID, ancho
 	var pending []autopilotRun
 	evaluated := 0
 	for _, rule := range state.rules {
-		if !rule.Enabled || (only != "" && rule.ID != only) {
+		// A named rule can be previewed before it is enabled; only enabled rules ever write.
+		preview := dryRun && only != "" && rule.ID == only
+		if (!rule.Enabled && !preview) || (only != "" && rule.ID != only) {
 			continue
 		}
 		if evaluated++; evaluated > autopilotRules {
@@ -460,7 +462,7 @@ func (s walletStore) autopilot(ctx context.Context, userID, anchor string, dryRu
 			tx.Rollback(ctx)
 			return autopilotResult{}, err
 		}
-		runs, state, err := s.planAutopilot(ctx, tx, userID, anchor, version, only)
+		runs, state, err := s.planAutopilot(ctx, tx, userID, anchor, version, only, dryRun)
 		tx.Rollback(ctx)
 		if err != nil {
 			return autopilotResult{}, err

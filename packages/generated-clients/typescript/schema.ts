@@ -1546,7 +1546,7 @@ export interface operations {
                     dryRun?: boolean;
                     /**
                      * Format: uuid
-                     * @description Limit the run to one automation
+                     * @description Limit the run to one automation; with dryRun it previews that rule even while disabled
                      */
                     automationId?: string;
                 };
