@@ -264,6 +264,54 @@ final class WalletUITests: XCTestCase {
         XCTAssertTrue(after.plans.links.isEmpty)
     }
 
+    /// The simulator's calendar permission cannot be granted reliably from a test, so the app reads synthetic events.
+    @MainActor func testCalendarImportPreviewsThenQueuesShifts() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API to run this test.")
+        let token = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = address
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
+        app.launchEnvironment["BARYA_FAKE_CALENDAR"] = "1"
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
+        app.tabBars.buttons["Work"].tap()
+        XCTAssertTrue(scrolledTo(app, "Import from Calendar"), app.debugDescription)
+        app.buttons["Import from Calendar"].tap()
+
+        let calendar = app.switches["calendar-Synthetic Dayforce"]
+        XCTAssertTrue(calendar.waitForExistence(timeout: 5), app.debugDescription)
+        if calendar.value as? String != "1" { calendar.switches.firstMatch.exists ? calendar.switches.firstMatch.tap() : calendar.tap() }
+        XCTAssertEqual(calendar.value as? String, "1")
+        let preview = app.buttons["preview-calendar"]
+        XCTAssertTrue(scrolledTo(app, preview), app.debugDescription)
+        preview.tap()
+        XCTAssertTrue(scrolledTo(app, "another recorded or imported shift"), app.debugDescription)
+        XCTAssertTrue(element(app, containing: "all-day event was skipped").exists, app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Calendar Preview")
+        XCTAssertTrue(scrolledTo(app, "Overlaps"), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Calendar Preview Rows")
+
+        let importButton = app.buttons["import-calendar"]
+        XCTAssertTrue(scrolledTo(app, importButton, up: true), app.debugDescription)
+        importButton.tap()
+        XCTAssertTrue(element(app, containing: "shifts saved").waitForExistence(timeout: 5), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Calendar Imported")
+
+        var imported = 0
+        for _ in 0..<15 where imported < 3 {
+            let wallet: ShiftRecords = try await request(address, "/v1/wallet", token: token)
+            imported = wallet.plans.shifts.filter { $0.source == "calendar" }.count
+            if imported < 3 { try await Task.sleep(for: .seconds(1)) }
+        }
+        XCTAssertEqual(imported, 3)
+
+        // Previewing again finds nothing new: the stable identity makes re-import an upsert.
+        XCTAssertTrue(scrolledTo(app, preview, up: true), app.debugDescription)
+        preview.tap()
+        XCTAssertTrue(scrolledTo(app, "Nothing to import"), app.debugDescription)
+    }
+
     private func request<Result: Decodable>(_ address: String, _ path: String, token: String, body: [String: Any]? = nil) async throws -> Result {
         var request = URLRequest(url: try XCTUnwrap(URL(string: address + path)))
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -277,10 +325,10 @@ final class WalletUITests: XCTestCase {
         return try JSONDecoder().decode(Result.self, from: data)
     }
 
-    @MainActor private func scrolledTo(_ app: XCUIApplication, _ target: XCUIElement) -> Bool {
+    @MainActor private func scrolledTo(_ app: XCUIApplication, _ target: XCUIElement, up: Bool = false) -> Bool {
         for _ in 0..<8 {
             if target.waitForExistence(timeout: 2) && target.isHittable { return true }
-            app.swipeUp()
+            if up { app.swipeDown() } else { app.swipeUp() }
         }
         return target.waitForExistence(timeout: 2)
     }
@@ -300,7 +348,7 @@ final class WalletUITests: XCTestCase {
         if back.exists { back.tap() } else { app.navigationBars.buttons.element(boundBy: 0).tap() }
     }
 
-    private func element(_ app: XCUIApplication, containing text: String) -> XCUIElement {
+    @MainActor private func element(_ app: XCUIApplication, containing text: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
@@ -330,6 +378,11 @@ final class WalletUITests: XCTestCase {
         let shifts: [Shift]
     }
     private struct WalletRecords: Decodable { let version: Int; let accounts: [AccountRecord] }
+    private struct ShiftRecords: Decodable {
+        struct Plans: Decodable { let shifts: [Shift] }
+        struct Shift: Decodable { let source: String }
+        let plans: Plans
+    }
     private struct ReviewRecords: Decodable {
         struct Item: Decodable { let payDate, expectedNet, status: String }
         let paycheques: [Item]

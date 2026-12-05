@@ -31,6 +31,7 @@ struct WorkView: View {
         .navigationDestination(item: $route) { route in
             switch route {
             case .review: PaychequeReviewView(store: store)
+            case .calendar: CalendarImportView(store: store, employmentId: employment?.id)
             }
         }
         .toolbar {
@@ -86,6 +87,7 @@ struct WorkView: View {
                 paycheques(employment)
                 Section("Pay records") {
                     Button("Review paycheques", systemImage: "checklist") { route = .review }
+                    Button("Import from Calendar", systemImage: "calendar.badge.plus") { route = .calendar }
                 }
             } else {
                 Section {
@@ -269,7 +271,7 @@ struct WorkView: View {
 
 /// Destinations inside Work, reachable from its rows and from other parts of the app.
 enum WorkRoute: Hashable {
-    case review
+    case review, calendar
 }
 
 struct PendingBadge: View {

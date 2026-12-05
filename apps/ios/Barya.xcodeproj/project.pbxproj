@@ -8,8 +8,10 @@
 
 /* Begin PBXBuildFile section */
 		1A9B92AFBEB4265FA40225C2 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 387CB616A4A7828FA8A4D12A /* Assets.xcassets */; };
+		1EA933D6484CB0830EA85E16 /* CalendarSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21893FBB64EAACCEF753A3E8 /* CalendarSync.swift */; };
 		2936CFEAA333683E14A15470 /* WalletTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A7175CFA49C513A1DFDE9A9 /* WalletTests.swift */; };
 		2D1977FE7F4C3116D9A7C5E2 /* FutureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B944195EC5360F1AE0F4B0D4 /* FutureView.swift */; };
+		3605D502DC21259B5D257461 /* CalendarImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21C9A54F4759CA26C0747E26 /* CalendarImportView.swift */; };
 		3E594C9D24292789CDAE8928 /* libsqlite3.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 9C3A9274A6935B4CFFAC0D19 /* libsqlite3.tbd */; };
 		5457E9780FA0F2B9B074A6DF /* Scenarios.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3CF9B2795CB64A0EF94F6C8 /* Scenarios.swift */; };
 		5614F2F4DED568B5C7544AA0 /* ReconciliationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9205F2692D2EFA4EF9F1DFA4 /* ReconciliationView.swift */; };
@@ -22,6 +24,7 @@
 		AD0AEFA241D59FC0EC6038B1 /* Wallet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8D8316A51873E0D92B7775B /* Wallet.swift */; };
 		B2D139E150778ADD458E5C8C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AA828656E972249592629AA7 /* PrivacyInfo.xcprivacy */; };
 		B3CF657CE8EBA7A990C415F7 /* WalletTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01F2991524B98B9E7537008D /* WalletTabs.swift */; };
+		B428D2BE8092C1F408F849C0 /* CalendarImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFCC054AA1943DBD06FD264B /* CalendarImportTests.swift */; };
 		C3AD8ADB7106DFA19AC7F353 /* WorkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD3A8B1E20885B1617B35EC6 /* WorkView.swift */; };
 		CDDB8D17579A33BB776A6116 /* SecureWallet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF927DD8B1C78525EBF16A39 /* SecureWallet.swift */; };
 		D14ED0D86BA472736D555D30 /* BaryaTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = E22E62157021A91E2B4C5047 /* BaryaTokens.swift */; };
@@ -54,6 +57,8 @@
 		04D16BC8F65366DCD920320A /* ChronosView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChronosView.swift; sourceTree = "<group>"; };
 		08D9CC4B51056DA375827324 /* LedgerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerView.swift; sourceTree = "<group>"; };
 		178C9973C8D0CBE08ED435CF /* MutationForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MutationForm.swift; sourceTree = "<group>"; };
+		21893FBB64EAACCEF753A3E8 /* CalendarSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarSync.swift; sourceTree = "<group>"; };
+		21C9A54F4759CA26C0747E26 /* CalendarImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarImportView.swift; sourceTree = "<group>"; };
 		2B7A55A6ACEF3DF3500B300E /* BaryaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaryaApp.swift; sourceTree = "<group>"; };
 		387CB616A4A7828FA8A4D12A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		4B7A30584EB8891DD32DBB61 /* Dashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dashboard.swift; sourceTree = "<group>"; };
@@ -77,6 +82,7 @@
 		E22E62157021A91E2B4C5047 /* BaryaTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaryaTokens.swift; sourceTree = "<group>"; };
 		E80F71B160944708076CBDF1 /* API.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = API.swift; sourceTree = "<group>"; };
 		ECAE1911472CADD7D63A5974 /* ScenarioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScenarioView.swift; sourceTree = "<group>"; };
+		FFCC054AA1943DBD06FD264B /* CalendarImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarImportTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -117,6 +123,7 @@
 		3F1D05F75FA76C0F95454D32 /* BaryaTests */ = {
 			isa = PBXGroup;
 			children = (
+				FFCC054AA1943DBD06FD264B /* CalendarImportTests.swift */,
 				9A7175CFA49C513A1DFDE9A9 /* WalletTests.swift */,
 			);
 			path = BaryaTests;
@@ -162,6 +169,8 @@
 				E80F71B160944708076CBDF1 /* API.swift */,
 				387CB616A4A7828FA8A4D12A /* Assets.xcassets */,
 				2B7A55A6ACEF3DF3500B300E /* BaryaApp.swift */,
+				21C9A54F4759CA26C0747E26 /* CalendarImportView.swift */,
+				21893FBB64EAACCEF753A3E8 /* CalendarSync.swift */,
 				04D16BC8F65366DCD920320A /* ChronosView.swift */,
 				4B7A30584EB8891DD32DBB61 /* Dashboard.swift */,
 				B944195EC5360F1AE0F4B0D4 /* FutureView.swift */,
@@ -292,6 +301,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B428D2BE8092C1F408F849C0 /* CalendarImportTests.swift in Sources */,
 				2936CFEAA333683E14A15470 /* WalletTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -311,6 +321,8 @@
 				7E0601A9883DDEC151D645DE /* API.swift in Sources */,
 				D75828D88BF89053EA1323E9 /* BaryaApp.swift in Sources */,
 				D14ED0D86BA472736D555D30 /* BaryaTokens.swift in Sources */,
+				3605D502DC21259B5D257461 /* CalendarImportView.swift in Sources */,
+				1EA933D6484CB0830EA85E16 /* CalendarSync.swift in Sources */,
 				E96BE466FE184B636D588164 /* ChronosView.swift in Sources */,
 				7332902DD7FB14FCED86DCE9 /* Dashboard.swift in Sources */,
 				2D1977FE7F4C3116D9A7C5E2 /* FutureView.swift in Sources */,

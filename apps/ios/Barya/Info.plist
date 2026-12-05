@@ -20,6 +20,9 @@
  <key>UISupportedInterfaceOrientations~ipad</key><array>
   <string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string>
  </array>
+ <key>NSCalendarsFullAccessUsageDescription</key><string>Barya reads the calendars you choose, such as a work schedule, to record your shifts and estimate pay. It never changes your events.</string>
+ <key>BGTaskSchedulerPermittedIdentifiers</key><array><string>com.barya.ios.calendar-refresh</string></array>
+ <key>UIBackgroundModes</key><array><string>fetch</string></array>
  <key>NSFaceIDUsageDescription</key><string>Use Face ID to unlock your Barya wallet on this device.</string>
 </dict>
 </plist>

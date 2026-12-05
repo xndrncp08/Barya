@@ -40,22 +40,44 @@ struct BaryaApp: App {
             }
             .onChange(of: phase) { _, value in
                 if value == .background, deviceLockEnabled { locked = true }
+                if value == .background { CalendarSync.scheduleBackgroundRefresh(store: store) }
             }
             .onChange(of: deviceLockEnabled) { _, enabled in
                 if enabled && phase == .active { locked = false }
             }
             .task(id: phase) {
                 guard phase == .active else { return }
+                var calendarChecked = false
                 while !Task.isCancelled {
                     if !deviceLockEnabled || !locked {
                         await store.start()
                         await store.sync()
+                        // A linked calendar is checked once each time Barya becomes active, after the wallet is current.
+                        if !calendarChecked, store.connection == .current {
+                            calendarChecked = true
+                            CalendarSync.refresh(store: store)
+                            await store.sync()
+                        }
                     }
                     do { try await Task.sleep(for: .seconds(2)) }
                     catch { return }
                 }
             }
         }
+        .backgroundTask(.appRefresh(CalendarSync.refreshTaskID)) {
+            await refreshInBackground()
+        }
+    }
+
+    /// Opportunistic refresh; iOS decides whether and when it runs.
+    private func refreshInBackground() async {
+        await store.start()
+        await store.sync()
+        if store.connection == .current {
+            CalendarSync.refresh(store: store)
+            await store.sync()
+        }
+        CalendarSync.scheduleBackgroundRefresh(store: store)
     }
 
     private func unlock() async {
