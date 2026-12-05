@@ -354,6 +354,12 @@ struct WalletTests {
         let item = try #require(review.paycheques.first)
         #expect(item.status == .candidates && item.link == nil && item.candidates.first?.confidence == .strong)
         #expect(item.statement?.lines.first?.flagged == true)
+        let empty = try JSONDecoder().decode(PaychequeReview.self, from: Data("""
+            {"walletVersion":31,"anchorDate":"2026-12-05","paycheques":[{"employmentId":"0b9a2c4d-1e3f-4a5b-8c7d-6e5f4a3b2c1d",
+            "employer":"Synthetic Grocer","periodStart":"2026-11-29","periodEnd":"2026-12-12","payDate":"2026-12-18",
+            "expectedNet":"700.00","status":"upcoming","candidates":null}]}
+            """.utf8))
+        #expect(empty.paycheques.first?.candidates.isEmpty == true && empty.paycheques.first?.status == .upcoming)
         let parsed = try JSONDecoder().decode(ParsedStatement.self, from: Data("""
             {"parser":"statement-text-v1","fields":[{"name":"net","value":"1103.64","ytd":"20500.00","confidence":"high",
             "line":11,"source":"Net Pay 1,103.64 20,500.00"}],"checks":[{"name":"Pay date","passed":false,"detail":"Missing"}]}

@@ -175,6 +175,25 @@ struct PaychequeReview: Decodable {
         let link: Link?
         let statement: Comparison?
         let candidates: [Candidate]
+
+        private enum CodingKeys: String, CodingKey {
+            case employmentId, employer, periodStart, periodEnd, payDate, expectedNet, status, link, statement, candidates
+        }
+
+        init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            employmentId = try c.decode(UUID.self, forKey: .employmentId)
+            employer = try c.decode(String.self, forKey: .employer)
+            periodStart = try c.decode(String.self, forKey: .periodStart)
+            periodEnd = try c.decode(String.self, forKey: .periodEnd)
+            payDate = try c.decode(String.self, forKey: .payDate)
+            expectedNet = try c.decode(String.self, forKey: .expectedNet)
+            status = try c.decode(Status.self, forKey: .status)
+            link = try c.decodeIfPresent(Link.self, forKey: .link)
+            statement = try c.decodeIfPresent(Comparison.self, forKey: .statement)
+            // The API sends null rather than an empty list when no deposit is near the pay date.
+            candidates = try c.decodeIfPresent([Candidate].self, forKey: .candidates) ?? []
+        }
     }
 
     enum Status: String, Decodable {
