@@ -22,10 +22,21 @@ begin
         raise exception 'Versioned tables without the revision trigger: %', missing;
     end if;
 
-    if has_table_privilege('barya_api', 'barya.pay_statements', 'delete')
-        or has_column_privilege('barya_api', 'barya.pay_statements', 'figures', 'update')
-        or has_column_privilege('barya_api', 'barya.paycheque_links', 'entry_ids', 'update') then
-        raise exception 'The runtime role can rewrite reconciliation history';
+    -- On every versioned table the runtime role may only insert, read and set valid_to.
+    select string_agg(c.relname || '.' || a.attname, ', ') into missing
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+    where n.nspname = 'barya' and c.relkind = 'r'
+        and exists (select 1 from pg_attribute v where v.attrelid = c.oid and v.attname = 'valid_to')
+        and a.attname <> 'valid_to' and has_column_privilege('barya_api', c.oid, a.attnum, 'update');
+    if missing is not null then
+        raise exception 'The runtime role can rewrite versioned history: %', missing;
+    end if;
+    select string_agg(c.relname, ', ') into missing
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'barya' and c.relkind = 'r' and has_table_privilege('barya_api', c.oid, 'delete');
+    if missing is not null then
+        raise exception 'The runtime role can delete from: %', missing;
     end if;
 end;
 $$;

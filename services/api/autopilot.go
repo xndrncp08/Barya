@@ -117,8 +117,8 @@ func (a *automation) validate() error {
 				return errors.New("reserve bills due within 1 to 31 days")
 			}
 		case "categorize":
-			if !safeLabel(act.Category, 40) {
-				return errors.New("name the category")
+			if !safeLabel(act.Category, 40) || a.Trigger.Kind != "transaction_recorded" {
+				return errors.New("categorize recorded transactions, and name the category")
 			}
 		case "inbox_item", "notify":
 			if !safeLabel(act.Title, 120) {
@@ -198,18 +198,20 @@ func readAutopilot(ctx context.Context, tx pgx.Tx, userID string, version int64)
 
 // triggers lists the events for a rule from its start revision through version. Autopilot's own
 // records are never trigger inputs, so a rule cannot trigger itself or another rule in a loop.
-func triggers(ctx context.Context, tx pgx.Tx, userID string, rule automation, version int64, anchor string) ([]triggerEvent, error) {
+func triggers(ctx context.Context, tx pgx.Tx, userID string, rule automation, version int64, anchor string, project forecaster) ([]triggerEvent, error) {
 	var events []triggerEvent
 	switch rule.Trigger.Kind {
 	case "transaction_recorded", "paycheque_reconciled":
 		query := `select j.id::text, j.description, j.amount_minor, to_char(j.effective_on, 'YYYY-MM-DD')
 			from barya.journal j join barya.mutations m using (user_id, id)
-			where j.user_id = $1 and m.version > $2 and m.version <= $3 and j.kind in ('expense', 'income')`
+			where j.user_id = $1 and m.version > $2 and m.version <= $3 and j.kind in ('expense', 'income')
+			order by m.version limit 500`
 		if rule.Trigger.Kind == "paycheque_reconciled" {
 			query = `select l.id::text || ':' || l.valid_from, 'Paycheque for period ending ' || to_char(l.period_end, 'YYYY-MM-DD'),
 				(select coalesce(sum(j.amount_minor), 0) from barya.journal j where j.user_id = l.user_id and j.id = any(l.entry_ids)),
 				to_char(l.period_end, 'YYYY-MM-DD')
-				from barya.paycheque_links l where l.user_id = $1 and l.valid_from > $2 and l.valid_from <= $3 and l.decision = 'matched'`
+				from barya.paycheque_links l where l.user_id = $1 and l.valid_from > $2 and l.valid_from <= $3 and l.decision = 'matched'
+				order by l.valid_from limit 500`
 		}
 		rows, err := tx.Query(ctx, query, userID, rule.Since, version)
 		if err != nil {
@@ -228,7 +230,8 @@ func triggers(ctx context.Context, tx pgx.Tx, userID string, rule automation, ve
 		return events, err
 	case "shift_changed":
 		rows, err := tx.Query(ctx, `select distinct m.version from barya.mutations m where m.user_id = $1 and m.version > $2 and m.version <= $3
-			and m.kind in ('shift', 'retire') and exists (select 1 from barya.shifts s where s.user_id = m.user_id and m.version in (s.valid_from, s.valid_to))`,
+			and m.kind in ('shift', 'retire') and exists (select 1 from barya.shifts s where s.user_id = m.user_id and m.version in (s.valid_from, s.valid_to))
+			order by m.version limit 500`,
 			userID, rule.Since, version)
 		if err != nil {
 			return nil, err
@@ -239,8 +242,7 @@ func triggers(ctx context.Context, tx pgx.Tx, userID string, rule automation, ve
 		}
 		return events, err
 	}
-	days := max(rule.Trigger.Days, 7)
-	forecast, err := forecastAt(ctx, tx, userID, forecastRequest{Currency: "CAD", AnchorDate: anchor, Days: days}, version)
+	forecast, err := project(max(rule.Trigger.Days, 7))
 	if err != nil {
 		return nil, err
 	}
@@ -259,7 +261,8 @@ func triggers(ctx context.Context, tx pgx.Tx, userID string, rule automation, ve
 					date = p.Date
 				}
 			}
-			events = append(events, triggerEvent{Key: "balance_below:" + rule.Trigger.Threshold + ":" + date,
+			// One episode per threshold and month, so a shortfall that moves by a day does not fire again.
+			events = append(events, triggerEvent{Key: "balance_below:" + rule.Trigger.Threshold + ":" + date[:7],
 				Description: "Projected cash falls to " + forecast.LowestBalance, Amount: lowest, Date: date})
 		}
 	case "savings_milestone":
@@ -295,7 +298,7 @@ func (c automationCheck) matches(e triggerEvent) bool {
 
 // execute performs a rule's actions for one event. A failure is recorded on the run so it can be
 // retried; nothing partial is kept.
-func execute(ctx context.Context, tx pgx.Tx, userID string, rule automation, event triggerEvent, version int64, anchor string) autopilotRun {
+func execute(rule automation, event triggerEvent, version int64, anchor string, project forecaster) autopilotRun {
 	run := autopilotRun{ID: runID(rule.ID, event.Key), AutomationID: rule.ID, Automation: rule.Name, TriggerKey: event.Key,
 		Trigger: event.Description, Status: "succeeded", Records: []autopilotRecord{}, Revision: version}
 	for _, act := range rule.Actions {
@@ -308,7 +311,7 @@ func execute(ctx context.Context, tx pgx.Tx, userID string, rule automation, eve
 			run.Records = append(run.Records, autopilotRecord{Kind: "allocation", Envelope: act.Envelope, Amount: wireMoney(amount),
 				Detail: "Set aside from " + event.Description})
 		case "reserve_bills":
-			forecast, err := forecastAt(ctx, tx, userID, forecastRequest{Currency: "CAD", AnchorDate: anchor, Days: max(act.Days, 7)}, version)
+			forecast, err := project(max(act.Days, 7))
 			if err != nil {
 				run.Status, run.Error, run.Records = "failed", "the forecast was unavailable", []autopilotRecord{}
 				return run
@@ -358,7 +361,13 @@ type envelope struct {
 	Amount string `json:"amount"`
 }
 
-const autopilotLimit = 100
+const (
+	autopilotLimit = 100
+	autopilotRules = 25
+)
+
+// forecaster returns a CAD projection of the given length; one run computes each length once.
+type forecaster func(days int) (forecastResult, error)
 
 // plan works out pending runs inside one read snapshot. Already-recorded runs are skipped, so each
 // (rule, event) pair executes once no matter how often or from how many devices Autopilot runs.
@@ -367,12 +376,25 @@ func (s walletStore) planAutopilot(ctx context.Context, tx pgx.Tx, userID, ancho
 	if err != nil {
 		return nil, state, err
 	}
+	projections := map[int]forecastResult{}
+	project := func(days int) (forecastResult, error) {
+		if cached, ok := projections[days]; ok {
+			return cached, nil
+		}
+		result, err := forecastAt(ctx, tx, userID, forecastRequest{Currency: "CAD", AnchorDate: anchor, Days: days}, version)
+		projections[days] = result
+		return result, err
+	}
 	var pending []autopilotRun
+	evaluated := 0
 	for _, rule := range state.rules {
 		if !rule.Enabled || (only != "" && rule.ID != only) {
 			continue
 		}
-		events, err := triggers(ctx, tx, userID, rule, version, anchor)
+		if evaluated++; evaluated > autopilotRules {
+			break
+		}
+		events, err := triggers(ctx, tx, userID, rule, version, anchor, project)
 		if err != nil {
 			return nil, state, err
 		}
@@ -381,7 +403,7 @@ func (s walletStore) planAutopilot(ctx context.Context, tx pgx.Tx, userID, ancho
 				continue
 			}
 			if !slices.ContainsFunc(rule.Conditions, func(c automationCheck) bool { return !c.matches(event) }) {
-				pending = append(pending, execute(ctx, tx, userID, rule, event, version, anchor))
+				pending = append(pending, execute(rule, event, version, anchor, project))
 			}
 			if len(pending) >= autopilotLimit {
 				return pending, state, nil
@@ -452,7 +474,8 @@ func (s walletStore) autopilot(ctx context.Context, userID, anchor string, dryRu
 			keys = append(keys, run.ID)
 		}
 		expected := version
-		request := mutation{ID: runID("batch", strings.Join(keys, ",")), ExpectedVersion: &expected, Kind: "autopilot", Runs: runs}
+		// The batch identity includes the revision: a retried failure at a later revision is a new request.
+		request := mutation{ID: runID("batch", fmt.Sprintf("%d:%s", version, strings.Join(keys, ","))), ExpectedVersion: &expected, Kind: "autopilot", Runs: runs}
 		if _, err := s.apply(ctx, userID, request, 0); err != nil {
 			if errors.Is(err, errVersionConflict) && attempt < 2 {
 				continue // another device wrote first; replan against the new revision

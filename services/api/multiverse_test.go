@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestLoanAmortization(t *testing.T) {
 	// $20,000 at 6% for 60 months is the textbook $386.66 monthly payment.
@@ -33,5 +36,25 @@ func TestScenarioChangesValidate(t *testing.T) {
 		if err := c.validate(); err == nil {
 			t.Errorf("accepted %+v", c)
 		}
+	}
+}
+
+func TestScenarioOverlaysStayBounded(t *testing.T) {
+	anchor, end := civil("2026-12-04"), civil("2027-12-04")
+	in := forecastInputs{plans: plans{Employments: []employment{testEmployment()}}, cashCurrency: map[string]string{testID(901): "CAD"}}
+	ancient := []scenarioChange{{Kind: "weekly_shifts", Date: "0001-01-01", EmploymentID: testID(900), Weekdays: []int{0, 1, 2, 3, 4, 5, 6}, Start: "09:00", End: "17:00"}}
+	shaped, _, _, err := overlay(in, ancient, "CAD", anchor, end)
+	// From five weeks before the anchor year through the horizon (about 740 days), not two thousand years.
+	if err != nil || len(shaped.plans.Shifts) > 740 {
+		t.Fatalf("pattern produced %d shifts (%v)", len(shaped.plans.Shifts), err)
+	}
+	loan := []scenarioChange{{Kind: "loan", Date: "2027-01-31", Amount: "1200", DownPayment: "0", AnnualRate: "0", TermMonths: 3, Description: "Desk"}}
+	_, events, _, _ := overlay(in, loan, "CAD", anchor, end)
+	var dates []string
+	for _, e := range events {
+		dates = append(dates, e.Date)
+	}
+	if strings.Join(dates, ",") != "2027-01-31,2027-02-28,2027-03-31,2027-04-30" {
+		t.Fatalf("loan payment dates %v", dates)
 	}
 }

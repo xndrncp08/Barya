@@ -65,6 +65,7 @@ type authenticator struct {
 	address   clientAddress
 	signIns   *limiter
 	accounts  *limiter
+	targets   *limiter
 	refreshes *limiter
 }
 
@@ -89,7 +90,10 @@ func (a authenticator) hosting(secretKey, proxySecret string, trustedHops int, v
 		a.keys = newKeySet(a.client, a.baseURL)
 	}
 	a.signIns = newLimiter(10, 5*time.Minute, time.Now)
+	// Per email and address, so a stranger cannot lock someone out; a looser per-email ceiling still
+	// slows guessing spread across many addresses.
 	a.accounts = newLimiter(5, 5*time.Minute, time.Now)
+	a.targets = newLimiter(30, 5*time.Minute, time.Now)
 	a.refreshes = newLimiter(30, 5*time.Minute, time.Now)
 	return a, nil
 }
@@ -155,9 +159,10 @@ func (a authenticator) exchange(ctx context.Context, input sessionRequest, clien
 	if a.signIns != nil {
 		var allowed bool
 		if input.RefreshToken != "" {
-			allowed = a.refreshes.allow(clientIP)
+			allowed = a.refreshes.allow(limitKey(clientIP))
 		} else {
-			allowed = a.signIns.allow(clientIP) && a.accounts.allow(strings.ToLower(input.Email))
+			email := strings.ToLower(input.Email)
+			allowed = a.signIns.allow(limitKey(clientIP)) && a.accounts.allow(email+"|"+limitKey(clientIP)) && a.targets.allow(email)
 		}
 		if !allowed {
 			return session{}, errAuthLimited

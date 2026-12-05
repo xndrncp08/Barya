@@ -257,7 +257,13 @@ func overlay(base forecastInputs, changes []scenarioChange, currency string, anc
 					})
 					continue
 				}
-				for d := civil(c.Date); !d.After(last); d = d.AddDate(0, 0, 1) {
+				// Shifts before the anchor year only matter for year-to-date amounts, so the pattern starts no
+				// earlier than five weeks before January 1 of the anchor year.
+				first := civil(c.Date)
+				if floor := time.Date(anchor.Year(), 1, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, -35); first.Before(floor) {
+					first = floor
+				}
+				for d := first; !d.After(last); d = d.AddDate(0, 0, 1) {
 					if days[d.Weekday()] {
 						in.plans.Shifts = append(in.plans.Shifts, shift{ID: key + d.Format(time.DateOnly), EmploymentID: c.EmploymentID,
 							Date: d.Format(time.DateOnly), Start: c.Start, End: c.End, BreakMinutes: c.BreakMinutes, Source: "manual"})
@@ -271,7 +277,10 @@ func overlay(base forecastInputs, changes []scenarioChange, currency string, anc
 			monthly := new(big.Rat).Quo(rat(c.AnnualRate), big.NewRat(1200, 1))
 			debt[c.Date] += balance
 			for m, pay := range loanPayments(balance, c.AnnualRate, c.TermMonths) {
-				due := civil(c.Date).AddDate(0, m+1, 0).Format(time.DateOnly)
+				// Monthly payments keep the purchase day, falling on the last day of shorter months.
+				start := civil(c.Date)
+				month := time.Date(start.Year(), start.Month()+time.Month(m+1), 1, 0, 0, 0, 0, time.UTC)
+				due := month.AddDate(0, 0, min(start.Day(), month.AddDate(0, 1, -1).Day())-1).Format(time.DateOnly)
 				interest := roundCents(mul(cents(balance), monthly))
 				balance -= pay - interest
 				event(due, -pay, label+" payment", fmt.Sprintf("%s:%d", key, m), true)
@@ -298,8 +307,9 @@ func overlay(base forecastInputs, changes []scenarioChange, currency string, anc
 	return in, events, debt, nil
 }
 
-// branchMetrics summarize one projected branch. Runway is how many days the ending cash would cover
-// spending at the recent 90-day posted rate plus the branch's own recurring outflows, with no income.
+// branchMetrics summarize one projected branch. Runway is how many days the ending cash would cover,
+// with no income, the greater of the recent 90-day posted spending rate and planned bills, plus the
+// branch's hypothetical recurring costs and loan payments.
 type branchMetrics struct {
 	EndingBalance  string `json:"endingBalance"`
 	LowestBalance  string `json:"lowestBalance"`
@@ -315,7 +325,7 @@ type branchMetrics struct {
 
 func summarize(in forecastInputs, result forecastResult, debt map[string]int64) branchMetrics {
 	m := branchMetrics{EndingBalance: result.EndingBalance, LowestBalance: result.LowestBalance, FirstShortfall: result.FirstShortfall}
-	var income, outflow, planned int64
+	var income, outflow, planned, hypothetical int64
 	for _, p := range result.Points {
 		if strings.HasPrefix(p.Balance, "-") {
 			m.ShortfallDays++
@@ -326,7 +336,10 @@ func summarize(in forecastInputs, result forecastResult, debt map[string]int64) 
 			income += e.minor
 		} else {
 			outflow -= e.minor
-			if e.Kind == "obligation" || e.recurring {
+			switch {
+			case e.recurring:
+				hypothetical -= e.minor
+			case e.Kind == "obligation":
 				planned -= e.minor
 			}
 		}
@@ -338,8 +351,9 @@ func summarize(in forecastInputs, result forecastResult, debt map[string]int64) 
 		}
 	}
 	days := int64(len(result.Points))
-	// Posted spending already includes bills the user paid, so planned outflows count only beyond it.
-	daily := max(in.recentOutflow/90, planned/days)
+	// Posted spending already includes bills the user paid, so planned bills count only beyond it;
+	// hypothetical commitments are new and always add.
+	daily := max(in.recentOutflow/90, planned/days) + hypothetical/days
 	if daily > 0 && result.ending > 0 {
 		m.RunwayDays = int(result.ending / daily)
 	}

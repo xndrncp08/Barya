@@ -67,8 +67,9 @@ func postLink(ctx context.Context, tx pgx.Tx, userID string, version int64, l *p
 	if l.Decision == "matched" {
 		var conflict string
 		err := tx.QueryRow(ctx, `select case when employment_id = $3 and period_end = $4::text::date then 'paycheque' else 'deposit' end
-			from barya.paycheque_links where user_id = $1 and valid_to is null and decision = 'matched' and id <> $2
-			and ((employment_id = $3 and period_end = $4::text::date) or entry_ids && $5::uuid[]) limit 1`,
+			from barya.paycheque_links l where user_id = $1 and valid_to is null and decision = 'matched' and id <> $2
+			and ((employment_id = $3 and period_end = $4::text::date) or entry_ids && $5::uuid[])
+			and not exists (select 1 from barya.journal r where r.user_id = l.user_id and r.reversal_of = any(l.entry_ids)) limit 1`,
 			userID, l.ID, l.EmploymentID, l.PeriodEnd, l.EntryIDs).Scan(&conflict)
 		if err == nil {
 			return planError(fmt.Sprintf("this %s is already reconciled; undo that match first", conflict))

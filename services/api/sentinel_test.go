@@ -18,7 +18,14 @@ func TestSentinelRulesExplainWithoutOverclaiming(t *testing.T) {
 		{ID: testID(7), Kind: "reversal", ReversalOf: testID(6), Date: "2026-11-21", Amount: "90.00", Description: "Reversal"},
 		expense(8, "2026-11-22", "Refunded", "90.00"),
 	}
+	for i := range 300 {
+		in.entries = append(in.entries, expense(1000+i, "2026-11-25", "Vending", "2.00"))
+	}
 	duplicates := duplicateCharges(in)
+	if len(duplicates) != 2 || !strings.Contains(duplicates[0].Title, "300 Vending charges") || len(duplicates[0].Records) != 6 {
+		t.Fatalf("grouped duplicates %+v", duplicates)
+	}
+	duplicates = duplicates[1:]
 	if len(duplicates) != 1 || duplicates[0].Confidence != "possible" || !strings.Contains(duplicates[0].Limitations, "not an indication of fraud") {
 		t.Fatalf("duplicates %+v", duplicates)
 	}

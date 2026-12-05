@@ -145,8 +145,13 @@ func postPlan(ctx context.Context, tx pgx.Tx, userID string, version int64, requ
 			values ($1, $2, $3, $4, $5, $6, $7, $8::text::date, $9::text::date)`,
 			userID, o.ID, version, o.Name, o.AccountID, amount, o.Cadence, o.FirstDue, ends)
 	default:
+		// Retiring an automation may only close automation settings, never runs or preferences.
+		scope := ""
+		if request.Retire.Kind == "automation" {
+			scope = " and kind = 'automation'"
+		}
 		tag, err := tx.Exec(ctx, fmt.Sprintf(`update barya.%s set valid_to = $3
-			where user_id = $1 and id = $2 and valid_to is null`, planTables[request.Retire.Kind]),
+			where user_id = $1 and id = $2 and valid_to is null%s`, planTables[request.Retire.Kind], scope),
 			userID, request.Retire.ID, version)
 		if err == nil && tag.RowsAffected() == 0 {
 			return errNotFound
@@ -252,7 +257,11 @@ func readPlans(ctx context.Context, tx pgx.Tx, userID string, version int64) (pl
 	}
 	rows, err = tx.Query(ctx, `
 		select id::text, employment_id::text, to_char(period_end, 'YYYY-MM-DD'), decision, entry_ids::text[]
-		from barya.paycheque_links where `+validAt+` order by period_end, id`, userID, version)
+		from barya.paycheque_links l where `+validAt+`
+			-- A match whose deposit was later reversed no longer pays the paycheque.
+			and not (decision = 'matched' and exists (select 1 from barya.journal r join barya.mutations rm using (user_id, id)
+				where r.user_id = l.user_id and r.reversal_of = any(l.entry_ids) and rm.version <= $2))
+		order by period_end, id`, userID, version)
 	if err != nil {
 		return plans{}, err
 	}

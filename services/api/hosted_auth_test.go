@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -129,7 +130,7 @@ func TestSessionsForwardEachClientAndLimitAbuse(t *testing.T) {
 	signIn := func(email, ip string, spoof string) int {
 		r := httptest.NewRequest(http.MethodPost, "/v1/session", strings.NewReader(fmt.Sprintf(`{"email":%q,"password":"synthetic"}`, email)))
 		r.Header.Set("Content-Type", "application/json")
-		r.RemoteAddr = ip + ":51000"
+		r.RemoteAddr = net.JoinHostPort(ip, "51000")
 		if spoof != "" {
 			r.Header.Set("X-Forwarded-For", spoof)
 		}
@@ -158,13 +159,29 @@ func TestSessionsForwardEachClientAndLimitAbuse(t *testing.T) {
 	if code := signIn("spoof@example.test", "203.0.113.9", "198.51.100.1"); code != http.StatusTooManyRequests || forwarded["198.51.100.1"] != 0 {
 		t.Fatalf("spoofed header: %d %v", code, forwarded)
 	}
-	// One account guessed from many addresses is limited per email.
-	codes := []int{}
-	for i := range 7 {
-		codes = append(codes, signIn("target@example.test", fmt.Sprintf("198.51.100.%d", 10+i), ""))
+	// A stranger guessing one account cannot lock its owner out from the owner's own address.
+	attacker := []int{}
+	for range 6 {
+		attacker = append(attacker, signIn("victim@example.test", "198.51.100.7", ""))
 	}
-	if codes[4] != http.StatusOK || codes[5] != http.StatusTooManyRequests {
-		t.Fatalf("per-account limit %v", codes)
+	if attacker[4] != http.StatusOK || attacker[5] != http.StatusTooManyRequests || signIn("victim@example.test", "192.0.2.200", "") != http.StatusOK {
+		t.Fatalf("lockout resistance %v", attacker)
+	}
+	// Guessing spread across many addresses still meets a per-email ceiling of 30 attempts.
+	spread := []int{}
+	for i := range 32 {
+		spread = append(spread, signIn("target@example.test", fmt.Sprintf("198.18.%d.%d", i/200, 10+i%200), ""))
+	}
+	if spread[29] != http.StatusOK || spread[30] != http.StatusTooManyRequests {
+		t.Fatalf("per-email ceiling %v", spread)
+	}
+	// One IPv6 /64 is one client for limiting purposes.
+	v6 := []int{}
+	for i := range 11 {
+		v6 = append(v6, signIn(fmt.Sprintf("v6-%d@example.test", i), fmt.Sprintf("2001:db8:1:2::%x", i+1), ""))
+	}
+	if v6[9] != http.StatusOK || v6[10] != http.StatusTooManyRequests {
+		t.Fatalf("IPv6 /64 grouping %v", v6)
 	}
 
 	// The web proxy's signed client address is honoured only with a valid, fresh proof.

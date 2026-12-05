@@ -26,6 +26,7 @@ type keySet struct {
 	url      string
 	issuer   string
 	mu       sync.Mutex
+	fetching sync.Mutex
 	keys     map[string]crypto.PublicKey
 	fetched  time.Time
 	attempts time.Time
@@ -75,25 +76,67 @@ func (k jwk) publicKey() (crypto.PublicKey, bool) {
 	return nil, false
 }
 
-// key returns the signing key for kid, refreshing the set at most every 30 seconds for unknown IDs
-// and every 10 minutes otherwise, so rotated keys are picked up without letting tokens force fetches.
+// key returns the signing key for kid. Fresh keys are served without locking out other requests;
+// fetches run outside the state lock, one at a time, at most every 30 seconds for unknown IDs and
+// every 10 minutes otherwise. A failed refresh keeps serving the cached key.
 func (s *keySet) key(ctx context.Context, kid string) (crypto.PublicKey, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	key, known := s.keys[kid]
+	fresh := known && s.now().Sub(s.fetched) < 10*time.Minute
+	s.mu.Unlock()
+	if fresh {
+		return key, nil
+	}
+	if known {
+		if !s.fetching.TryLock() {
+			return key, nil // another request is refreshing; the cached key is still valid
+		}
+	} else {
+		s.fetching.Lock()
+	}
+	defer s.fetching.Unlock()
+
+	s.mu.Lock()
 	now := s.now()
-	if key, ok := s.keys[kid]; ok && now.Sub(s.fetched) < 10*time.Minute {
+	key, known = s.keys[kid]
+	if known && now.Sub(s.fetched) < 10*time.Minute {
+		s.mu.Unlock()
 		return key, nil
 	}
 	if now.Sub(s.attempts) < 30*time.Second {
-		if key, ok := s.keys[kid]; ok {
+		empty := s.keys != nil && len(s.keys) == 0
+		s.mu.Unlock()
+		switch {
+		case known:
 			return key, nil
-		}
-		if s.keys != nil && len(s.keys) == 0 {
+		case empty:
 			return nil, errNoSigningKeys
 		}
 		return nil, errUnauthorized
 	}
 	s.attempts = now
+	s.mu.Unlock()
+
+	keys, err := s.fetch(ctx)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err != nil && !errors.Is(err, errNoSigningKeys) {
+		if known {
+			return key, nil
+		}
+		return nil, err
+	}
+	s.keys, s.fetched = keys, now
+	if len(s.keys) == 0 {
+		return nil, errNoSigningKeys
+	}
+	if key, ok := s.keys[kid]; ok {
+		return key, nil
+	}
+	return nil, errUnauthorized
+}
+
+func (s *keySet) fetch(ctx context.Context) (map[string]crypto.PublicKey, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, s.url, nil)
 	if err != nil {
 		return nil, errAuthUnavailable
@@ -103,27 +146,20 @@ func (s *keySet) key(ctx context.Context, kid string) (crypto.PublicKey, error) 
 		return nil, errAuthUnavailable
 	}
 	defer response.Body.Close()
-	var set struct{ Keys []jwk }
 	if response.StatusCode == http.StatusNotFound {
-		s.keys = map[string]crypto.PublicKey{}
-		return nil, errNoSigningKeys
+		return map[string]crypto.PublicKey{}, errNoSigningKeys
 	}
+	var set struct{ Keys []jwk }
 	if response.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&set) != nil {
 		return nil, errAuthUnavailable
 	}
-	s.keys, s.fetched = map[string]crypto.PublicKey{}, now
+	keys := map[string]crypto.PublicKey{}
 	for _, item := range set.Keys {
 		if key, ok := item.publicKey(); ok && item.Kid != "" {
-			s.keys[item.Kid] = key
+			keys[item.Kid] = key
 		}
 	}
-	if len(s.keys) == 0 {
-		return nil, errNoSigningKeys
-	}
-	if key, ok := s.keys[kid]; ok {
-		return key, nil
-	}
-	return nil, errUnauthorized
+	return keys, nil
 }
 
 type accessClaims struct {

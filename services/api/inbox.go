@@ -38,6 +38,15 @@ func postSetting(ctx context.Context, tx pgx.Tx, userID string, version int64, k
 	if err != nil {
 		return err
 	}
+	// Settings share one ID space; a record may only replace one of its own kind.
+	var existing string
+	err = tx.QueryRow(ctx, `select kind from barya.settings where user_id = $1 and id = $2 and valid_to is null`, userID, id).Scan(&existing)
+	if err == nil && existing != kind {
+		return planError("that identifier belongs to another kind of record")
+	}
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
 	return replaceCurrent(ctx, tx, userID, version, "settings", id, `
 		insert into barya.settings (user_id, id, valid_from, kind, definition) values ($1, $2, $3, $4, $5::text::jsonb)`,
 		userID, id, version, kind, definition)

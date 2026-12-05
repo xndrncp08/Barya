@@ -31,6 +31,16 @@ func proxyProof(secret []byte, ip, timestamp string) string {
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
+// limitKey groups IPv6 addresses by their /64, the block one subscriber typically controls.
+func limitKey(ip string) string {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil || !addr.Is6() || addr.Is4In6() {
+		return ip
+	}
+	prefix, _ := addr.Prefix(64)
+	return prefix.String()
+}
+
 func (c clientAddress) of(r *http.Request) string {
 	if len(c.proxySecret) > 0 {
 		ip, stamp, proof := r.Header.Get("X-Barya-Client-IP"), r.Header.Get("X-Barya-Client-Time"), r.Header.Get("X-Barya-Client-Proof")
@@ -67,6 +77,7 @@ type limiter struct {
 	capacity float64
 	refill   float64 // tokens per second
 	buckets  map[string]*bucket
+	swept    time.Time
 	now      func() time.Time
 }
 
@@ -83,12 +94,17 @@ func (l *limiter) allow(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
-	if len(l.buckets) > 50_000 {
-		// Bound memory under a spray of distinct keys; full buckets carry no state worth keeping.
+	if len(l.buckets) > 50_000 && now.Sub(l.swept) > time.Minute {
+		// Bound memory under a spray of distinct keys: drop refilled buckets at most once a minute,
+		// and if that is not enough, start over (limits briefly reset rather than memory growing).
+		l.swept = now
 		for k, b := range l.buckets {
 			if now.Sub(b.seen).Seconds()*l.refill+b.tokens >= l.capacity {
 				delete(l.buckets, k)
 			}
+		}
+		if len(l.buckets) > 100_000 {
+			clear(l.buckets)
 		}
 	}
 	b, ok := l.buckets[key]

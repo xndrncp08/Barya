@@ -17,7 +17,11 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-const sentinelVersion = "sentinel-v1"
+const (
+	sentinelVersion    = "sentinel-v1"
+	maxFindingsPerRule = 20
+	maxCachedUsers     = 10_000
+)
 
 type findingRecord struct {
 	Kind        string `json:"kind"`
@@ -128,11 +132,11 @@ type sentinelRule struct {
 
 var (
 	ledgerKinds   = []string{"account", "expense", "income", "transfer", "reverse"}
-	planKinds     = []string{"employment", "shift", "obligation", "earning", "reconciliation", "statement"}
+	planKinds     = []string{"employment", "shift", "obligation", "earning", "reconciliation", "statement", "retire"}
 	sentinelRules = map[string]sentinelRule{
 		"missing_paycheque":     {append(slices.Clone(planKinds), "income", "reverse"), missingPaycheques},
 		"payroll_discrepancy":   {append(slices.Clone(planKinds), "income", "reverse"), payrollDiscrepancies},
-		"cash_shortfall":        {append(slices.Clone(ledgerKinds), planKinds...), cashShortfalls},
+		"cash_shortfall":        {append(append(slices.Clone(ledgerKinds), planKinds...), "preferences"), cashShortfalls},
 		"duplicate_charge":      {ledgerKinds, duplicateCharges},
 		"subscription_increase": {ledgerKinds, subscriptionIncreases},
 		"large_recurring":       {append(slices.Clone(ledgerKinds), planKinds...), largeRecurring},
@@ -229,7 +233,8 @@ func cashShortfalls(in sentinelInput) []finding {
 		title, severity = fmt.Sprintf("Cash is projected to fall below %s on %s", wireMoney(threshold), date), "warning"
 	}
 	return []finding{{
-		Fingerprint: "cash_shortfall:" + f.Currency + ":" + date, Rule: "cash_shortfall", Severity: severity, Title: title,
+		// The month, not the day, identifies the episode, so a shifted date does not reopen a dismissed finding.
+		Fingerprint: "cash_shortfall:" + f.Currency + ":" + wireMoney(threshold) + ":" + date[:7], Rule: "cash_shortfall", Severity: severity, Title: title,
 		Why:    fmt.Sprintf("The lowest projected balance in the next %d days is %s.", len(f.Points), f.LowestBalance),
 		Impact: f.LowestBalance, Confidence: "likely",
 		Limitations: "Projections combine posted entries, estimated pay and planned bills; unplanned spending or changed shifts will move the date.",
@@ -268,26 +273,49 @@ func liveExpenses(in sentinelInput) []entry {
 	return result
 }
 
+// duplicateCharges groups identical charges (same account, amount and merchant) posted within three
+// days of each other in the last 45 days. Each group is one finding, however many charges it holds.
 func duplicateCharges(in sentinelInput) []finding {
-	expenses := liveExpenses(in)
-	var result []finding
 	recent := in.anchor.AddDate(0, 0, -45).Format(time.DateOnly)
-	for i, a := range expenses {
-		for _, b := range expenses[i+1:] {
-			if a.Date < recent || b.AccountID != a.AccountID || b.Amount != a.Amount || merchant(b.Description) != merchant(a.Description) ||
-				dayCount(civil(a.Date), civil(b.Date)) > 3 {
-				continue
-			}
-			result = append(result, finding{
-				Fingerprint: "duplicate_charge:" + a.ID + ":" + b.ID, Rule: "duplicate_charge", Severity: "warning",
-				Title:  fmt.Sprintf("Possible duplicate: two %s charges of %s", a.Description, a.Amount),
-				Why:    "Identical charges from the same merchant within a few days are sometimes billed twice in error.",
-				Impact: "-" + a.Amount, Confidence: "possible",
-				Limitations: "Repeat purchases are common. Check the statement before contacting the merchant; this is not an indication of fraud.",
-				Records:     []findingRecord{{Kind: "entry", ID: a.ID, Date: a.Date, Description: a.Description, Amount: a.Amount}, {Kind: "entry", ID: b.ID, Date: b.Date, Description: b.Description, Amount: b.Amount}},
-				Actions:     []findingAction{{"review_entry", "Review the charges"}, {"dismiss", "Both are correct"}},
-			})
+	var expenses []entry
+	for _, e := range liveExpenses(in) {
+		if e.Date >= recent {
+			expenses = append(expenses, e)
 		}
+	}
+	var result []finding
+	grouped := map[string]bool{}
+	for i, a := range expenses {
+		if grouped[a.ID] {
+			continue
+		}
+		group := []entry{a}
+		for _, b := range expenses[i+1:] {
+			if dayCount(civil(group[len(group)-1].Date), civil(b.Date)) > 3 {
+				break
+			}
+			if b.AccountID == a.AccountID && b.Amount == a.Amount && merchant(b.Description) == merchant(a.Description) {
+				group = append(group, b)
+				grouped[b.ID] = true
+			}
+		}
+		if len(group) < 2 {
+			continue
+		}
+		records := make([]findingRecord, 0, min(len(group), 6))
+		for _, e := range group[:min(len(group), 6)] {
+			records = append(records, findingRecord{Kind: "entry", ID: e.ID, Date: e.Date, Description: e.Description, Amount: e.Amount})
+		}
+		extra := must(moneyMinor(a.Amount)) * int64(len(group)-1)
+		result = append(result, finding{
+			Fingerprint: "duplicate_charge:" + a.ID + ":" + group[len(group)-1].ID, Rule: "duplicate_charge", Severity: "warning",
+			Title:  fmt.Sprintf("Possible duplicate: %d %s charges of %s", len(group), a.Description, a.Amount),
+			Why:    "Identical charges from the same merchant within a few days are sometimes billed more than once in error.",
+			Impact: "-" + wireMoney(extra), Confidence: "possible",
+			Limitations: "Repeat purchases are common. Check the statement before contacting the merchant; this is not an indication of fraud.",
+			Records:     records,
+			Actions:     []findingAction{{"review_entry", "Review the charges"}, {"dismiss", "These are correct"}},
+		})
 	}
 	return result
 }
@@ -554,9 +582,14 @@ func (s walletStore) sentinel(ctx context.Context, userID, anchorDate string) ([
 			continue
 		}
 		runs++
-		results[name] = rule.run(in)
+		found := rule.run(in)
+		results[name] = found[:min(len(found), maxFindingsPerRule)]
 	}
 	sentinelResults.mu.Lock()
+	if len(sentinelResults.entries) >= maxCachedUsers {
+		// The cache is an optimisation; dropping it only means the next evaluation runs every rule.
+		clear(sentinelResults.entries)
+	}
 	sentinelResults.entries[userID] = cachedRun{version: version, anchor: anchorDate, results: results}
 	sentinelResults.runs += runs
 	sentinelResults.mu.Unlock()

@@ -335,7 +335,7 @@ func (o *obligation) validate() error {
 
 func (r *retirement) validate() error {
 	r.ID = strings.ToLower(r.ID)
-	if !uuidPattern.MatchString(r.ID) || planTables[r.Kind] == "" {
+	if !uuidPattern.MatchString(r.ID) || planTables[r.Kind] == "" || r.Kind == "settings" {
 		return errors.New("choose an employment, shift, obligation or earning to remove")
 	}
 	return nil
@@ -529,6 +529,7 @@ func estimatePaychecks(e employment, shifts []shift, earnings []earning, stateme
 		normal[time.Weekday(d)] = true
 	}
 
+	holidayPaid := map[time.Time]*big.Rat{}
 	jan1 := time.Date(yearOf.Year(), 1, 1, 0, 0, 0, 0, time.UTC)
 	period := e.periodContaining(jan1.AddDate(0, 0, -e.PayDelayDays-7))
 	for adjustPayDate(period.payDate, e.PayDateRule).Before(jan1) {
@@ -594,22 +595,29 @@ func estimatePaychecks(e employment, shifts []shift, earnings []earning, stateme
 			// (5% of wages, holiday pay and vacation pay in the four preceding weeks) is added when the
 			// holiday falls on a normal work day.
 			workedThere := worked[day].regular
+			paid := new(big.Rat)
 			if workedThere > 0 {
-				holidayPay.Add(holidayPay, mul(e.rateOn(day), big.NewRat(int64(workedThere), 120)))
+				paid.Add(paid, mul(e.rateOn(day), big.NewRat(int64(workedThere), 120)))
 				check.HolidayMinutes += workedThere
 			}
 			if normal[day.Weekday()] {
+				// Wages, general holiday pay and vacation pay (paid or accrued) earned in the four weeks before.
 				prior := new(big.Rat)
 				for back := day.AddDate(0, 0, -28); back.Before(day); back = back.AddDate(0, 0, 1) {
 					if wages[back] != nil {
 						prior.Add(prior, wages[back])
 					}
+					if holidayPaid[back] != nil {
+						prior.Add(prior, holidayPaid[back])
+					}
 				}
-				if e.Vacation.Treatment == "per_cheque" {
+				if e.Vacation.Treatment != "none" {
 					prior = mul(prior, new(big.Rat).Add(big.NewRat(1, 1), vacationRate))
 				}
-				holidayPay.Add(holidayPay, mul(prior, big.NewRat(5, 100)))
+				paid.Add(paid, mul(prior, big.NewRat(5, 100)))
 			}
+			holidayPaid[day] = paid
+			holidayPay.Add(holidayPay, paid)
 			if workedThere > 0 || normal[day.Weekday()] {
 				check.Holidays = append(check.Holidays, name)
 			}
