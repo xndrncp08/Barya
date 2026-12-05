@@ -23,6 +23,17 @@ export type Earning = components["schemas"]["Earning"];
 export type PayStatement = components["schemas"]["PayStatement"];
 export type PaychequeReview = components["schemas"]["PaychequeReview"];
 export type ParsedStatement = components["schemas"]["ParsedStatement"];
+export type Scenario = components["schemas"]["Scenario"];
+export type ScenarioChange = components["schemas"]["ScenarioChange"];
+export type Branch = components["schemas"]["Branch"];
+export type MultiverseResult = components["schemas"]["MultiverseResult"];
+export type DecisionResult = components["schemas"]["DecisionResult"];
+export type Inbox = components["schemas"]["Inbox"];
+export type Finding = components["schemas"]["Finding"];
+export type SentinelPreferences = components["schemas"]["SentinelPreferences"];
+export type Automation = components["schemas"]["Automation"];
+export type AutopilotResult = components["schemas"]["AutopilotResult"];
+export type AutopilotRun = components["schemas"]["AutopilotRun"];
 export type Draft = Omit<Mutation, "id" | "expectedVersion">;
 
 export const emptyPlans: Plans = { employments: [], shifts: [], obligations: [], earnings: [], links: [], statements: [], scenarios: [] };

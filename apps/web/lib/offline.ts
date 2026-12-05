@@ -2,7 +2,7 @@ import Dexie, { type EntityTable } from "dexie";
 import { ApiError, api, type Draft, type Mutation, type User, type Wallet, type WalletFeedPage } from "./model";
 import { mergeWalletFeed, parseWalletFeed } from "./wallet-feed";
 
-type Pending = {
+export type Pending = {
   mutation: Mutation;
   issue?: { code: string; message: string };
 };
