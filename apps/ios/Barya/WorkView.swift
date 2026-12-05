@@ -239,7 +239,7 @@ struct WorkView: View {
         } header: {
             Text("Upcoming paycheques")
         } footer: {
-            Text("Estimates from recorded shifts and your terms, not payroll statements. Pending drafts are included after they sync.")
+            Text("Estimates from recorded shifts and your terms, not payroll statements. Changes made on this device are included once they sync.")
         }
     }
 

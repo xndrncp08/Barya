@@ -392,12 +392,13 @@ final class WalletUITests: XCTestCase {
 
     /// Form rows load lazily, so scroll until the row is on screen.
     @MainActor private func scrolledTo(_ app: XCUIApplication, _ text: String, up: Bool = false) -> Bool {
-        let target = element(app, containing: text)
-        for _ in 0..<8 {
-            if target.waitForExistence(timeout: 2) && target.isHittable { return true }
+        // The same text can appear in several places (a change summary and its list row); any visible one counts.
+        let matches = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text))
+        for _ in 0..<14 {
+            if matches.firstMatch.waitForExistence(timeout: 2) && matches.allElementsBoundByIndex.contains(where: \.isHittable) { return true }
             if up { app.swipeDown() } else { app.swipeUp() }
         }
-        return target.waitForExistence(timeout: 2)
+        return matches.firstMatch.waitForExistence(timeout: 2)
     }
 
     @MainActor private func goBack(_ app: XCUIApplication) {
