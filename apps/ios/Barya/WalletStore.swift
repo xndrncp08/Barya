@@ -3,6 +3,9 @@ import Observation
 
 @Observable
 final class WalletStore {
+    /// The app's store, shared with App Intents that run in the app's process.
+    static let shared = WalletStore()
+
     enum Connection: Equatable {
         case connecting, current, offline, expired
         case blocked(WalletSyncProblem)
@@ -95,6 +98,9 @@ final class WalletStore {
             repository = nil
             connection = .connecting
             demo = false
+            // Cached widget figures and a running session belong to the account that signed out.
+            LiveSessionController.shared.discard()
+            Self.clearWidgets()
         } catch { message = error.localizedDescription }
     }
 

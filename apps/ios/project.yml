@@ -16,10 +16,12 @@ targets:
     sources:
       - path: Barya
         excludes: [Info.plist, Barya.entitlements]
+      - path: Shared
       - path: ../../packages/design-tokens/generated/BaryaTokens.swift
     dependencies:
       - sdk: libsqlite3.tbd
       - target: BaryaShare
+      - target: BaryaWidgets
     configFiles:
       Debug: Config.xcconfig
       Release: Config.xcconfig
@@ -43,6 +45,21 @@ targets:
         CODE_SIGN_ENTITLEMENTS: BaryaShare/BaryaShare.entitlements
         PRODUCT_BUNDLE_IDENTIFIER: com.barya.ios.share
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        TARGETED_DEVICE_FAMILY: '1,2'
+        APPLICATION_EXTENSION_API_ONLY: YES
+  BaryaWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: BaryaWidgets
+        excludes: [Info.plist, BaryaWidgets.entitlements]
+      - path: Shared
+      - path: ../../packages/design-tokens/generated/BaryaTokens.swift
+    settings:
+      base:
+        INFOPLIST_FILE: BaryaWidgets/Info.plist
+        CODE_SIGN_ENTITLEMENTS: BaryaWidgets/BaryaWidgets.entitlements
+        PRODUCT_BUNDLE_IDENTIFIER: com.barya.ios.widgets
         TARGETED_DEVICE_FAMILY: '1,2'
         APPLICATION_EXTENSION_API_ONLY: YES
   BaryaTests:

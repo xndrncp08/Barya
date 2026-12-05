@@ -3,7 +3,8 @@ import SwiftUI
 
 @main
 struct BaryaApp: App {
-    @State private var store = WalletStore()
+    @State private var store = WalletStore.shared
+    @State private var live = LiveSessionController.shared
     @State private var locked = true
     @AppStorage("deviceLockEnabled") private var deviceLockEnabled = false
     @Environment(\.scenePhase) private var phase
@@ -22,7 +23,7 @@ struct BaryaApp: App {
                     WalletTabs(store: store, deviceLockEnabled: $deviceLockEnabled)
                 }
             }
-            .tint(BaryaTokens.primary)
+            .tint(BaryaTokens.focus)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(BaryaTokens.canvas.ignoresSafeArea())
             .overlay {
@@ -41,6 +42,7 @@ struct BaryaApp: App {
             .onChange(of: phase) { _, value in
                 if value == .background, deviceLockEnabled { locked = true }
                 if value == .background { CalendarSync.scheduleBackgroundRefresh(store: store) }
+                if value != .active { live.markSeen() }
             }
             .onChange(of: deviceLockEnabled) { _, enabled in
                 if enabled && phase == .active { locked = false }
@@ -48,10 +50,21 @@ struct BaryaApp: App {
             .task(id: phase) {
                 guard phase == .active else { return }
                 var calendarChecked = false
+                var widgetKey: WidgetKey?
+                live.recover()
                 while !Task.isCancelled {
+                    live.tick()
                     if !deviceLockEnabled || !locked {
                         await store.start()
                         await store.sync()
+                        if store.connection == .current {
+                            live.reschedule(with: store.local.effectiveShifts)
+                            let key = WidgetKey(version: store.wallet?.version, day: ledgerDay(.now), hidden: LiveStore.hideAmounts)
+                            if key != widgetKey {
+                                widgetKey = key
+                                await store.refreshWidgets()
+                            }
+                        }
                         // A linked calendar is checked once each time Barya becomes active, after the wallet is current.
                         if !calendarChecked, store.connection == .current {
                             calendarChecked = true
@@ -69,6 +82,13 @@ struct BaryaApp: App {
         }
     }
 
+    /// What the widget snapshot depends on besides the forecast itself.
+    private struct WidgetKey: Equatable {
+        let version: Int?
+        let day: String
+        let hidden: Bool
+    }
+
     /// Opportunistic refresh; iOS decides whether and when it runs.
     private func refreshInBackground() async {
         await store.start()
@@ -76,6 +96,7 @@ struct BaryaApp: App {
         if store.connection == .current {
             CalendarSync.refresh(store: store)
             await store.sync()
+            await store.refreshWidgets()
         }
         CalendarSync.scheduleBackgroundRefresh(store: store)
     }

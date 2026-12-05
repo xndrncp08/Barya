@@ -84,64 +84,155 @@ struct TodayBrief: Equatable {
     }
 }
 
+/// The lowest projected balance from today until the next estimated paycheque lands, in minor units.
+/// The payday itself counts without its deposit, because bills due that day may clear before it.
+struct AvailableBeforePayday: Equatable {
+    let cents: Int64
+    /// The day the low falls on; the forecast's anchor when today is lowest.
+    let lowestOn: String
+    /// The next estimated payday, or nil when none falls in the forecast.
+    let payday: String?
+    /// The last projected day considered.
+    let horizon: String
+    /// Bases of the events moving cash within the window, in confirmed, estimated, planned order.
+    let bases: [Forecast.Basis]
+    let plannedCount: Int
+    /// The change since the reviewed forecast over the same window, when the server compared versions.
+    let change: Int64?
+    let reviewedVersion: Int?
+
+    init?(_ forecast: Forecast) {
+        guard let opening = CostInTime.cents(forecast.openingBalance) else { return nil }
+        let paychecks = forecast.events.filter { $0.kind == "paycheck" && (CostInTime.cents($0.amount) ?? 0) > 0 }
+        let payday = paychecks.map(\.date).min()
+        let deposits = paychecks.filter { $0.date == payday }.reduce(Int64(0)) { $0 + (CostInTime.cents($1.amount) ?? 0) }
+        let window = forecast.points.compactMap { point -> (String, Int64)? in
+            guard payday.map({ point.date <= $0 }) ?? true, let balance = CostInTime.cents(point.balance) else { return nil }
+            return (point.date, balance)
+        }
+        let current = Self.lowest(opening: opening, balances: window, anchor: forecast.anchorDate, payday: payday, deposits: deposits)
+        cents = current.cents
+        lowestOn = current.date
+        self.payday = payday
+        horizon = window.last?.0 ?? forecast.anchorDate
+        let end = horizon
+        let moving = forecast.events.filter { $0.date <= end && !($0.kind == "paycheck" && $0.date == payday) }
+        bases = [Forecast.Basis.confirmed, .estimated, .planned].filter { basis in basis == .confirmed || moving.contains { $0.basis == basis } }
+        plannedCount = moving.filter { $0.basis == .planned }.count
+
+        guard let comparison = forecast.comparison, let openingChange = CostInTime.cents(comparison.openingChange) else {
+            change = nil
+            reviewedVersion = nil
+            return
+        }
+        // A day's earlier balance is today's less the opening change and every event change dated on or before it.
+        func delta(through day: String) -> Int64 {
+            comparison.changes.filter { $0.date <= day }.reduce(openingChange) { $0 + (CostInTime.cents($1.change) ?? 0) }
+        }
+        let paydayChange = comparison.changes.filter { $0.kind == "paycheck" && $0.date == payday }
+            .reduce(Int64(0)) { $0 + (CostInTime.cents($1.change) ?? 0) }
+        let previous = Self.lowest(opening: opening - openingChange, balances: window.map { ($0.0, $0.1 - delta(through: $0.0)) },
+                                   anchor: forecast.anchorDate, payday: payday, deposits: deposits - paydayChange)
+        change = current.cents - previous.cents
+        reviewedVersion = comparison.fromVersion
+    }
+
+    private static func lowest(opening: Int64, balances: [(String, Int64)], anchor: String, payday: String?, deposits: Int64) -> (date: String, cents: Int64) {
+        var low = (date: anchor, cents: opening)
+        for (date, balance) in balances {
+            let value = date == payday ? balance - deposits : balance
+            if value < low.cents { low = (date, value) }
+        }
+        return low
+    }
+
+    /// Plain words for the basis, such as "Posted cash, estimated pay and 2 planned bills".
+    var basisLabel: String {
+        var parts = ["Posted cash"]
+        if bases.contains(.estimated) { parts.append("estimated pay") }
+        if plannedCount > 0 { parts.append(plannedCount == 1 ? "1 planned bill" : "\(plannedCount) planned bills") }
+        return parts.formatted(.list(type: .and))
+    }
+}
+
 struct TodayBriefCard: View {
     let brief: TodayBrief
     let currency: Currency
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Coming up").font(.system(.title2, design: .serif)).accessibilityAddTraits(.isHeader)
-            row("Next paycheque", icon: "banknote") {
-                if let next = brief.nextPaycheque {
-                    Text(Money.label(next.amount, currency: currency)).foregroundStyle(BaryaTokens.positive)
-                    Text("\(displayDay(next.date)) · estimate")
+        VStack(alignment: .leading, spacing: 12) {
+            InstrumentLabel("Coming up").accessibilityAddTraits(.isHeader)
+            row("Next paycheque", icon: "banknote", tag: brief.nextPaycheque == nil ? nil : "Est") {
+                if let next = brief.nextPaycheque, let cents = CostInTime.cents(next.amount) {
+                    Figure(cents, code: currency.rawValue, scale: .emphasis, tone: BaryaTokens.positive)
+                    Text("\(displayDay(next.date)) · estimate").font(.caption).foregroundStyle(BaryaTokens.muted)
                 } else {
                     Text("Add shifts in Work").foregroundStyle(BaryaTokens.muted)
                 }
             }
-            row("Bills in 14 days", icon: "calendar.badge.clock") {
-                Text(Money.label(Decimal(brief.billsTotal) / 100, currency: currency))
-                Text("\(brief.billsDue) due")
+            Divider().overlay(BaryaTokens.border)
+            row("Bills in 14 days", icon: "calendar.badge.clock", tag: "Plan") {
+                Figure(brief.billsTotal, code: currency.rawValue, scale: .emphasis)
+                Text("\(brief.billsDue) due").font(.caption).foregroundStyle(BaryaTokens.muted)
             }
-            row("Lowest projected cash", icon: "chart.line.downtrend.xyaxis") {
-                Text(Money.label(brief.lowest, currency: currency))
-                    .foregroundStyle(brief.lowest.hasPrefix("-") ? BaryaTokens.negative : BaryaTokens.text)
+            Divider().overlay(BaryaTokens.border)
+            row("Lowest projected cash", icon: "chart.line.downtrend.xyaxis", tag: "Est") {
+                Figure(CostInTime.cents(brief.lowest) ?? 0, code: currency.rawValue, scale: .emphasis,
+                       tone: brief.lowest.hasPrefix("-") ? BaryaTokens.negative : BaryaTokens.text)
                 Text(brief.firstShortfall.map { "short on \(displayDay($0))" } ?? "next \(brief.days) days")
+                    .font(.caption).foregroundStyle(brief.firstShortfall == nil ? BaryaTokens.muted : BaryaTokens.negative)
             }
         }
-        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(BaryaTokens.surface, in: RoundedRectangle(cornerRadius: 17))
-        .overlay(RoundedRectangle(cornerRadius: 17).stroke(BaryaTokens.border))
     }
 
-    private func row<Content: View>(_ title: String, icon: String, @ViewBuilder value: () -> Content) -> some View {
+    private func row<Content: View>(_ title: String, icon: String, tag: String?, @ViewBuilder value: () -> Content) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: icon).foregroundStyle(BaryaTokens.primary).frame(width: 24).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline).foregroundStyle(BaryaTokens.muted)
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) { value() }
-                    VStack(alignment: .leading, spacing: 2) { value() }
+            Image(systemName: icon).foregroundStyle(BaryaTokens.instrument).frame(width: 22).accessibilityHidden(true)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    label(title, tag: tag)
+                    Spacer(minLength: 12)
+                    VStack(alignment: .trailing, spacing: 2) { value() }
                 }
-                .font(.headline.monospacedDigit())
+                VStack(alignment: .leading, spacing: 4) {
+                    label(title, tag: tag)
+                    value()
+                }
             }
         }
         .accessibilityElement(children: .combine)
     }
+
+    private func label(_ title: String, tag: String?) -> some View {
+        HStack(spacing: 6) {
+            Text(title).font(.subheadline).foregroundStyle(BaryaTokens.text)
+            if let tag { UnitTag(tag) }
+        }
+    }
 }
 
+/// What a price costs in working time, from estimated net pay per worked minute.
 struct CostInTimeCard: View {
     let rate: CostInTime.Rate?
+    var prominent = false
     @State private var price = ""
     @State private var commute = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Cost in time").font(.system(.title2, design: .serif)).accessibilityAddTraits(.isHeader)
+            HStack(alignment: .firstTextBaseline) {
+                InstrumentLabel("Cost in time").accessibilityAddTraits(.isHeader)
+                Spacer()
+                if let rate {
+                    HStack(spacing: 4) {
+                        Figure(rate.hourly, scale: .caption)
+                        Text("/ h net").font(.caption.monospaced()).foregroundStyle(BaryaTokens.instrument)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
             if let rate {
-                Text("Your estimated take-home is \(Money.label(Decimal(rate.hourly) / 100, currency: .CAD)) per hour worked, after CPP, EI and income tax.")
-                    .font(.subheadline).foregroundStyle(BaryaTokens.muted)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) { fields }
                     VStack(spacing: 10) { fields }
@@ -149,15 +240,14 @@ struct CostInTimeCard: View {
                 result(rate)
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.updatesFrequently)
+                Text("Estimated take-home after CPP, EI and income tax, from upcoming paycheques.")
+                    .font(.caption).foregroundStyle(BaryaTokens.muted)
             } else {
                 Text("Add shifts in an upcoming pay period to measure purchases in working time.")
                     .font(.subheadline).foregroundStyle(BaryaTokens.muted)
             }
         }
-        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(BaryaTokens.surface, in: RoundedRectangle(cornerRadius: 17))
-        .overlay(RoundedRectangle(cornerRadius: 17).stroke(BaryaTokens.border))
     }
 
     @ViewBuilder private var fields: some View {
@@ -177,10 +267,12 @@ struct CostInTimeCard: View {
             case .costsExceedPay:
                 Text("Work costs exceed estimated net pay for these shifts.").foregroundStyle(BaryaTokens.negative)
             case .time(let minutes, let tenths):
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(CostInTime.hours(minutes)).font(.title2.weight(.semibold).monospacedDigit())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(CostInTime.hours(minutes))
+                        .font(.system(prominent ? .largeTitle : .title, weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(BaryaTokens.text)
                     Text("of work" + (tenths.map { ", about \($0 / 10).\($0 % 10) shifts" } ?? ""))
-                        .foregroundStyle(BaryaTokens.muted)
+                        .font(.subheadline).foregroundStyle(BaryaTokens.muted)
                 }
                 .accessibilityIdentifier("cost-result")
             }
