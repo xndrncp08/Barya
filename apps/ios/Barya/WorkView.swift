@@ -59,7 +59,7 @@ struct WorkView: View {
             if let employment {
                 Section("Employment") {
                     LabeledContent(employment.name) {
-                        Text("\(Money.label(employment.hourlyRate, currency: .CAD)) per hour").monospacedDigit()
+                        Text("\(Money.label(employment.rate(on: ledgerDay(.now)) ?? "0", currency: .CAD)) per hour").monospacedDigit()
                     }
                     LabeledContent("Pay schedule", value: employment.frequency.title)
                     LabeledContent("Deposits to", value: wallet.accounts.first { $0.id == employment.accountId }?.name ?? "Pending account")
@@ -232,9 +232,10 @@ struct EmploymentForm: View {
     private var draft: Employment? {
         guard isSafeLabel(trimmedName, limit: 80), let accountId, deposits.contains(where: { $0.id == accountId }),
               let wireRate, let percent = vacationPercent(vacation) else { return nil }
-        return Employment(id: existing?.id ?? UUID(), name: trimmedName, accountId: accountId, hourlyRate: wireRate,
+        return Employment(id: existing?.id ?? UUID(), name: trimmedName, accountId: accountId,
+                          rates: [.init(from: "2000-01-01", amount: wireRate)],
                           frequency: frequency, periodEnd: ledgerDay(periodEnd), payDelayDays: payDelay,
-                          vacationPayPercent: percent)
+                          vacation: percent == "0" ? .init() : .init(treatment: .perCheque, percent: percent))
     }
 
     var body: some View {
@@ -307,11 +308,11 @@ struct EmploymentForm: View {
                 }
                 name = existing.name
                 accountId = existing.accountId
-                rate = existing.hourlyRate
+                rate = existing.rate(on: ledgerDay(.now)) ?? ""
                 frequency = existing.frequency
                 periodEnd = parsedDay(existing.periodEnd) ?? .now
                 payDelay = existing.payDelayDays
-                vacation = existing.vacationPayPercent
+                vacation = existing.vacation.percent
             }
         }
     }

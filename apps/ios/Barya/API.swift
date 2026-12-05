@@ -110,6 +110,14 @@ struct API {
         try await call("v1/wallet/reconciliation/preview", token: token, body: request)
     }
 
+    func reviewPaycheques(_ request: ReviewRequest, token: String) async throws -> PaychequeReview {
+        try await call("v1/paycheques/review", token: token, body: request)
+    }
+
+    func parseStatement(_ request: StatementText, token: String) async throws -> ParsedStatement {
+        try await call("v1/statements/parse", token: token, body: request)
+    }
+
     private struct Credentials: Encodable {
         var email: String?
         var password: String?

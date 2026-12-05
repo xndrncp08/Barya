@@ -153,7 +153,7 @@ struct WalletTests {
         let merged = try current.applying(page(#""version":2,"planChanges":1,"plans":"# + Self.planJSON))
         #expect(merged.version == 2)
         #expect(merged.accounts == current.accounts && merged.entries == current.entries)
-        #expect(merged.plans.employments.map(\.hourlyRate) == ["18.50"])
+        #expect(merged.plans.employments.map(\.rates) == [[.init(from: "2000-01-01", amount: "18.50")]])
         #expect(merged.plans.shifts.map(\.end) == ["06:00"])
         #expect(merged.plans.obligations.map(\.amount) == ["1200.00"])
 
@@ -221,9 +221,11 @@ struct WalletTests {
             "points":[{"date":"2026-12-05","balance":"100.00","change":"0.00"}],
             "events":[{"date":"2026-12-10","kind":"paycheck","basis":"estimated","description":"Synthetic Grocer paycheque",
             "amount":"512.34","sourceId":"0b9a2c4d-1e3f-4a5b-8c7d-6e5f4a3b2c1d","paycheck":{"employmentId":"0b9a2c4d-1e3f-4a5b-8c7d-6e5f4a3b2c1d",
-            "periodStart":"2026-11-15","periodEnd":"2026-11-28","payDate":"2026-12-04","regularMinutes":4500,"overtimeMinutes":30,
-            "shiftCount":9,"gross":"600.00","vacationPay":"23.08","cpp":"31.06","cpp2":"0.00","ei":"9.84","federalTax":"35.21",
-            "provincialTax":"11.55","net":"512.34","rules":"ab-2026-01"}},
+            "periodStart":"2026-11-15","periodEnd":"2026-11-28","scheduledPayDate":"2026-12-05","payDate":"2026-12-04",
+            "regularMinutes":4500,"overtimeMinutes":30,"holidayMinutes":0,"shiftCount":9,"wages":"576.92","holidayPay":"0.00",
+            "vacationPay":"23.08","vacationAccrued":"0.00","bonus":"0.00","gross":"600.00","cpp":"31.06","cpp2":"0.00","ei":"9.84",
+            "federalTax":"35.21","provincialTax":"11.55","deductions":[{"name":"Union dues","amount":"0.00","timing":"pretax"}],
+            "net":"512.34","rules":"ab-2026-01","holidays":[]}},
             {"date":"2026-12-10","kind":"obligation","basis":"planned","description":"Rent","amount":"-1200.00",
             "sourceId":"2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a"}],
             "assumptions":["Synthetic"],"comparison":{"fromVersion":9,"endingBalance":"999.90","endingChange":"-1200.00",
@@ -233,6 +235,7 @@ struct WalletTests {
         let forecast = try JSONDecoder().decode(Forecast.self, from: Data(json.utf8))
         let check = try #require(forecast.events.first?.paycheck)
         #expect(check.net == "512.34" && check.cpp2 == "0.00" && check.rules == "ab-2026-01")
+        #expect(check.scheduledPayDate == "2026-12-05" && check.wages == "576.92" && check.deductions.first?.timing == .pretax)
         #expect(forecast.events.map(\.basis) == [.estimated, .planned])
         #expect(forecast.comparison?.changes.first?.change == "-1200.00")
         #expect(Mutation.Kind(rawValue: try #require(forecast.comparison?.causes.first?.kind)) == .obligation)
@@ -250,6 +253,112 @@ struct WalletTests {
         #expect(vacationPercent("4.555", locale: locale) == nil)
         let night = Calendar.current.date(bySettingHour: 22, minute: 5, second: 0, of: .now)!
         #expect(clockTime(night) == "22:05")
+    }
+
+    private static let fullPlansJSON = """
+        {"employments":[{"id":"0b9a2c4d-1e3f-4a5b-8c7d-6e5f4a3b2c1d","name":"Synthetic Grocer",
+        "accountId":"6f1c8f7a-3b7e-4f4b-9d0a-2d7c5e4b9a10","payType":"hourly",
+        "rates":[{"from":"2026-01-01","amount":"18.50"},{"from":"2026-12-14","amount":"19.25"}],
+        "frequency":"biweekly","periodEnd":"2026-11-28","payDelayDays":6,"payDateRule":"previous_business_day",
+        "vacation":{"treatment":"accrued","percent":"4.00"},"holiday":{"eligible":true,"normalDays":[1,3,5]},
+        "federalClaim":"0.00","deductions":[{"name":"Union dues","kind":"percent","amount":"1.50","timing":"pretax"}],
+        "ytd":{"asOf":"2026-11-20","pensionable":"20000.00","cpp":"1100.00","cpp2":"0.00","ei":"320.00"},
+        "province":"AB","timezone":"America/Edmonton"}],
+        "shifts":[],"obligations":[],
+        "earnings":[{"id":"3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a7b","employmentId":"0b9a2c4d-1e3f-4a5b-8c7d-6e5f4a3b2c1d",
+        "payDate":"2026-12-18","kind":"bonus","amount":"250.00","description":""}],
+        "links":[{"id":"4f5a6b7c-8d9e-4f0a-9b2c-3d4e5f6a7b8c","employmentId":"0b9a2c4d-1e3f-4a5b-8c7d-6e5f4a3b2c1d",
+        "periodEnd":"2026-11-28","decision":"matched","entryIds":["5a6b7c8d-9e0f-4a1b-8c3d-4e5f6a7b8c9d"]}],
+        "statements":[{"id":"6b7c8d9e-0f1a-4b2c-9d4e-5f6a7b8c9d0e","employmentId":"0b9a2c4d-1e3f-4a5b-8c7d-6e5f4a3b2c1d",
+        "documentHash":"\(String(repeating: "a", count: 64))","source":"pdf","periodEnd":"2026-11-28","payDate":"2026-12-04",
+        "gross":"600.00","net":"512.34","incomeTax":"46.76"}]}
+        """
+
+    @Test func fullEmploymentTermsAndPayRecordsDecodeExactly() throws {
+        let plans = try JSONDecoder().decode(Plans.self, from: Data(Self.fullPlansJSON.utf8))
+        let job = try #require(plans.employments.first)
+        #expect(job.payType == .hourly && job.payDateRule == .previousBusinessDay)
+        #expect(job.rate(on: "2026-12-13") == "18.50" && job.rate(on: "2026-12-14") == "19.25" && job.rate(on: "2025-06-01") == "18.50")
+        #expect(job.vacation == .init(treatment: .accrued, percent: "4.00"))
+        #expect(job.holiday.normalDays == [1, 3, 5] && job.federalClaim == "0.00" && job.provincialClaim == nil)
+        #expect(job.deductions.first?.kind == .percent && job.ytd?.cpp == "1100.00")
+        #expect(plans.earnings.first?.amount == "250.00" && plans.earnings.first?.kind == .bonus)
+        #expect(plans.links.first?.decision == .matched && plans.links.first?.entryIds.count == 1)
+        #expect(plans.statements.first?.incomeTax == "46.76" && plans.statements.first?.cpp == nil)
+        #expect(try JSONDecoder().decode(Plans.self, from: JSONEncoder().encode(plans)) == plans)
+    }
+
+    @Test func olderCachesDecodeWithDefaultsAndLegacyTermsMapAsTheServerDoes() throws {
+        let legacy = try JSONDecoder().decode(Plans.self, from: Data(Self.planJSON.utf8))
+        #expect(legacy.earnings.isEmpty && legacy.links.isEmpty && legacy.statements.isEmpty)
+        let job = try #require(legacy.employments.first)
+        #expect(job.rates == [.init(from: "2000-01-01", amount: "18.50")])
+        #expect(job.vacation == .init(treatment: .perCheque, percent: "4"))
+        #expect(job.payType == .hourly && job.payDateRule == .exact && job.holiday == .init() && job.deductions.isEmpty)
+
+        let none = try JSONDecoder().decode(Employment.self, from: Data("""
+            {"id":"0b9a2c4d-1e3f-4a5b-8c7d-6e5f4a3b2c1d","name":"Old","accountId":"6f1c8f7a-3b7e-4f4b-9d0a-2d7c5e4b9a10",
+            "hourlyRate":"20.00","frequency":"weekly","periodEnd":"2026-11-28","payDelayDays":3,"vacationPayPercent":"0"}
+            """.utf8))
+        #expect(none.vacation.treatment == .none)
+
+        let wire = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(job)) as? [String: Any])
+        #expect(wire["hourlyRate"] == nil && wire["vacationPayPercent"] == nil && wire["federalClaim"] == nil && wire["ytd"] == nil)
+        #expect((wire["rates"] as? [[String: String]])?.first?["amount"] == "18.50")
+        #expect((wire["vacation"] as? [String: String])?["treatment"] == "per_cheque")
+    }
+
+    @Test func payRecordDraftsUseTheDurableQueueAndEncodeOnlyTheirRecord() throws {
+        let plans = try JSONDecoder().decode(Plans.self, from: Data(Self.fullPlansJSON.utf8))
+        var local = LocalWallet(wallet: Wallet(version: 20, accounts: [], entries: [], plans: plans))
+        let drafts = [
+            Mutation(kind: .earning, earning: plans.earnings[0]),
+            Mutation(kind: .reconciliation, reconciliation: plans.links[0]),
+            Mutation(kind: .statement, statement: plans.statements[0]),
+            Mutation(kind: .retire, retire: .init(kind: .earning, id: plans.earnings[0].id)),
+            Mutation(kind: .retire, retire: .init(kind: .reconciliation, id: plans.links[0].id)),
+            Mutation(kind: .retire, retire: .init(kind: .statement, id: plans.statements[0].id))
+        ]
+        for draft in drafts {
+            let enqueued = local.enqueue(draft)
+            #expect(enqueued)
+        }
+        #expect(local.queue.map(\.mutation.expectedVersion) == Array(20...25))
+        let keys = try drafts.map { draft in
+            Set(try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(draft)) as? [String: Any]).keys)
+        }
+        #expect(keys[0] == ["id", "expectedVersion", "kind", "earning"])
+        #expect(keys[1] == ["id", "expectedVersion", "kind", "reconciliation"])
+        #expect(keys[2] == ["id", "expectedVersion", "kind", "statement"])
+        let link = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(drafts[1])) as? [String: Any])
+        #expect((link["reconciliation"] as? [String: Any])?["decision"] as? String == "matched")
+        let retire = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(drafts[4])) as? [String: Any])
+        #expect((retire["retire"] as? [String: String])?["kind"] == "reconciliation")
+        let statement = try #require((JSONSerialization.jsonObject(with: JSONEncoder().encode(drafts[2])) as? [String: Any])?["statement"] as? [String: Any])
+        #expect(statement["cpp"] == nil && statement["gross"] as? String == "600.00")
+        #expect(try JSONDecoder().decode(LocalWallet.self, from: JSONEncoder().encode(local)) == local)
+        // A queued draft written before these kinds existed still decodes.
+        let old = Data(#"{"id":"1C2D3E4F-5A6B-4C7D-8E9F-0A1B2C3D4E5F","expectedVersion":3,"kind":"expense","amount":"1.00"}"#.utf8)
+        #expect(try JSONDecoder().decode(Mutation.self, from: old).earning == nil)
+    }
+
+    @Test func paychequeReviewAndParsedStatementDecode() throws {
+        let review = try JSONDecoder().decode(PaychequeReview.self, from: Data("""
+            {"walletVersion":30,"anchorDate":"2026-12-04","paycheques":[{"employmentId":"0b9a2c4d-1e3f-4a5b-8c7d-6e5f4a3b2c1d",
+            "employer":"Synthetic Grocer","periodStart":"2026-11-15","periodEnd":"2026-11-28","payDate":"2026-12-04",
+            "expectedNet":"512.34","status":"candidates","candidates":[{"entryIds":["5a6b7c8d-9e0f-4a1b-8c3d-4e5f6a7b8c9d"],
+            "actual":"512.34","difference":"0.00","dayOffset":0,"score":125,"confidence":"strong",
+            "reasons":["Amount equals the estimated net pay"]}],"statement":{"statementId":"6b7c8d9e-0f1a-4b2c-9d4e-5f6a7b8c9d0e",
+            "lines":[{"name":"Net pay","expected":"512.34","statement":"500.00","flagged":true}]}}]}
+            """.utf8))
+        let item = try #require(review.paycheques.first)
+        #expect(item.status == .candidates && item.link == nil && item.candidates.first?.confidence == .strong)
+        #expect(item.statement?.lines.first?.flagged == true)
+        let parsed = try JSONDecoder().decode(ParsedStatement.self, from: Data("""
+            {"parser":"statement-text-v1","fields":[{"name":"net","value":"1103.64","ytd":"20500.00","confidence":"high",
+            "line":11,"source":"Net Pay 1,103.64 20,500.00"}],"checks":[{"name":"Pay date","passed":false,"detail":"Missing"}]}
+            """.utf8))
+        #expect(parsed.fields.first?.ytd == "20500.00" && parsed.checks.first?.passed == false)
     }
 
     @Test func urlRejectsCredentialsAndInsecureRemoteHosts() {
