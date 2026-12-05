@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { api, type Automation, type AutopilotResult, type AutopilotRun, type Draft, type Wallet } from "@/lib/model";
 import { cents, dayKey, money } from "@/lib/money";
+import { Figure, InstrumentLabel, UnitTag } from "../ui/figure";
+import { EmptyState, Skeleton } from "../ui/controls";
 import { Dialog } from "./forms";
 import { reviewKey, reviewing, useAutopilot } from "./queries";
 
@@ -36,80 +38,112 @@ export function Autopilot({ owner, wallet, offline, submit }: { owner: string; w
   const client = useQueryClient();
   const state = useAutopilot(owner, wallet.version, offline);
   const [editing, setEditing] = useState<Automation>();
+  // A rule held on this device: enabled, but waiting for the person to confirm its first run.
   const [review, setReview] = useState(() => reviewing(owner));
+  const [previewing, setPreviewing] = useState<string>();
+  const [confirming, setConfirming] = useState(false);
   const [ran, setRan] = useState<AutopilotResult>();
   const [error, setError] = useState("");
   const rules = state.data?.rules ?? [];
-  const pending = rules.find(({ id }) => id === review);
-  // The preview runs once the enabled rule has synced, and writes nothing.
+  const shown = previewing ?? review;
+  const pending = rules.find(({ id }) => id === shown);
+  // A dry run of one named rule evaluates it even while it is off, and writes nothing.
   const preview = useQuery({
-    queryKey: ["autopilot-preview", owner, review, wallet.version],
-    enabled: !!pending?.enabled && !offline,
-    queryFn: ({ signal }) => api<AutopilotResult>("autopilot/run", { owner, signal, body: { anchorDate: dayKey(), dryRun: true, automationId: review } }),
+    queryKey: ["autopilot-preview", owner, shown, wallet.version],
+    enabled: !!pending && !offline,
+    queryFn: ({ signal }) => api<AutopilotResult>("autopilot/run", { owner, signal, body: { anchorDate: dayKey(), dryRun: true, automationId: shown } }),
   });
   const mark = (id?: string) => {
     try { if (id) localStorage.setItem(reviewKey(owner), id); else localStorage.removeItem(reviewKey(owner)); } catch { /* the review lasts this session */ }
     setReview(id);
   };
-  const enable = async (rule: Automation) => { mark(rule.id); setRan(undefined); await submit({ kind: "automation", automation: { ...rule, enabled: true } }); };
-  const disable = async (rule: Automation) => { if (review === rule.id) mark(undefined); await submit({ kind: "automation", automation: { ...rule, enabled: false } }); };
+  const disable = async (rule: Automation) => {
+    if (review === rule.id) mark(undefined);
+    if (previewing === rule.id) setPreviewing(undefined);
+    await submit({ kind: "automation", automation: { ...rule, enabled: false } });
+  };
   async function run(automationId?: string) {
     setError("");
     try {
       const result = await api<AutopilotResult>("autopilot/run", { owner, body: { anchorDate: dayKey(), ...(automationId ? { automationId } : {}) } });
       mark(undefined);
+      setPreviewing(undefined);
       setRan(result);
       await client.invalidateQueries({ queryKey: ["autopilot", owner] });
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Autopilot could not run."); }
+    finally { setConfirming(false); }
   }
+  // Holds Autopilot on this device, enables the previewed rule, and runs it once the change has synced.
+  async function enableAndRun(rule: Automation) {
+    mark(rule.id);
+    setConfirming(true);
+    setRan(undefined);
+    try { await submit({ kind: "automation", automation: { ...rule, enabled: true } }); }
+    catch (failure) { setConfirming(false); setError(failure instanceof Error ? failure.message : "Barya could not enable this rule."); }
+  }
+  const ready = confirming && !!pending?.enabled;
+  const target = ready ? pending?.id : undefined;
+  useEffect(() => {
+    if (!target) return;
+    const timer = window.setTimeout(() => void run(target), 0);
+    return () => window.clearTimeout(timer);
+  }, [target]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <div className="autopilot">
-    <p className="privacy-note"><ShieldCheck size={18} aria-hidden="true" />Autopilot never moves money and never creates ledger entries. Its actions are virtual: envelope allocations, categories and inbox messages. Enabled rules run after each sync while Barya is open, and each event runs a rule only once.</p>
+    <p className="privacy-note"><ShieldCheck size={16} strokeWidth={1.5} aria-hidden="true" />Autopilot never moves money and never creates ledger entries. Its actions are virtual: envelope allocations, categories and inbox messages. Enabled rules run after each sync while Barya is open, and each event runs a rule only once.</p>
 
-    <section className="autopilot-rules" aria-labelledby="rules-heading">
-      <header className="panel-header"><h2 id="rules-heading">Rules</h2>
-        <button className="button button-primary" onClick={() => setEditing({ id: crypto.randomUUID(), name: "", enabled: false, since: wallet.version, trigger: { kind: "paycheque_reconciled" }, conditions: [], actions: [{ kind: "allocate", envelope: "", mode: "percent", amount: "10" }] })}><Plus size={16} /> New rule</button></header>
-      {!state.data ? <p className="empty" role="status">{offline ? "Reconnect to manage Autopilot." : state.isError ? state.error.message : "Loading rules…"}</p> :
-        !rules.length ? <p className="empty">No rules yet. A rule pairs a trigger with optional conditions and one or more actions.</p> :
+    <section className="pane autopilot-rules" aria-labelledby="rules-heading">
+      <header className="pane-head"><h2 id="rules-heading">Rules</h2>
+        <button className="button button-primary" onClick={() => setEditing({ id: crypto.randomUUID(), name: "", enabled: false, since: wallet.version, trigger: { kind: "paycheque_reconciled" }, conditions: [], actions: [{ kind: "allocate", envelope: "", mode: "percent", amount: "10" }] })}><Plus size={16} strokeWidth={1.5} aria-hidden="true" /> New rule</button></header>
+      {!state.data ? (offline || state.isError ? <EmptyState>{offline ? "Reconnect to manage Autopilot." : state.error?.message}</EmptyState> : <Skeleton lines={3} label="Loading rules" />) :
+        !rules.length ? <EmptyState>No rules yet. A rule pairs a trigger with optional conditions and one or more actions.</EmptyState> :
         <ul className="rule-list">{rules.map((rule) => <li key={rule.id} className={rule.enabled ? "enabled" : "disabled"}>
+          <span className={`rule-state ${rule.enabled ? "on" : ""}`}>{review === rule.id ? "In review" : rule.enabled ? "Enabled" : "Off"}</span>
           <div><strong>{rule.name}</strong><small>{describeRule(rule)}</small></div>
-          <span className="rule-state">{review === rule.id ? "In review" : rule.enabled ? "Enabled" : "Off"}</span>
           <span className="rule-actions">
             <button className="text-button" onClick={() => setEditing(rule)}>Edit</button>
             {rule.enabled ? <button className="text-button" onClick={() => void disable(rule)}>Turn off</button>
-              : <button className="button button-outline" onClick={() => void enable(rule)}>Preview and enable</button>}
+              : <button className="button button-outline" onClick={() => { setPreviewing(rule.id); setRan(undefined); }} aria-pressed={previewing === rule.id}>Preview</button>}
           </span>
         </li>)}</ul>}
     </section>
 
-    {review && <section className="autopilot-review" aria-labelledby="review-heading">
-      <h2 id="review-heading">Dry run: {pending?.name ?? "rule"}</h2>
-      {!pending?.enabled || !preview.data ? <p role="status" className="form-note">Enabling the rule on Barya, then previewing what it would do. This device holds Autopilot until you decide.</p> : <>
-        <p className="form-note">{preview.data.runs.length ? `If you keep this rule, it runs ${preview.data.runs.length} ${preview.data.runs.length === 1 ? "time" : "times"} now:` : "Nothing matches this rule yet. It will run when a matching event happens."}</p>
+    {shown && pending && <section className="pane autopilot-review" aria-labelledby="review-heading">
+      <header className="pane-head"><h2 id="review-heading">Dry run: {pending.name}</h2><UnitTag tone="hypothetical">Preview · writes nothing</UnitTag></header>
+      {confirming ? <p role="status" className="form-note">Enabling the rule on Barya, then running it once. This device holds Autopilot until it finishes.</p> :
+        !preview.data ? <Skeleton lines={2} label="Previewing the rule" /> : <>
+        <p className="form-note">{preview.data.runs.length ? `If you ${pending.enabled ? "keep" : "enable"} this rule, it runs ${preview.data.runs.length} ${preview.data.runs.length === 1 ? "time" : "times"} now:` : "Nothing matches this rule yet. It will run when a matching event happens."}</p>
         <RunList runs={preview.data.runs} />
         <div className="form-actions">
-          <button className="text-button" onClick={() => void disable(pending)}>Turn off instead</button>
-          <button className="button button-primary" onClick={() => void run(pending.id)}>Keep enabled and run <ArrowRight size={16} /></button>
+          {pending.enabled ? <>
+            <button className="text-button" onClick={() => void disable(pending)}>Turn off instead</button>
+            <button className="button button-primary" onClick={() => void run(pending.id)}>Keep enabled and run <ArrowRight size={16} aria-hidden="true" /></button>
+          </> : <>
+            <button className="text-button" onClick={() => setPreviewing(undefined)}>Close preview</button>
+            <button className="button button-primary" onClick={() => void enableAndRun(pending)}>Enable and run <ArrowRight size={16} aria-hidden="true" /></button>
+          </>}
         </div>
       </>}
     </section>}
     {error && <p className="field-error" role="alert">{error}</p>}
     {ran && <p className="form-note" role="status">Autopilot ran {ran.runs.length} {ran.runs.length === 1 ? "time" : "times"} at ledger version {ran.walletVersion}.</p>}
 
-    <section className="autopilot-envelopes" aria-labelledby="envelopes-heading">
-      <header className="panel-header"><h2 id="envelopes-heading">Envelopes</h2><span className="muted">Virtual allocations</span></header>
-      {state.data?.envelopes.length ? <ul className="bill-list">{state.data.envelopes.map((envelope) => <li key={envelope.name}>
-        <div><strong>{envelope.name}</strong><small>Set aside by Autopilot; your account balances are unchanged</small></div><strong className="figure">{cad(envelope.amount)}</strong></li>)}</ul>
-        : <p className="empty">Allocations from successful runs add up here.</p>}
-    </section>
+    <div className="autopilot-grid">
+      <section className="pane autopilot-envelopes" aria-labelledby="envelopes-heading">
+        <header className="pane-head"><h2 id="envelopes-heading">Envelopes</h2><InstrumentLabel>Virtual allocations</InstrumentLabel></header>
+        {state.data?.envelopes.length ? <ul className="bill-list">{state.data.envelopes.map((envelope) => <li key={envelope.name}>
+          <div><strong>{envelope.name}</strong><small>Set aside by Autopilot; your account balances are unchanged</small></div><Figure value={cents(envelope.amount)} currency="CAD" /></li>)}</ul>
+          : <EmptyState>Allocations from successful runs add up here.</EmptyState>}
+      </section>
 
-    <section className="autopilot-history" aria-labelledby="history-heading">
-      <header className="panel-header"><h2 id="history-heading">History</h2>
-        <button className="text-button" disabled={!rules.some((rule) => rule.enabled) || !!review || offline} onClick={() => void run()}>Run now</button></header>
-      {state.data?.history.length ? <RunList runs={state.data.history} /> : <p className="empty">No runs yet.</p>}
-    </section>
+      <section className="pane autopilot-history" aria-labelledby="history-heading">
+        <header className="pane-head"><h2 id="history-heading">History</h2>
+          <button className="text-button" disabled={!rules.some((rule) => rule.enabled) || !!review || offline} onClick={() => void run()}>Run now</button></header>
+        {state.data?.history.length ? <RunList runs={state.data.history} /> : <EmptyState>No runs yet.</EmptyState>}
+      </section>
+    </div>
 
-    {editing && <Dialog title={rules.some(({ id }) => id === editing.id) ? "Edit rule" : "New rule"} close={() => setEditing(undefined)}>
+    {editing && <Dialog title={rules.some(({ id }) => id === editing.id) ? "Edit rule" : "New rule"} close={() => setEditing(undefined)} className="dialog-wide">
       <RuleEditor initial={editing} version={wallet.version} submit={async (automation) => { await submit({ kind: "automation", automation }); setEditing(undefined); }} />
     </Dialog>}
   </div>;
@@ -120,7 +154,7 @@ function RunList({ runs }: { runs: AutopilotRun[] }) {
     <div><strong>{run.automation}</strong><small>{run.trigger}{run.revision ? ` · version ${run.revision}` : ""}</small>
       {run.status === "failed" && <small className="field-error">Failed: {run.error}</small>}</div>
     <ul>{run.records.map((record, index) => <li key={index}>{record.kind === "allocation" ? `${record.envelope}: ${cad(record.amount!)}` : record.kind === "category" ? `Categorized as ${record.category}` : `${record.title}${record.detail ? ` · ${record.detail}` : ""}`}</li>)}</ul>
-    <span className="rule-state">{run.status === "succeeded" ? "Succeeded" : "Failed"}</span>
+    <span className={`rule-state ${run.status === "succeeded" ? "on" : "failed"}`}>{run.status === "succeeded" ? "Succeeded" : "Failed"}</span>
   </li>)}</ol>;
 }
 
@@ -178,7 +212,7 @@ function RuleEditor({ initial, version, submit }: { initial: Automation; version
       </div>)}
       <button type="button" className="text-button" disabled={rule.actions.length >= 8} onClick={() => update({ actions: [...rule.actions, { kind: "summary" }] })}><Plus size={15} /> Add action</button>
     </fieldset>
-    <p className="form-note">{describeRule({ ...rule, name: rule.name || "This rule" })} Saving keeps the rule {rule.enabled ? "enabled" : "off"}; preview it before enabling.</p>
+    <p className="form-note">{describeRule({ ...rule, name: rule.name || "This rule" })} Saving keeps the rule {rule.enabled ? "enabled" : "off"}; preview it to see what it would do before enabling.</p>
     {error && <p className="field-error" role="alert">{error}</p>}
     <button className="button button-primary">Save rule <ArrowRight size={17} /></button>
   </form>;

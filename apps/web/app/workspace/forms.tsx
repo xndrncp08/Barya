@@ -8,15 +8,16 @@ import { ArrowRight, X } from "lucide-react";
 import { accountNames, currencies, type Account, type Draft } from "@/lib/model";
 import { dayKey } from "@/lib/money";
 
-export function Dialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+/** A native modal dialog; on phones it presents as a bottom sheet. Escape and the close button both close it. */
+export function Dialog({ title, close, children, className = "" }: { title: string; close: () => void; children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
     return () => dialog?.close();
   }, []);
-  return <dialog ref={ref} className="dialog" aria-labelledby="dialog-title" onCancel={(event) => { event.preventDefault(); close(); }}>
-    <header><h2 id="dialog-title">{title}</h2><button aria-label="Close dialog" type="button" className="icon-button" onClick={close}><X size={20} /></button></header>
+  return <dialog ref={ref} className={`dialog ${className}`} aria-labelledby="dialog-title" onCancel={(event) => { event.preventDefault(); close(); }}>
+    <header><h2 id="dialog-title">{title}</h2><button aria-label="Close dialog" type="button" className="icon-button" onClick={close}><X size={16} strokeWidth={1.5} aria-hidden="true" /></button></header>
     {children}
   </dialog>;
 }
@@ -45,8 +46,8 @@ export function AddForm({ accounts, initialKind, submit }: { accounts: Account[]
   const destinations = accounts.filter((account) => account.id !== source?.id && account.currency === source?.currency);
 
   return <>
-    {!isAccount && <div className="kind-picker" aria-label="Transaction type">
-      {(["expense", "income", "transfer"] as const).map((item) => <button key={item} type="button" onClick={() => setKind(item)} aria-pressed={item === kind}>{item}</button>)}
+    {!isAccount && <div className="kind-picker" role="group" aria-label="Transaction type">
+      {(["expense", "income", "transfer"] as const).map((item) => <button key={item} type="button" onClick={() => setKind(item)} aria-pressed={item === kind}>{item[0].toUpperCase() + item.slice(1)}</button>)}
     </div>}
     <form className="stack-form" noValidate onSubmit={handleSubmit(async (data) => {
       setFailure("");

@@ -5,12 +5,15 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Archive, ArchiveRestore, ArrowRight, Copy, GitFork, Pencil, Plus, Rocket, Trash2 } from "lucide-react";
 import { api, type Account, type Branch, type Currency, type Draft, type MultiverseResult, type Plans, type Scenario, type ScenarioChange, type Wallet } from "@/lib/model";
 import { cents, dateLabel, dayKey, money } from "@/lib/money";
-import { addDays, changeNames, jobOffer, promotion, scale } from "@/lib/intelligence";
+import { addDays, changeNames, jobOffer, promotion } from "@/lib/intelligence";
+import { Figure, InstrumentLabel, UnitTag } from "../ui/figure";
+import { ChartFrame } from "../ui/chart";
+import { EmptyState, SegmentedControl, Skeleton } from "../ui/controls";
 import { Dialog } from "./forms";
-import { useWidth } from "./figures";
 
 type Submit = (draft: Draft) => Promise<void>;
-export const seriesColors = ["var(--barya-muted)", "var(--barya-primary)", "var(--barya-copper)", "var(--barya-chart-income)", "var(--barya-chart-expense)"];
+// Branches are hypothetical: one hue, told apart by dash pattern and name, never by colour alone.
+const dashes = ["", "1.5 3", "6 3", "1.5 3 6 3", "10 3 2 3"];
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** One line of a change, e.g. “Gym · $45.00 monthly from Jan 3, 2027”. */
@@ -73,32 +76,32 @@ export function Multiverse({ owner, wallet, currency, offline, submit, openBills
   const rows = lineage(visible);
   const data = result.data?.currency === currency ? result.data : undefined;
   const branches = data ? [data.baseline, ...data.branches] : [];
-  const color = (id: string) => seriesColors[id === "baseline" ? 0 : ids.indexOf(id) + 1] ?? seriesColors[0];
+  const color = (id: string) => id === "baseline" ? "var(--barya-text)" : "var(--barya-hypothetical)";
+  const dash = (id: string) => dashes[id === "baseline" ? 0 : ids.indexOf(id) + 1] ?? dashes[1];
 
   return <div className="multiverse">
-    <section className="lineage" aria-labelledby="lineage-heading">
-      <header className="panel-header"><h2 id="lineage-heading">Branches</h2>
+    <section className="pane lineage" aria-labelledby="lineage-heading">
+      <header className="pane-head"><h2 id="lineage-heading">Branches</h2>
         <button className="button button-primary" onClick={() => setNaming({ title: "New scenario", scenario: fresh({}) })}><Plus size={16} /> New scenario</button></header>
       <LineageGraph rows={rows} focus={focus} ids={ids} color={color} choose={setFocus} toggle={toggle} />
       <label className="check archived-toggle"><input type="checkbox" checked={archived} onChange={(event) => setArchived(event.target.checked)} />Show archived</label>
     </section>
 
-    <section className="compare" aria-labelledby="compare-heading">
-      <header className="panel-header"><h2 id="compare-heading">Compare</h2>
-        <div className="period-toggle compare-horizon" role="group" aria-label="Horizon">{[90, 180, 365].map((value) =>
-          <button key={value} aria-pressed={days === value} onClick={() => setDays(value)}>{value === 365 ? "1Y" : `${value}D`}</button>)}</div></header>
+    <section className="pane compare" aria-labelledby="compare-heading">
+      <header className="pane-head"><h2 id="compare-heading">Compare</h2><UnitTag tone="hypothetical">Hypothetical</UnitTag>
+        <SegmentedControl label="Horizon" value={days} onChange={setDays} options={[90, 180, 365].map((value) => ({ value, label: value === 365 ? "1Y" : `${value}D` }))} /></header>
       {result.isError ? <p className="empty" role="alert">{offline ? "Reconnect to project scenarios. Saved scenarios stay on this device." : result.error.message}</p> :
-        !data ? <p className="empty" role="status">Projecting branches…</p> : <>
-          <BranchChart branches={branches} color={color} currency={currency} />
-          <MetricsTable branches={branches} color={color} currency={currency} />
-          <p className="form-note">Every branch starts from the same snapshot at ledger version {data.walletVersion}; pinned scenarios use the wallet as it was at their base version. Nothing is written. {data.calculationVersion}.</p>
+        !data ? <Skeleton lines={4} label="Projecting branches" /> : <>
+          <BranchChart branches={branches} dash={dash} currency={currency} />
+          <MetricsTable branches={branches} dash={dash} currency={currency} />
+          <p className="form-note mono">Every branch starts from the same snapshot at ledger v{data.walletVersion}; pinned scenarios use the wallet as it was at their base version. Nothing is written. {data.calculationVersion}.</p>
         </>}
       {!ids.length && <p className="form-note">Choose up to four branches to compare with your current plan.</p>}
     </section>
 
-    {selected && <section className="workbench" aria-labelledby="workbench-heading">
-      <header className="panel-header"><h2 id="workbench-heading">{selected.name}</h2>
-        <span className="muted">{selected.refresh === "pinned" ? `Pinned to version ${selected.baseVersion}` : "Live"}{selected.archived ? " · archived" : ""}</span></header>
+    {selected && <section className="pane workbench" aria-labelledby="workbench-heading">
+      <header className="pane-head"><h2 id="workbench-heading">{selected.name}</h2>
+        <span className="inst">{selected.refresh === "pinned" ? `Pinned to version ${selected.baseVersion}` : "Live"}{selected.archived ? " · archived" : ""}</span></header>
       <div className="workbench-actions">
         <button className="text-button" onClick={() => setNaming({ title: "Rename scenario", scenario: selected })}><Pencil size={15} /> Rename</button>
         <button className="text-button" onClick={() => setNaming({ title: "Fork scenario", scenario: fresh({ name: `${selected.name} fork`, parentId: selected.id, refresh: selected.refresh, baseVersion: selected.baseVersion, changes: [...selected.changes] }) })}><GitFork size={15} /> Fork</button>
@@ -113,7 +116,7 @@ export function Multiverse({ owner, wallet, currency, offline, submit, openBills
         <button className="icon-button" aria-label={`Edit ${change.description || changeNames[change.kind]}`} onClick={() => setEditing({ index, change })}><Pencil size={15} /></button>
         <button className="icon-button" aria-label={`Remove ${change.description || changeNames[change.kind]}`} onClick={() => void save({ ...selected, changes: selected.changes.filter((_, at) => at !== index) })}><Trash2 size={15} /></button>
       </li>)}</ol>
-      {!selected.changes.length && <p className="empty">No changes yet. This branch matches your current plan.</p>}
+      {!selected.changes.length && <EmptyState>No changes yet. This branch matches your current plan.</EmptyState>}
       <button className="button button-outline add-change" disabled={selected.changes.length >= 40} onClick={() => setEditing({ index: selected.changes.length })}><Plus size={15} /> Add change</button>
     </section>}
 
@@ -183,26 +186,30 @@ function LineageGraph({ rows, focus, ids, color, choose, toggle }: {
   </div>;
 }
 
-function BranchChart({ branches, color, currency }: { branches: Branch[]; color: (id: string) => string; currency: Currency }) {
-  const [ref, width] = useWidth<HTMLDivElement>();
-  const height = width < 600 ? 200 : 260;
-  const right = width < 600 ? 6 : 60;
+function SeriesKey({ dash }: { dash: string }) {
+  return <svg className="series-key" width="22" height="8" aria-hidden="true"><path d="M1,4H21" strokeDasharray={dash || undefined} className={dash ? "hypothetical" : ""} /></svg>;
+}
+
+/** Every branch on one trajectory: the current plan solid, each scenario dotted in the hypothetical hue. */
+function BranchChart({ branches, dash, currency }: { branches: Branch[]; dash: (id: string) => string; currency: Currency }) {
   const points = branches[0]?.points ?? [];
-  const { y, ticks } = scale(branches.flatMap((branch) => branch.points.map(({ balance }) => cents(balance))), 12, height - 22);
-  const x = (i: number) => 4 + i * (width - 4 - right) / Math.max(1, points.length - 1);
-  return <div ref={ref} className="branch-chart">
-    <svg viewBox={`0 0 ${width} ${height}`} style={{ width: "100%", height }} role="img" aria-label={`Projected cash for ${branches.map(({ name }) => name).join(", ")}`}>
-      {ticks.map((tick) => <g key={String(tick)} className={tick === 0n ? "tick zero" : "tick"}><path d={`M4,${y(tick)} H${width - right}`} />
-        {width >= 600 && <text x={width - right + 6} y={y(tick) + 4}>{money(tick, currency).replace(/\.00$/, "")}</text>}</g>)}
-      {branches.map((branch) => <path key={branch.id} className={`branch-line ${branch.id === "baseline" ? "baseline" : ""}`} pathLength={1} style={{ stroke: color(branch.id) }}
-        d={branch.points.map(({ balance }, i) => `${i ? "L" : "M"}${x(i).toFixed(2)},${y(cents(balance)).toFixed(2)}`).join("")} />)}
-      {points.length > 0 && <><text className="axis-label" x={4} y={height - 4}>{dateLabel(points[0].date, true)}</text>
-        <text className="axis-label" x={width - right} y={height - 4} textAnchor="end">{dateLabel(points.at(-1)!.date, true)}</text></>}
-    </svg>
+  const [cursor, setCursor] = useState(0);
+  const index = Math.min(cursor, Math.max(0, points.length - 1));
+  if (!points.length) return null;
+  return <div className="branch-chart">
+    <div className="chart-readout">
+      <InstrumentLabel>{dateLabel(points[index].date)}</InstrumentLabel>
+      <ul className="branch-readout">{branches.map((branch) => <li key={branch.id}><SeriesKey dash={dash(branch.id)} /><span>{branch.name}</span>
+        <Figure value={cents(branch.points[index]?.balance ?? "0")} currency={currency} tone={branch.id === "baseline" ? undefined : "hypothetical"} /></li>)}</ul>
+    </div>
+    <ChartFrame label="Branch comparison" dates={points.map(({ date }) => date)} currency={currency} index={index} onIndex={setCursor} height={260} compactHeight={200}
+      series={branches.map((branch) => ({ id: branch.id, label: branch.name, values: branch.points.map(({ balance }) => cents(balance)),
+        line: branch.id === "baseline" ? "solid" as const : "dotted" as const, tone: branch.id === "baseline" ? "text" as const : "hypothetical" as const, dash: dash(branch.id) || undefined }))}
+      valueText={(i) => `${dateLabel(points[i].date)}: ${branches.map((branch) => `${branch.name} ${money(cents(branch.points[i]?.balance ?? "0"), currency)}`).join(", ")}`} />
   </div>;
 }
 
-function MetricsTable({ branches, color, currency }: { branches: Branch[]; color: (id: string) => string; currency: Currency }) {
+function MetricsTable({ branches, dash, currency }: { branches: Branch[]; dash: (id: string) => string; currency: Currency }) {
   const base = branches[0].metrics;
   const rows: [string, (metrics: Branch["metrics"]) => string, ((metrics: Branch["metrics"]) => bigint)?][] = [
     ["Ending cash", (m) => money(cents(m.endingBalance), currency), (m) => cents(m.endingBalance)],
@@ -213,10 +220,10 @@ function MetricsTable({ branches, color, currency }: { branches: Branch[]; color
     ["Net worth", (m) => money(cents(m.netWorth), currency), (m) => cents(m.netWorth)],
   ];
   return <div className="table-wrap"><table className="metrics-table">
-    <thead><tr><th scope="col">Metric</th>{branches.map((branch) => <th key={branch.id} scope="col"><span className="series-key" style={{ background: color(branch.id) }} />{branch.name}</th>)}</tr></thead>
+    <thead><tr><th scope="col">Metric</th>{branches.map((branch) => <th key={branch.id} scope="col" className={branch.id === "baseline" ? undefined : "hypothetical-col"}><SeriesKey dash={dash(branch.id)} />{branch.name}</th>)}</tr></thead>
     <tbody>{rows.map(([label, show, value]) => <tr key={label}><th scope="row">{label}</th>{branches.map((branch, i) => {
       const delta = value && i > 0 ? value(branch.metrics) - value(base) : 0n;
-      return <td key={branch.id} className="figure">{show(branch.metrics)}{delta !== 0n && <small className={delta < 0n ? "negative" : "positive"}>{delta > 0n ? "+" : ""}{money(delta, currency)}</small>}</td>;
+      return <td key={branch.id} className={`figure${i > 0 ? " hypothetical-col" : ""}`}>{show(branch.metrics)}{delta !== 0n && <small className={delta < 0n ? "negative" : "positive"}>{delta > 0n ? "+" : ""}{money(delta, currency)}</small>}</td>;
     })}</tr>)}</tbody>
   </table></div>;
 }

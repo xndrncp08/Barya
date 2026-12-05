@@ -6,6 +6,8 @@ import { Save } from "lucide-react";
 import { api, type Branch, type Currency, type DecisionResult, type Draft, type MultiverseResult, type ScenarioChange, type Wallet } from "@/lib/model";
 import { cents, dateLabel, dayKey, money } from "@/lib/money";
 import { addDays, impactOf, jobOffer } from "@/lib/intelligence";
+import { Figure, UnitTag } from "../ui/figure";
+import { EmptyState, Skeleton } from "../ui/controls";
 
 type Submit = (draft: Draft) => Promise<void>;
 type Template = "purchase" | "job" | "move" | "vehicle" | "fewer" | "extra";
@@ -145,7 +147,7 @@ export function DecisionLab({ owner, wallet, currency, offline, payday, submit }
       <h2 id="decision-heading" className="visually-hidden">Impact</h2>
       {offline ? <p className="empty">Reconnect to evaluate decisions. They run on Barya’s server so every device agrees.</p> :
         result.isError ? <p className="field-error" role="alert">{result.error.message}</p> :
-        !result.data ? <p className="empty" role="status">{ready ? "Evaluating against your plan…" : "Fill in the decision to see its effect."}</p> : <>
+        !result.data ? (ready ? <Skeleton lines={4} label="Evaluating against your plan" /> : <EmptyState>Fill in the decision to see its effect.</EmptyState>) : <>
           {stale && <p className="form-note" role="status">Recalculating…</p>}
           {result.data.options.map((option) => <Impact key={option.name} option={option} currency={currency} saved={saved.includes(option.name)} save={async () => {
             await submit({ kind: "scenario", scenario: { id: crypto.randomUUID(), name: option.name.slice(0, 80), baseVersion: result.data!.walletVersion, refresh: "live", archived: false, changes: option.changes } });
@@ -161,14 +163,11 @@ export function DecisionLab({ owner, wallet, currency, offline, payday, submit }
 
 function Impact({ option, currency, saved, save }: { option: Option; currency: Currency; saved: boolean; save: () => Promise<void> }) {
   const { impact } = option;
-  const signed = (value: string) => {
-    const minor = cents(value);
-    return <span className={`figure ${minor < 0n ? "negative" : minor > 0n ? "positive" : ""}`}>{minor > 0n ? "+" : ""}{money(minor, currency)}</span>;
-  };
+  const signed = (value: string) => <Figure value={cents(value)} currency={currency} signed tone="auto" />;
   const hours = impact.workMinutes ? `${Math.floor(impact.workMinutes / 60)}h ${impact.workMinutes % 60}m` : "Not available";
   return <article className="decision-option" aria-label={option.name}>
-    <header><h3>{option.name}</h3>
-      <button className="button button-outline" disabled={saved} onClick={() => void save()}><Save size={15} />{saved ? "Saved as scenario" : "Save as scenario"}</button></header>
+    <header><h3>{option.name}</h3><UnitTag tone="hypothetical">What-if</UnitTag>
+      <button className="button button-outline" disabled={saved} onClick={() => void save()}><Save size={16} strokeWidth={1.5} aria-hidden="true" />{saved ? "Saved as scenario" : "Save as scenario"}</button></header>
     <dl className="impact-grid">
       <div><dt>Immediately</dt><dd>{signed(impact.immediate)}</dd></div>
       <div><dt>{impact.paydayDate ? `Before payday (${dateLabel(impact.paydayDate, true)})` : "Before payday"}</dt><dd>{impact.paydayDate ? signed(impact.beforePayday) : "No paycheque ahead"}</dd></div>
