@@ -78,7 +78,7 @@ await post("employment", { kind: "employment", employment: {
   province: "AB", timezone: "America/Edmonton",
 } });
 const shifts = [];
-for (const [offset, start, end] of [[-9, "09:00", "17:30"], [-7, "12:00", "20:30"], [-4, "09:00", "17:30"], [-2, "16:00", "00:30"],
+for (const [offset, start, end] of [[-18, "09:00", "17:30"], [-16, "12:00", "20:30"], [-14, "09:00", "17:30"], [-9, "09:00", "17:30"], [-7, "12:00", "20:30"], [-4, "09:00", "17:30"], [-2, "16:00", "00:30"],
   [1, "09:00", "17:30"], [3, "12:00", "20:30"], [5, "09:00", "18:30"], [8, "09:00", "17:30"], [10, "12:00", "20:30"], [12, "09:00", "17:30"]]) {
   shifts.push({ id: fixtureId(`shift:${offset}`), employmentId: job, date: date(-offset), start, end, breakMinutes: 30, source: "manual" });
 }
@@ -87,5 +87,41 @@ for (const [name, amount, due] of [["Rent", "820.00", 27], ["Phone plan", "47.00
   await post(`bill:${name}`, { kind: "obligation", obligation: {
     id: fixtureId(`bill:${name}`), name, accountId, amount, cadence: "monthly", firstDue: date(-due),
   } });
+}
+
+// A weekend second job: claim code 0 because the basic amounts are claimed at the main job, accrued
+// vacation, and a bonus paid with an upcoming cheque.
+const second = fixtureId("Harbour Bookshop");
+const sunday = new Date(anchor);
+sunday.setDate(sunday.getDate() - sunday.getDay() - 7);
+await post("employment:second", { kind: "employment", employment: {
+  id: second, name: "Harbour Bookshop", accountId, payType: "hourly", rates: [{ from: "2026-01-01", amount: "18.25" }],
+  frequency: "weekly", periodEnd: local(sunday), payDelayDays: 5, payDateRule: "exact",
+  vacation: { treatment: "accrued", percent: "4" }, holiday: { eligible: false, normalDays: [] },
+  federalClaim: "0.00", provincialClaim: "0.00", deductions: [], province: "AB", timezone: "America/Edmonton",
+} });
+const weekends = [];
+for (const offset of [-8, -1, 6, 13, 20]) { // Saturdays around today
+  const day = new Date(sunday);
+  day.setDate(day.getDate() + offset);
+  weekends.push({ id: fixtureId(`shift:second:${offset}`), employmentId: second, date: local(day), start: "10:00", end: "16:00", breakMinutes: 30, source: "manual" });
+}
+await post("shifts:second", { kind: "shift", shifts: weekends });
+await post("earning:bonus", { kind: "earning", earning: {
+  id: fixtureId("earning:bonus"), employmentId: second, payDate: date(-10), kind: "bonus", amount: "150.00", description: "Holiday season bonus",
+} });
+
+// A deposit near the most recent past Riverside paycheque, priced from the server's own estimate, so
+// paycheque review has a strong candidate to confirm.
+const today = date(0);
+const review = await request("/v1/paycheques/review", { anchorDate: today });
+const paid = review.paycheques.find((item) => item.employmentId === job && item.payDate <= today && item.expectedNet !== "0.00");
+if (paid) {
+  const [whole, fraction] = paid.expectedNet.split(".");
+  const minor = BigInt(whole) * 100n + BigInt(fraction) - 42n;
+  const deposited = new Date(`${paid.payDate}T12:00:00`);
+  deposited.setDate(deposited.getDate() + 1);
+  await post("deposit:riverside", { kind: "income", description: "Riverside Grocery payroll", accountId,
+    amount: `${minor / 100n}.${String(minor % 100n).padStart(2, "0")}`, date: local(deposited) < today ? local(deposited) : today });
 }
 console.log(`Seeded synthetic wallet at version ${wallet.version}.`);

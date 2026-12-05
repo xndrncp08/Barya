@@ -18,6 +18,11 @@ export type Obligation = components["schemas"]["Obligation"];
 export type ForecastRequest = components["schemas"]["ForecastRequest"];
 export type Forecast = components["schemas"]["Forecast"];
 export type ForecastEvent = components["schemas"]["ForecastEvent"];
+export type Paycheck = components["schemas"]["Paycheck"];
+export type Earning = components["schemas"]["Earning"];
+export type PayStatement = components["schemas"]["PayStatement"];
+export type PaychequeReview = components["schemas"]["PaychequeReview"];
+export type ParsedStatement = components["schemas"]["ParsedStatement"];
 export type Draft = Omit<Mutation, "id" | "expectedVersion">;
 
 export const emptyPlans: Plans = { employments: [], shifts: [], obligations: [], earnings: [], links: [], statements: [], scenarios: [] };
