@@ -48,7 +48,7 @@ def swift_name(name):
 
 
 def render_swift(base, light, dark):
-    lines = ["// Generated from tokens.json", "import SwiftUI", "import UIKit", "", "enum BaryaTokens {"]
+    lines = ["// Generated from tokens.json", "import SwiftUI", "import UIKit", "", "// Colors are immutable and Sendable, so views rendered off the main actor can read them.", "nonisolated enum BaryaTokens {"]
     for name, value in base.items():
         lines.append(f"    static let {swift_name(name)} = Color(uiColor: rgb(0x{value[1:]}))")
     lines.append("")

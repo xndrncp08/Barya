@@ -2,7 +2,8 @@
 import SwiftUI
 import UIKit
 
-enum BaryaTokens {
+// Colors are immutable and Sendable, so views rendered off the main actor can read them.
+nonisolated enum BaryaTokens {
     static let forest = Color(uiColor: rgb(0x123628))
     static let deepJade = Color(uiColor: rgb(0x202A26))
     static let citron = Color(uiColor: rgb(0xC7EF59))

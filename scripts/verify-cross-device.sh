@@ -62,7 +62,7 @@ try {
   const page = await browser.newPage();
   await page.goto(url);
   await page.getByRole("button", { name: "Open sample workspace" }).click();
-  await page.getByRole("heading", { name: "Financial overview" }).waitFor({ state: "visible" });
+  await page.getByRole("heading", { name: "Today", exact: true }).waitFor({ state: "visible" });
   let feedRequests = 0;
   let snapshotRequests = 0;
   page.on("request", (request) => {

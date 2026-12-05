@@ -127,7 +127,7 @@ struct WorkView: View {
             Section {
                 PaycheckBreakdown(paycheck: check, currency: .CAD)
             } header: {
-                Label("Estimated paycheque · \(check.payDate)", systemImage: Forecast.Basis.estimated.icon)
+                Label("Estimated paycheque · \(displayDay(check.payDate))", systemImage: Forecast.Basis.estimated.icon)
             } footer: {
                 if check.id == checks.last?.id {
                     Text("Estimates from recorded shifts, not payroll statements. Pending drafts are included after they sync.")
@@ -161,7 +161,7 @@ private struct ShiftRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack {
-                Text(shift.date).monospacedDigit()
+                Text(displayDay(shift.date)).monospacedDigit()
                 if pending {
                     Spacer()
                     Label("Pending", systemImage: "clock.arrow.circlepath").font(.caption).foregroundStyle(BaryaTokens.pending)
@@ -182,7 +182,7 @@ struct PaycheckBreakdown: View {
 
     var body: some View {
         LabeledContent("Pay date", value: paycheck.payDate)
-        LabeledContent("Pay period", value: "\(paycheck.periodStart) to \(paycheck.periodEnd)")
+        LabeledContent("Pay period", value: "\(displayDay(paycheck.periodStart)) to \(displayDay(paycheck.periodEnd))")
         LabeledContent("Regular hours", value: hours(paycheck.regularMinutes))
         LabeledContent("Overtime hours", value: hours(paycheck.overtimeMinutes))
         amount("Gross pay", paycheck.gross)

@@ -426,3 +426,16 @@ func vacationPercent(_ value: String, locale: Locale = .current) -> String? {
           let parsed = Decimal(string: cleaned, locale: Money.wireLocale), parsed <= 20 else { return nil }
     return cleaned
 }
+
+/// Presents a civil `YYYY-MM-DD` date from the API in the reader's locale, without shifting its day.
+func displayDay(_ civil: String) -> String {
+    let parts = civil.split(separator: "-").compactMap { Int($0) }
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    guard parts.count == 3, let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else {
+        return civil
+    }
+    var style = Date.FormatStyle.dateTime.weekday(.abbreviated).month(.abbreviated).day()
+    style.timeZone = calendar.timeZone
+    return date.formatted(style)
+}

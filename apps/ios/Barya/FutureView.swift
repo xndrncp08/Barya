@@ -75,7 +75,7 @@ struct FutureView: View {
                 ForEach(forecast.points) { point in
                     LineMark(x: .value("Date", day(point.date), unit: .day), y: .value("Projected balance", chartValue(point.balance)))
                         .foregroundStyle(BaryaTokens.chartProjection)
-                        .accessibilityLabel(Text(point.date))
+                        .accessibilityLabel(Text(displayDay(point.date)))
                         .accessibilityValue(Text(Money.label(point.balance, currency: forecast.currency)))
                 }
                 ForEach(Array(forecast.events.enumerated()), id: \.offset) { _, event in
@@ -99,11 +99,11 @@ struct FutureView: View {
             }
             .frame(height: 220)
             .accessibilityLabel("Projected \(forecast.currency.rawValue) balance over \(forecast.points.count) days")
-            LabeledContent("Today, \(forecast.anchorDate)", value: Money.label(forecast.openingBalance, currency: forecast.currency))
+            LabeledContent("Today, \(displayDay(forecast.anchorDate))", value: Money.label(forecast.openingBalance, currency: forecast.currency))
             LabeledContent("Ending, \(forecast.points.last?.date ?? "")", value: Money.label(forecast.endingBalance, currency: forecast.currency))
             LabeledContent("Lowest", value: Money.label(forecast.lowestBalance, currency: forecast.currency))
             if let shortfall = forecast.firstShortfall {
-                Label("Cash first falls below zero on \(shortfall)", systemImage: "exclamationmark.triangle")
+                Label("Cash first falls below zero on \(displayDay(shortfall))", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(BaryaTokens.negative)
             }
         } header: {
@@ -146,7 +146,7 @@ struct FutureView: View {
                         Text(Money.label(bill.amount, currency: currency)).monospacedDigit()
                     } label: {
                         Text(bill.name)
-                        Text("\(bill.cadence.title) from \(bill.firstDue)")
+                        Text("\(bill.cadence.title) from \(displayDay(bill.firstDue))")
                     }
                     .swipeActions {
                         Button("Remove", systemImage: "trash", role: .destructive) {
@@ -173,11 +173,11 @@ struct FutureView: View {
             ForEach(Array(comparison.changes.enumerated()), id: \.offset) { _, item in
                 Group {
                     if Money.decimal(item.before) == 0 {
-                        Text("Added \(item.description) on \(item.date): \(signed(item.after)).")
+                        Text("Added \(item.description) on \(displayDay(item.date)): \(signed(item.after)).")
                     } else if Money.decimal(item.after) == 0 {
-                        Text("Removed \(item.description) on \(item.date), which was \(signed(item.before)).")
+                        Text("Removed \(item.description) on \(displayDay(item.date)), which was \(signed(item.before)).")
                     } else {
-                        Text("\(item.description) on \(item.date) moved from \(signed(item.before)) to \(signed(item.after)), a change of \(signed(item.change)).")
+                        Text("\(item.description) on \(displayDay(item.date)) moved from \(signed(item.before)) to \(signed(item.after)), a change of \(signed(item.change)).")
                     }
                 }
                 .monospacedDigit()
@@ -250,7 +250,7 @@ private struct EventRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(event.description).foregroundStyle(BaryaTokens.text)
                 HStack(spacing: 6) {
-                    Text(event.date).monospacedDigit()
+                    Text(displayDay(event.date)).monospacedDigit()
                     Label(event.basis.title, systemImage: event.basis.icon)
                 }
                 .font(.caption).foregroundStyle(BaryaTokens.muted)

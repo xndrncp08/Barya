@@ -162,7 +162,7 @@ final class WalletUITests: XCTestCase {
             if !posted { try await Task.sleep(for: .seconds(1)) }
         }
         XCTAssertTrue(posted)
-        XCTAssertTrue(element(app, containing: "47 min unpaid break").waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(scrolledTo(app, "47 min unpaid break"), app.debugDescription)
         XCTAssertTrue(scrolledTo(app, "Estimated paycheque"), app.debugDescription)
         keepScreenshot(of: app, named: "Barya Work")
 
