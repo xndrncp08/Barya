@@ -98,7 +98,7 @@ nonisolated struct StatementExtractor {
 
 /// A PDF handed over by the Share Extension through the App Group container. It holds no credentials.
 enum SharedInbox {
-    static let group = "group.com.barya.ios"
+    static let group = Bundle.main.object(forInfoDictionaryKey: "BaryaAppGroup") as? String ?? "group.com.barya.ios"
 
     static var directory: URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?.appending(path: "Inbox", directoryHint: .isDirectory)

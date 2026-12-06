@@ -27,15 +27,20 @@ if ! node -e '
     const port = Number(process.argv[1]);
     if (!Number.isInteger(port) || port < 1024 || port > 65535) process.exit(1);
     require("node:net").createServer().once("error", () => process.exit(1))
-        .listen(port, "127.0.0.1", function () { this.close(); });
-' "$PORT"; then
+        .listen(port, process.argv[2], function () { this.close(); });
+' "$PORT" "${BARYA_LISTEN_HOST:-127.0.0.1}"; then
     echo "Choose a free loopback port with BARYA_LOCAL_PORT (current: $PORT)." >&2
     exit 1
 fi
-export BARYA_API_URL="http://127.0.0.1:$PORT"
+# Loopback by default; a private LAN address lets a physical iPhone on the same network reach it.
+export BARYA_LISTEN_HOST="${BARYA_LISTEN_HOST:-127.0.0.1}"
+case "$BARYA_LISTEN_HOST" in
+    127.0.0.1|10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*) ;;
+    *) echo "BARYA_LISTEN_HOST must be loopback or a private network address." >&2; exit 1 ;;
+esac
+export BARYA_API_URL="http://$BARYA_LISTEN_HOST:$PORT"
 export BARYA_DEMO_TOKEN="${BARYA_DEMO_TOKEN:-$(openssl rand -hex 32)}"
 export BARYA_ENABLE_DEMO=1
-export BARYA_LISTEN_HOST=127.0.0.1
 unset SUPABASE_URL SUPABASE_PUBLISHABLE_KEY
 initdb -D "$sandbox/db" -U postgres -A trust --no-locale --encoding=UTF8 >/dev/null
 pg_ctl -D "$sandbox/db" -l "$sandbox/postgres.log" -o "-k $sandbox -p 5432 -c listen_addresses=''" -w start >/dev/null

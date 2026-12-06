@@ -1,3 +1,8 @@
-// Supply a deployed HTTPS API with BARYA_API_URL via Xcode or xcodebuild.
+// Build settings shared by every target. Personal values (team, bundle prefix, development API and demo
+// token) go in Signing.local.xcconfig, which is not tracked; see docs/DEVICE_TESTING.md.
 // To write https://api.example.com here, escape the comment delimiter as https:/$()/api.example.com.
 BARYA_API_URL =
+BARYA_DEMO_TOKEN =
+BARYA_BUNDLE_PREFIX = com.barya.ios
+BARYA_APP_GROUP = group.$(BARYA_BUNDLE_PREFIX)
+#include? "Signing.local.xcconfig"

@@ -24,3 +24,4 @@ apps/web/next-env.d.ts
 graphify-out/
 services/api/api
 CLAUDE.md
+apps/ios/Signing.local.xcconfig

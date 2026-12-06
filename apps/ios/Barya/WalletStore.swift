@@ -45,7 +45,8 @@ final class WalletStore {
         started = true
         guard let api, let credentialAccount else { return }
         #if DEBUG
-        if let demoToken = ProcessInfo.processInfo.environment["BARYA_DEMO_TOKEN"], !demoToken.isEmpty {
+        let configuredToken = Bundle.main.object(forInfoDictionaryKey: "BaryaDemoToken") as? String
+        if let demoToken = ProcessInfo.processInfo.environment["BARYA_DEMO_TOKEN"] ?? configuredToken, !demoToken.isEmpty {
             authenticating = true
             defer { authenticating = false }
             do {

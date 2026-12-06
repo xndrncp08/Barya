@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 /// Receives a shared PDF and hands it to Barya through the App Group container.
 /// The extension holds no credentials and makes no network requests.
 final class ShareViewController: UIViewController {
-    nonisolated static let group = "group.com.barya.ios"
+    nonisolated static let group = Bundle.main.object(forInfoDictionaryKey: "BaryaAppGroup") as? String ?? "group.com.barya.ios"
     private let message = UILabel()
 
     override func viewDidLoad() {

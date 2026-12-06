@@ -55,6 +55,13 @@ struct API {
         return API(base: url)
     }
 
+    static func isLocalDevelopmentHost(_ host: String) -> Bool {
+        if ["localhost", "127.0.0.1", "::1"].contains(host) || host.hasSuffix(".local") { return true }
+        let octets = host.split(separator: ".").compactMap { UInt8($0) }
+        guard octets.count == 4 else { return false }
+        return octets[0] == 10 || (octets[0] == 172 && (16...31).contains(octets[1])) || (octets[0] == 192 && octets[1] == 168)
+    }
+
     static func validatedBase(_ address: String) -> URL? {
         guard var pieces = URLComponents(string: address), let host = pieces.host,
               !host.isEmpty, pieces.user == nil, pieces.password == nil,
@@ -66,8 +73,10 @@ struct API {
             if pieces.port == 443 { pieces.port = nil }
             return pieces.url
         }
-        #if DEBUG && targetEnvironment(simulator)
-        if pieces.scheme == "http", ["localhost", "127.0.0.1"].contains(host.lowercased()) {
+        #if DEBUG
+        // Development builds may use plain HTTP to loopback or a private network address (a Mac on the
+        // same Wi-Fi); release builds require HTTPS everywhere.
+        if pieces.scheme == "http", isLocalDevelopmentHost(host.lowercased()) {
             return pieces.url
         }
         #endif

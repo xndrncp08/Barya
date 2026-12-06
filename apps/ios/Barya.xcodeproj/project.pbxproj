@@ -589,6 +589,7 @@
 /* Begin XCBuildConfiguration section */
 		201EBC0E3DBF294BD1BD349A /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 971A692295755ABC1C9A58C6 /* Config.xcconfig */;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = BaryaWidgets/BaryaWidgets.entitlements;
@@ -598,7 +599,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.barya.ios.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BARYA_BUNDLE_PREFIX).widgets";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -606,6 +607,7 @@
 		};
 		28715CECC6D4BDF648D89CCD /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 971A692295755ABC1C9A58C6 /* Config.xcconfig */;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
@@ -614,7 +616,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.barya.ios.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BARYA_BUNDLE_PREFIX).tests";
 				SDKROOT = iphoneos;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -691,6 +693,7 @@
 		};
 		49106ABE05BDE01E79FB9530 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 971A692295755ABC1C9A58C6 /* Config.xcconfig */;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = BaryaShare/BaryaShare.entitlements;
@@ -700,7 +703,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.barya.ios.share;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BARYA_BUNDLE_PREFIX).share";
 				SDKROOT = iphoneos;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -709,6 +712,7 @@
 		};
 		594BA60D433BE6BF0A209917 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 971A692295755ABC1C9A58C6 /* Config.xcconfig */;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
@@ -717,7 +721,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.barya.ios.uitests;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BARYA_BUNDLE_PREFIX).uitests";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_TARGET_NAME = Barya;
@@ -736,7 +740,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.barya.ios;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BARYA_BUNDLE_PREFIX)";
 				SDKROOT = iphoneos;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -805,6 +809,7 @@
 		};
 		AA31C4AF07A07C76F61ACC5D /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 971A692295755ABC1C9A58C6 /* Config.xcconfig */;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
@@ -813,7 +818,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.barya.ios.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BARYA_BUNDLE_PREFIX).tests";
 				SDKROOT = iphoneos;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -823,6 +828,7 @@
 		};
 		C21891C523BD5F0F4D9C8DA1 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 971A692295755ABC1C9A58C6 /* Config.xcconfig */;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
@@ -831,7 +837,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.barya.ios.uitests;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BARYA_BUNDLE_PREFIX).uitests";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_TARGET_NAME = Barya;
@@ -840,6 +846,7 @@
 		};
 		DAF0CDA575576EA43601A360 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 971A692295755ABC1C9A58C6 /* Config.xcconfig */;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = BaryaWidgets/BaryaWidgets.entitlements;
@@ -849,7 +856,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.barya.ios.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BARYA_BUNDLE_PREFIX).widgets";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -867,7 +874,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.barya.ios;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BARYA_BUNDLE_PREFIX)";
 				SDKROOT = iphoneos;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -876,6 +883,7 @@
 		};
 		F6296E0EA7DBA5487879736F /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 971A692295755ABC1C9A58C6 /* Config.xcconfig */;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = BaryaShare/BaryaShare.entitlements;
@@ -885,7 +893,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.barya.ios.share;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BARYA_BUNDLE_PREFIX).share";
 				SDKROOT = iphoneos;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				TARGETED_DEVICE_FAMILY = "1,2";

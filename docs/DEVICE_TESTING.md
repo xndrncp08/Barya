@@ -1,0 +1,66 @@
+# Testing on a physical iPhone
+
+Barya builds for a physical iPhone with a free Apple Personal Team or a paid developer team. Development builds reach a synthetic API on your Mac over Wi-Fi. They never connect to real financial accounts.
+
+## One-time setup
+
+1. **Xcode.** In Xcode > Settings > Accounts, sign in with your Apple ID. Note the team ID shown for your team (for example `ZQB363653C`).
+2. **iPhone.**
+   - Connect it by cable, or pair it over Wi-Fi in Xcode > Window > Devices and Simulators.
+   - Enable Settings > Privacy & Security > Developer Mode, and restart when asked.
+3. **Network.** Put the iPhone and the Mac on the same Wi-Fi network.
+
+## Run a development build
+
+1. From the repository root, start the synthetic API and write your local iOS settings:
+
+   ```sh
+   BARYA_TEAM=<team ID> BARYA_BUNDLE_PREFIX=com.<yourname>.barya scripts/with-device-wallet.sh
+   ```
+
+   - The script serves a fictional wallet on your Mac's Wi-Fi address. It writes `apps/ios/Signing.local.xcconfig` (untracked) with your team, bundle prefix, API address and a fresh local token.
+   - Leave it running.
+   - The bundle prefix must be unique to your team. A Personal Team cannot register `com.barya.ios`.
+2. Open `apps/ios/Barya.xcodeproj`, choose the **Barya** scheme and your iPhone as the destination, and press Run.
+
+   Or, from the terminal:
+
+   ```sh
+   xcodebuild -project apps/ios/Barya.xcodeproj -scheme Barya -destination 'id=<device UDID>' -allowProvisioningUpdates -derivedDataPath .barya-local/device-build build
+   xcrun devicectl device install app --device <device UDID> .barya-local/device-build/Build/Products/Debug-iphoneos/Barya.app
+   ```
+
+   `xcrun devicectl list devices` shows the UDID.
+3. On the first install, open Settings > General > VPN & Device Management, choose your developer certificate, and tap **Trust**. The first launch also asks to allow Barya to find devices on your local network; allow it so the app can reach your Mac.
+
+## Personal Team limits
+
+- Provisioning profiles expire after 7 days. Run again from Xcode to renew.
+- A Personal Team can register only a few App IDs per week.
+- Push notifications are unavailable, and App Intents run through Shortcuts without the Siri capability.
+- App Groups work, which the widgets and the Share Extension require.
+
+## Device checklist
+
+Record each result as passed, failed or not tested, with the iOS version and device model.
+
+| Area | What to do | Expected |
+| --- | --- | --- |
+| Authentication | Launch with the synthetic API running | Sample wallet opens and Settings shows Synced |
+| Face ID | Settings > enable Device lock, background the app, return | Face ID prompt; the wallet stays hidden until it succeeds |
+| Calendar permission | Work > Import calendar | System prompt for full calendar access, with Barya's explanation |
+| Calendar selection and import | Choose a calendar holding test shifts (for example a calendar subscription fed by your Dayforce schedule), then import | Preview lists the shifts; the import creates them; the web workspace shows them after sync |
+| Shift updates | Move or delete one test event in Calendar, then reopen Barya | The changed shift updates. The deleted one is retired only after a complete, authorized read |
+| Live Activity | Work > Start session | The Lock Screen activity shows elapsed time, progress and estimated gross |
+| Dynamic Island | Start a session, go to the Home Screen | Compact and expanded presentations |
+| Lock Screen privacy | Settings > Hide amounts on the Lock Screen | Activity and widgets show time and progress only |
+| Widgets | Add Barya widgets; change a shift; reopen the app | Widgets refresh after sync |
+| Shortcuts | Shortcuts > Barya actions: log an expense, start or end a session, summary | Each action runs, with a confirmation before writing |
+| Share Extension | Share a PDF from Files to Barya | Barya opens the statement review |
+| Scanning | Statement import > image or camera | Text is extracted on the device; low-confidence fields are flagged |
+| Background refresh | Leave the app in the background for several hours | Calendar refresh runs when iOS allows (timing is not guaranteed) |
+| Offline changes | Airplane Mode, add an expense, quit the app, reconnect, relaunch | The change persists, syncs once, and appears on the web |
+| Termination | Force-quit during a work session, relaunch | The session resumes or ends correctly |
+| Cross-device | Change something on the web workspace | The iPhone shows it after its next foreground sync |
+
+Development builds trust a plain-HTTP API only on loopback or private network addresses. Release builds require HTTPS.

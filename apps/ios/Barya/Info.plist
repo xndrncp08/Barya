@@ -11,6 +11,10 @@
  <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
  <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
  <key>BaryaAPIURL</key><string>$(BARYA_API_URL)</string>
+ <key>BaryaDemoToken</key><string>$(BARYA_DEMO_TOKEN)</string>
+ <key>BaryaAppGroup</key><string>$(BARYA_APP_GROUP)</string>
+ <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+ <key>NSLocalNetworkUsageDescription</key><string>Barya connects to a development server on your local network when you test it from a Mac.</string>
  <key>LSRequiresIPhoneOS</key><true/>
  <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
  <key>UILaunchScreen</key><dict/>
@@ -21,7 +25,7 @@
   <string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string>
  </array>
  <key>NSCalendarsFullAccessUsageDescription</key><string>Barya reads the calendars you choose, such as a work schedule, to record your shifts and estimate pay. It never changes your events.</string>
- <key>BGTaskSchedulerPermittedIdentifiers</key><array><string>com.barya.ios.calendar-refresh</string></array>
+ <key>BGTaskSchedulerPermittedIdentifiers</key><array><string>$(BARYA_BUNDLE_PREFIX).calendar-refresh</string></array>
  <key>UIBackgroundModes</key><array><string>fetch</string></array>
  <key>NSSupportsLiveActivities</key><true/>
  <key>NSFaceIDUsageDescription</key><string>Use Face ID to unlock your Barya wallet on this device.</string>

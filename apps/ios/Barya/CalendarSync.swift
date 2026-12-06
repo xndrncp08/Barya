@@ -238,7 +238,7 @@ struct CalendarLink: Codable, Equatable {
 }
 
 enum CalendarSync {
-    static let refreshTaskID = "com.barya.ios.calendar-refresh"
+    static let refreshTaskID = (Bundle.main.bundleIdentifier ?? "com.barya.ios") + ".calendar-refresh"
 
     static let source: any CalendarSource = {
         #if DEBUG

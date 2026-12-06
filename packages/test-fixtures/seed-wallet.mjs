@@ -3,7 +3,9 @@ import { createHash } from "node:crypto";
 const { BARYA_API_URL = "http://127.0.0.1:8080", BARYA_DEMO_TOKEN } = process.env;
 if (!BARYA_DEMO_TOKEN) throw new Error("A local demo token is required.");
 const base = new URL(BARYA_API_URL);
-if (!["localhost", "127.0.0.1", "[::1]"].includes(base.hostname)) throw new Error("Samples are restricted to loopback.");
+// Synthetic samples only go to a loopback or private-network development API, never a hosted one.
+const privateHost = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(base.hostname);
+if (!["localhost", "127.0.0.1", "[::1]"].includes(base.hostname) && !privateHost) throw new Error("Samples are restricted to local development APIs.");
 const authorization = { Authorization: `Bearer ${BARYA_DEMO_TOKEN}` };
 
 async function request(path, body) {

@@ -33,7 +33,7 @@ nonisolated struct WorkSessionAttributes: ActivityAttributes, Sendable {
 
 /// What the app shares with its widget extension. It holds no credentials.
 nonisolated enum LiveStore {
-    static let group = "group.com.barya.ios"
+    static let group = Bundle.main.object(forInfoDictionaryKey: "BaryaAppGroup") as? String ?? "group.com.barya.ios"
     static let hideAmountsKey = "hideAmounts"
     static let snapshotKey = "widgetSnapshot"
     static let sessionKey = "workSession"
