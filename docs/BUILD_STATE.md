@@ -2,7 +2,7 @@
 
 ## Current checkpoint (2026-12-05)
 
-Barya connects work, pay, cash, plans and decisions in one versioned model. Shifts become paycheques under published CRA rules. Paycheques reconcile with deposits and pay statements. All of these feed a reproducible forecast, and Multiverse scenarios, Decision Lab, Sentinel and Autopilot run on that forecast without touching the ledger. Everything runs on synthetic data locally. The Orbital interface redesign is in progress (see [ORBITAL.md](ORBITAL.md)). Production, hosted services and physical devices remain unverified.
+Barya connects work, pay, cash, plans and decisions in one versioned model. Shifts become paycheques under published CRA rules. Paycheques reconcile with deposits and pay statements. All of these feed a reproducible forecast, and Multiverse scenarios, Decision Lab, Sentinel and Autopilot run on that forecast without touching the ledger. Everything runs on synthetic data locally. Both clients use the Orbital interface (see [ORBITAL.md](ORBITAL.md)). Production, hosted services and physical devices remain unverified.
 
 | Area | Implemented |
 | --- | --- |
@@ -15,8 +15,8 @@ Barya connects work, pay, cash, plans and decisions in one versioned model. Shif
 | Sentinel and Inbox | Eight explained rules with fingerprints, dismiss, snooze, resolve and preferences, and targeted reevaluation. The inbox combines findings, paycheques awaiting a decision, bills and Autopilot messages. |
 | Autopilot | Trigger, condition and action rules on virtual records only, with dry runs (including disabled rules), idempotent server-authored runs, retries and no self-triggering. |
 | Auth | Local JWKS token verification, per-client `Sb-Forwarded-For` with a secret key, a signed web proxy address or trusted hops, and limiters per IPv6 /64, per email and address, and per email. |
-| Web | Workspaces: Today (briefing, Inbox), Money (ledger, Autopilot), Work (jobs, paycheques, statements, Cost in time) and Future (forecast, Chronos, Multiverse, Decision Lab). Orbital palette and Geist type are adopted; the full redesign is in progress. |
-| iOS | Native Work (several employers, full terms, bonuses), paycheque review, EventKit and statement import (PDFKit, Vision, Share Extension), the Home brief with Cost in time, Chronos and Future, and Multiverse previews. Native Orbital and Barya Live are in progress. |
+| Web | The Orbital shell: a navigation rail, keys 1–4, ⌘K and phone tab bars. Today leads with the available-before-payday instrument and its payday band, briefing and Inbox. Money has a keyboard ledger with an inspector, plus Autopilot. Work has the pay-period track, cheque table, Cost in time, paycheques and statements. Future is a flight deck (30D, 90D and 1Y, What changed waterfall, Chronos, Multiverse, Decision Lab). The landing page demonstrates the shift → paycheque → forecast chain, and sign-in has its own states. |
+| iOS | Orbital on SwiftUI across Home, Money, Work and Future. Work: several employers, full terms, bonuses, paycheque review, EventKit and statement import (PDFKit, Vision, Share Extension), the pay-period track and Cost in time. Barya Live: work sessions with a Lock Screen and Dynamic Island Live Activity that can hide amounts, home and Lock Screen widgets from an App Group snapshot, and App Intents to log an expense, start or end a session, and show a summary. |
 
 [Feature parity](FEATURE_PARITY.md) maps each capability to its clients and checks.
 
@@ -33,8 +33,9 @@ Barya connects work, pay, cash, plans and decisions in one versioned model. Shif
   - **Sentinel and Autopilot:** inbox dismissal and targeted reruns; Autopilot dry, real, idempotent and forged runs and feed accounting.
   - **Auth:** concurrent token verification with one key fetch, forged and expired tokens, key-rotation throttling, simultaneous sign-ins, spoofed headers, lockout resistance, IPv6 /64 grouping, signed proxy addresses and refresh limits.
 - **CRA Payroll Deductions Online Calculator** (version 2026-12-03, Alberta, synthetic amounts, eight cases): six match to the cent. Two differ by one cent in one tax line: federal tax at $9,000 biweekly in the basic personal amount phase-out, and provincial tax on a $1,000 bonus. Their source has not been identified, and they are pinned as known differences.
-- **Web:** type checking and lint, 18 unit tests, a production build, and 17 Playwright journeys in Chromium, with axe on Today, Inbox and Multiverse.
-- **iOS** (Xcode 27.2, iPhone 18 Pro simulator, iOS 27.2): 43 unit and 7 UI tests pass against a live synthetic API. These cover paycheque confirm and undo, statement import through the App Group, calendar import with a test event source, and Home. The cross-device runner confirmed that a native write reached an open browser through the feed. These are simulator results, not physical-device results.
+- **Web:** type checking and lint, 20 unit tests, a production build, and 21 Playwright journeys in Chromium, with axe on the landing page and all nine workspace views.
+- **Orbital review:** 192 screenshots (12 views × 8 widths from 320 to 1920 × dark and light) went through an independent review on the rendered images, then a refinement pass that addressed its 15 ranked findings. There is no horizontal overflow at any width. On loopback, the workspace LCP median went from 116 ms to 84 ms; JavaScript grew 2.3% (920,895 to 941,846 bytes, counted the same way for both builds).
+- **iOS** (Xcode 27.2, iPhone 18 Pro simulator, iOS 27.2): 69 tests pass against a live synthetic API, with 1 opt-in capture test skipped. That is 60 unit tests and 9 UI tests. They cover paycheque confirm and undo, statement import through the App Group, calendar import with a test event source, Home, work sessions and the privacy toggle. The cross-device runner confirmed that a native write reached an open browser through the feed. These are simulator results, not physical-device results.
 
 ### Latency
 
@@ -42,8 +43,8 @@ Method: a Node client on loopback, 20 warm-ups, then 120 sequential requests, wi
 
 ## Next implementation
 
-1. Finish Orbital: the web shell and workspaces, landing and sign-in, the native Orbital direction, then an independent screenshot review.
-2. Barya Live: work-session Live Activities, widgets and App Intents (in progress).
+1. Verify on a physical iPhone: Live Activities and the Dynamic Island, widget refresh, App Intents through Siri and Shortcuts, EventKit permissions and the Share Extension.
+2. iOS parity for saved scenarios, Decision Lab, Inbox and Autopilot.
 3. Hosted staging: a Supabase project with IP forwarding enabled, Render and Vercel with `BARYA_PROXY_SECRET`, and measured hosted latency.
 4. Savings goals (Sentinel's goal rule and scenario goal dates depend on them), transaction categories in the ledger views, and Replay or Wrapped built on verified history.
 

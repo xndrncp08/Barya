@@ -19,9 +19,9 @@ Both clients use the same Go API and contract. Every financial result is calcula
 | Inbox and Sentinel findings | Yes | — | Go integration; Playwright |
 | Autopilot rules, dry run, history, envelopes | Yes | — | Go integration; Playwright |
 | Device lock (Face ID / passcode) | — | Yes | Swift unit (simulator) |
-| Live Activities, widgets, App Intents | — | In progress | — |
+| Work sessions, Live Activity (privacy setting), widgets, App Intents | — | Yes | Swift unit (earnings, recovery, snapshots) and UI (session, privacy); not verified on a physical device |
 
 ## Open parity gaps
 
 - **iOS:** saved scenarios and promotion, Decision Lab, Inbox and Sentinel actions, and the Autopilot editor. All of them use existing endpoints, so no server work is needed.
-- **Both clients:** the Orbital redesign is in progress.
+- **iOS on hardware:** the Dynamic Island, widget refresh and intents through Siri have not been verified on a physical iPhone.
