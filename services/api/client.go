@@ -4,9 +4,11 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,9 +22,31 @@ import (
 //
 // A client-supplied X-Forwarded-For is never trusted on its own.
 type clientAddress struct {
-	proxySecret []byte
-	trustedHops int
-	now         func() time.Time
+	proxySecret  []byte
+	trustedHops  int
+	trustedPeers []netip.Prefix
+	now          func() time.Time
+}
+
+func (c *clientAddress) configurePeers(value string) error {
+	if c.trustedHops == 0 && value == "" {
+		return nil
+	}
+	if c.trustedHops == 0 || value == "" {
+		return errors.New("configure trusted proxy hops and peer CIDRs together")
+	}
+	for _, item := range strings.Split(value, ",") {
+		prefix, err := netip.ParsePrefix(strings.TrimSpace(item))
+		if err != nil || prefix.Bits() == 0 {
+			return errors.New("invalid trusted proxy CIDR")
+		}
+		c.trustedPeers = append(c.trustedPeers, prefix)
+	}
+	return nil
+}
+
+func (c clientAddress) trusted(addr netip.Addr) bool {
+	return slices.ContainsFunc(c.trustedPeers, func(prefix netip.Prefix) bool { return prefix.Contains(addr.Unmap()) })
 }
 
 func proxyProof(secret []byte, ip, timestamp string) string {
@@ -51,7 +75,8 @@ func (c clientAddress) of(r *http.Request) string {
 			return ip
 		}
 	}
-	if c.trustedHops > 0 {
+	peer, _ := netip.ParseAddrPort(r.RemoteAddr)
+	if c.trustedHops > 0 && c.trusted(peer.Addr()) {
 		var hops []string
 		for _, value := range r.Header.Values("X-Forwarded-For") {
 			for _, part := range strings.Split(value, ",") {
@@ -59,8 +84,18 @@ func (c clientAddress) of(r *http.Request) string {
 			}
 		}
 		if len(hops) >= c.trustedHops {
-			if addr, err := netip.ParseAddr(hops[len(hops)-c.trustedHops]); err == nil {
-				return addr.String()
+			chain := hops[len(hops)-c.trustedHops:]
+			for i := len(chain) - 1; i >= 0; i-- {
+				addr, err := netip.ParseAddr(chain[i])
+				if err != nil {
+					break
+				}
+				if i == 0 {
+					return addr.Unmap().String()
+				}
+				if !c.trusted(addr) {
+					break
+				}
 			}
 		}
 	}

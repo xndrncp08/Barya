@@ -15,14 +15,14 @@ Staging and production never share a database, Supabase project, secret key or p
 ## Supabase
 
 1. Create the project, and enable asymmetric JWT signing keys (the default for new projects). The API verifies access tokens locally against `/auth/v1/.well-known/jwks.json`.
-2. Enable IP address forwarding (`security_sb_forwarded_for_enabled`) in Auth settings or through the Management API, so token grants sent with `Sb-Forwarded-For` are rate-limited per end user.
+2. Enable IP address forwarding (`security_sb_forwarded_for_enabled`) in Auth settings or through the Management API, and use a server-side `sb_secret_` API key for requests carrying `Sb-Forwarded-For`. [Supabase forwarding requirements](https://supabase.com/docs/guides/auth/rate-limits#ip-address-forwarding)
 3. Apply migrations in filename order as the migration owner. Then record each applied file's SHA-256 in `supabase/migrations/applied.sha256` and commit it.
 4. Create the runtime login and grants as described in [supabase/README.md](../supabase/README.md), including the `auth.sessions` grant for session checks.
 5. Keep the `barya` and `barya_ops` schemas out of the Data API's exposed schemas.
 
 ## API (Render)
 
-The Blueprint `render.yaml` builds `services/api/Dockerfile` with manual deploys. The health check is `/readyz`, which succeeds only when the database is reachable and the schema includes the newest migration's objects. A deploy that is ahead of its migration therefore never receives traffic. `/healthz` reports liveness.
+The staging Blueprint `render.yaml` builds `services/api/Dockerfile` with manual deploys. The health check is `/readyz`, which succeeds only when the database is reachable and the schema includes the newest migration's objects. A deploy that is ahead of its migration therefore never receives traffic. `/healthz` reports liveness.
 
 | Variable | Purpose |
 | --- | --- |
@@ -30,16 +30,19 @@ The Blueprint `render.yaml` builds `services/api/Dockerfile` with manual deploys
 | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Auth endpoints and the public API key |
 | `SUPABASE_SECRET_KEY` | Used only for token grants carrying `Sb-Forwarded-For` |
 | `BARYA_PROXY_SECRET` | At least 32 random characters, shared with Vercel; signs the visitor address the web proxy forwards |
-| `BARYA_TRUSTED_PROXY_HOPS` | Leave unset (0) unless direct native clients' addresses must come from Render's proxy. Confirm the hop count on staging first |
+| `BARYA_TRUSTED_PROXY_HOPS` | Leave unset (0) for Render unless the ingress chain and the source networks for its proxies are both verified |
+| `BARYA_TRUSTED_PROXY_CIDRS` | With a nonzero hop count, supply comma-separated CIDRs dedicated to trusted ingress. The TCP peer and each intervening proxy must belong to these networks |
 | `BARYA_SESSION_CHECK` | `supabase`: reject signed-out sessions immediately (fails closed) |
 | `BARYA_LOG_LEVEL` | `info` (default) or `debug` |
 
 The API is stateless apart from PostgreSQL, so several instances can run at once:
 
 - **Writes** serialize on each wallet's row lock and are idempotent by mutation ID.
-- **Sign-in and refresh limits** are shared through `barya.take_token`. If storage is unreachable, each instance falls back to its own in-memory limit.
+- **Sign-in and refresh limits** are shared through `barya.take_token`. If storage is unavailable, token grants return HTTP 503 until the shared budget can be checked.
 - **Sentinel's per-instance cache** is only an optimisation. Every evaluation checks the mutations since the cached revision, so a stale or missing cache never changes results.
 - **Autopilot runs** are written as one idempotent revision and retried on conflict.
+
+Strict session verification requires asymmetric signing keys and read access to the session columns. Readiness checks those grants. Sign-out revokes the current session with Supabase. Requests carrying a revoked session ID are rejected on every instance. Provider inactivity limits apply at refresh and can leave a session row present until then. [Supabase session lifecycle](https://supabase.com/docs/guides/auth/sessions)
 
 There are no background workers: Autopilot and Sentinel run when a client asks.
 
@@ -57,7 +60,7 @@ Set the project root to `apps/web` and allow files outside the root directory.
 | `BARYA_PROXY_SECRET` | Same value as the API |
 | `BARYA_SITE_URL` | Canonical public URL, if different from the deployment URL |
 
-Vercel overwrites `X-Forwarded-For` and `X-Real-IP` at its edge, which is why the proxy may sign the visitor address it reads from them. On any platform that does not overwrite those headers, leave `BARYA_PROXY_SECRET` unset.
+[Vercel](https://vercel.com/docs/headers/request-headers#x-forwarded-for) overwrites `X-Forwarded-For` and `X-Real-IP` at its edge, which is why the proxy may sign the visitor address it reads from them. On any platform that does not overwrite those headers, leave `BARYA_PROXY_SECRET` unset.
 
 ## iOS
 
@@ -93,7 +96,7 @@ Release builds require HTTPS, and read the API origin from the `BARYA_API_URL` b
 - **Proxy secret:** set the new `BARYA_PROXY_SECRET` on the API and the web app together. During the brief mismatch, proxied auth requests are limited per proxy address rather than per visitor; this affects no data.
 - **Supabase secret key:** create a new secret key, deploy it to the API, then revoke the old key.
 - **Database runtime password:** set a new password, update `DATABASE_URL`, redeploy, and confirm `/readyz`.
-- **JWT signing keys:** rotate them in Supabase. The API refreshes its key set when it sees an unknown key ID (at most every 30 seconds), and otherwise every 10 minutes.
+- **JWT signing keys:** rotate them in Supabase. The API refreshes its key set when it sees an unknown key ID (at most every 30 seconds), and otherwise every 10 minutes. After the local cache expires, verification requires a successful refresh. Allow for the additional 10-minute Supabase edge cache when introducing a standby key. [Supabase signing key caching](https://supabase.com/docs/guides/auth/signing-keys#public-key-discovery-and-caching)
 
 ## Known gaps before production
 

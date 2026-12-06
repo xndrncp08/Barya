@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://render.com/schema/render.yaml.json
 services:
   - type: web
-    name: barya-api
+    name: barya-api-staging
     runtime: docker
     plan: free
     rootDir: services/api
@@ -21,6 +21,6 @@ services:
       - key: BARYA_PROXY_SECRET
         sync: false
       - key: BARYA_TRUSTED_PROXY_HOPS
-        sync: false
+        value: "0"
       - key: BARYA_SESSION_CHECK
         value: supabase

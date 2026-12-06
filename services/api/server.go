@@ -43,6 +43,13 @@ func (s server) handler() http.Handler {
 	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("GET /readyz", s.ready)
 	mux.HandleFunc("POST /v1/session", s.session)
+	mux.HandleFunc("POST /v1/session/logout", func(w http.ResponseWriter, r *http.Request) {
+		if err := s.auth.signOut(r.Context(), r.Header.Get("Authorization")); err != nil {
+			writeAuthError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"signedOut": true})
+	})
 	mux.HandleFunc("GET /v1/me", s.authorized(func(w http.ResponseWriter, _ *http.Request, identity user) {
 		writeJSON(w, http.StatusOK, identity)
 	}))
@@ -99,6 +106,14 @@ func (s server) ready(w http.ResponseWriter, r *http.Request) {
 	if err := s.store.ready(r.Context()); err != nil {
 		writeProblem(w, http.StatusServiceUnavailable, "not_ready", "storage or schema is not ready")
 		return
+	}
+	if s.auth.sessions != nil {
+		// Exercise the runtime login's column grants without inspecting a real session.
+		const probeID = "00000000-0000-0000-0000-000000000000"
+		if _, err := s.auth.sessions(r.Context(), probeID, probeID); err != nil {
+			writeProblem(w, http.StatusServiceUnavailable, "not_ready", "session storage is not ready")
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ready"})
 }

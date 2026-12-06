@@ -39,10 +39,23 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	hops, _ := strconv.Atoi(cmp.Or(os.Getenv("BARYA_TRUSTED_PROXY_HOPS"), "0"))
+	hops, err := strconv.Atoi(cmp.Or(os.Getenv("BARYA_TRUSTED_PROXY_HOPS"), "0"))
+	if err != nil {
+		return errors.New("invalid BARYA_TRUSTED_PROXY_HOPS")
+	}
+	checkMode := os.Getenv("BARYA_SESSION_CHECK")
+	if checkMode != "" && checkMode != "supabase" {
+		return errors.New("BARYA_SESSION_CHECK must be unset or supabase")
+	}
+	if checkMode == "supabase" && (os.Getenv("BARYA_AUTH_VERIFY") == "user" || auth.demoKey != "") {
+		return errors.New("Supabase session checks require asymmetric token verification")
+	}
 	auth, err = auth.hosting(os.Getenv("SUPABASE_SECRET_KEY"), os.Getenv("BARYA_PROXY_SECRET"), hops,
 		os.Getenv("BARYA_AUTH_VERIFY") != "user")
 	if err != nil {
+		return err
+	}
+	if err := auth.address.configurePeers(os.Getenv("BARYA_TRUSTED_PROXY_CIDRS")); err != nil {
 		return err
 	}
 	databaseURL := os.Getenv("DATABASE_URL")
@@ -73,7 +86,7 @@ func run() error {
 	if port == "" {
 		port = "8080"
 	}
-	auth = auth.shared(pool, os.Getenv("BARYA_SESSION_CHECK") == "supabase")
+	auth = auth.shared(pool, checkMode == "supabase")
 	handler := server{auth: auth, store: walletStore{pool: pool}}.handler()
 	httpServer := &http.Server{
 		Addr:              net.JoinHostPort(host, port),

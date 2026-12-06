@@ -11,26 +11,30 @@ import (
 )
 
 // rateLimiter takes one token for a key. Shared limits live in PostgreSQL so every API instance
-// enforces the same budget; an in-memory limiter serves local development and storage outages.
+// enforces the same budget. Storage errors suspend token grants until the budget is available.
 type rateLimiter interface {
-	take(ctx context.Context, key string) bool
+	take(ctx context.Context, key string) error
 }
 
-func (l *limiter) take(_ context.Context, key string) bool { return l.allow(key) }
+func (l *limiter) take(_ context.Context, key string) error {
+	if !l.allow(key) {
+		return errAuthLimited
+	}
+	return nil
+}
 
 type sharedLimiter struct {
 	pool     *pgxpool.Pool
 	name     string
 	capacity int
 	period   time.Duration
-	fallback *limiter
 }
 
 func newSharedLimiter(pool *pgxpool.Pool, name string, capacity int, period time.Duration) *sharedLimiter {
-	return &sharedLimiter{pool: pool, name: name, capacity: capacity, period: period, fallback: newLimiter(capacity, period, time.Now)}
+	return &sharedLimiter{pool: pool, name: name, capacity: capacity, period: period}
 }
 
-func (s *sharedLimiter) take(ctx context.Context, key string) bool {
+func (s *sharedLimiter) take(ctx context.Context, key string) error {
 	// Keys are digested so no email address or IP address is stored.
 	digest := sha256.Sum256([]byte(s.name + "\n" + key))
 	var allowed bool
@@ -41,10 +45,13 @@ func (s *sharedLimiter) take(ctx context.Context, key string) bool {
 		return tx.QueryRow(ctx, "select barya.take_token($1, $2, $3)", digest[:], s.capacity, int(s.period.Seconds())).Scan(&allowed)
 	})
 	if err != nil {
-		slog.Warn("shared rate limit unavailable; using this instance's limit", "limit", s.name)
-		return s.fallback.allow(key)
+		slog.Warn("shared rate limit unavailable", "limit", s.name)
+		return errAuthUnavailable
 	}
-	return allowed
+	if !allowed {
+		return errAuthLimited
+	}
+	return nil
 }
 
 // sessionChecker reports whether a Supabase session is still active, so a signed-out or revoked

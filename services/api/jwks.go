@@ -78,7 +78,7 @@ func (k jwk) publicKey() (crypto.PublicKey, bool) {
 
 // key returns the signing key for kid. Fresh keys are served without locking out other requests;
 // fetches run outside the state lock, one at a time, at most every 30 seconds for unknown IDs and
-// every 10 minutes otherwise. A failed refresh keeps serving the cached key.
+// every 10 minutes otherwise. Expired keys require a successful refresh.
 func (s *keySet) key(ctx context.Context, kid string) (crypto.PublicKey, error) {
 	s.mu.Lock()
 	key, known := s.keys[kid]
@@ -87,13 +87,7 @@ func (s *keySet) key(ctx context.Context, kid string) (crypto.PublicKey, error) 
 	if fresh {
 		return key, nil
 	}
-	if known {
-		if !s.fetching.TryLock() {
-			return key, nil // another request is refreshing; the cached key is still valid
-		}
-	} else {
-		s.fetching.Lock()
-	}
+	s.fetching.Lock()
 	defer s.fetching.Unlock()
 
 	s.mu.Lock()
@@ -107,8 +101,8 @@ func (s *keySet) key(ctx context.Context, kid string) (crypto.PublicKey, error) 
 		empty := s.keys != nil && len(s.keys) == 0
 		s.mu.Unlock()
 		switch {
-		case known:
-			return key, nil
+		case known || s.keys == nil || now.Sub(s.fetched) >= 10*time.Minute:
+			return nil, errAuthUnavailable
 		case empty:
 			return nil, errNoSigningKeys
 		}
@@ -121,9 +115,6 @@ func (s *keySet) key(ctx context.Context, kid string) (crypto.PublicKey, error) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err != nil && !errors.Is(err, errNoSigningKeys) {
-		if known {
-			return key, nil
-		}
 		return nil, err
 	}
 	s.keys, s.fetched = keys, now

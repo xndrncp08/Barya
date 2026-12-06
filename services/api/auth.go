@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -128,11 +129,19 @@ func newAuthenticator(baseURL, apiKey, demoKey string) (authenticator, error) {
 	return a, nil
 }
 
-func (a authenticator) authenticate(ctx context.Context, header string) (user, error) {
+func bearerToken(header string) (string, error) {
 	scheme, token, ok := strings.Cut(header, " ")
 	if !ok || !strings.EqualFold(scheme, "Bearer") || token == "" || len(token) > 8192 ||
 		strings.ContainsAny(token, " \t\r\n") {
-		return user{}, errUnauthorized
+		return "", errUnauthorized
+	}
+	return token, nil
+}
+
+func (a authenticator) authenticate(ctx context.Context, header string) (user, error) {
+	token, err := bearerToken(header)
+	if err != nil {
+		return user{}, err
 	}
 	if a.demoKey != "" {
 		if subtle.ConstantTimeCompare([]byte(token), []byte(a.demoKey)) == 1 {
@@ -148,6 +157,9 @@ func (a authenticator) authenticate(ctx context.Context, header string) (user, e
 				return identity, err
 			}
 			// Fail closed: a session that cannot be confirmed active is not accepted.
+			if sessionID == "" {
+				return user{}, errUnauthorized
+			}
 			active, err := a.sessions(ctx, identity.ID, sessionID)
 			if err != nil {
 				return user{}, errAuthUnavailable
@@ -157,6 +169,9 @@ func (a authenticator) authenticate(ctx context.Context, header string) (user, e
 			}
 			return identity, nil
 		}
+	}
+	if a.sessions != nil {
+		return user{}, errAuthUnavailable
 	}
 	var upstream upstreamUser
 	if err := a.call(ctx, http.MethodGet, "/user", token, "", nil, &upstream); err != nil {
@@ -170,15 +185,22 @@ func (a authenticator) exchange(ctx context.Context, input sessionRequest, clien
 		return session{}, errAuthUnavailable
 	}
 	if a.signIns != nil {
-		var allowed bool
+		var err error
+		address := limitKey(clientIP)
 		if input.RefreshToken != "" {
-			allowed = a.refreshes.take(ctx, limitKey(clientIP))
+			err = a.refreshes.take(ctx, address)
 		} else {
 			email := strings.ToLower(input.Email)
-			allowed = a.signIns.take(ctx, limitKey(clientIP)) && a.accounts.take(ctx, email+"|"+limitKey(clientIP)) && a.targets.take(ctx, email)
+			err = a.signIns.take(ctx, address)
+			if err == nil {
+				err = a.accounts.take(ctx, email+"|"+address)
+			}
+			if err == nil {
+				err = a.targets.take(ctx, email)
+			}
 		}
-		if !allowed {
-			return session{}, errAuthLimited
+		if err != nil {
+			return session{}, err
 		}
 	}
 	path := "/token?grant_type=password"
@@ -205,6 +227,31 @@ func (a authenticator) exchange(ctx context.Context, input sessionRequest, clien
 	}
 	return session{AccessToken: result.AccessToken, RefreshToken: result.RefreshToken,
 		ExpiresIn: result.ExpiresIn, User: identity}, nil
+}
+
+const localLogout = "/logout?scope=local"
+
+func (a authenticator) signOut(ctx context.Context, header string) error {
+	if a.demoKey != "" {
+		_, err := a.authenticate(ctx, header)
+		return err
+	}
+	token, err := bearerToken(header)
+	if err != nil {
+		return err
+	}
+	// Supabase can apply global logout to legacy tokens without a session ID. The provider
+	// authenticates the token; this check only restricts which tokens we will forward.
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return errUnauthorized
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	var claims accessClaims
+	if err != nil || json.Unmarshal(payload, &claims) != nil || !uuidPattern.MatchString(claims.SessionID) {
+		return errUnauthorized
+	}
+	return a.call(ctx, http.MethodPost, localLogout, token, "", nil, nil)
 }
 
 func (a authenticator) call(ctx context.Context, method, path, token, clientIP string, payload map[string]string, result any) error {
@@ -237,6 +284,20 @@ func (a authenticator) call(ctx context.Context, method, path, token, clientIP s
 		return errAuthUnavailable
 	}
 	defer response.Body.Close()
+	if path == localLogout {
+		switch response.StatusCode {
+		case http.StatusNoContent, http.StatusOK:
+			return nil
+		case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
+			var problem struct {
+				Code string `json:"error_code"`
+			}
+			if json.NewDecoder(io.LimitReader(response.Body, 4096)).Decode(&problem) == nil && problem.Code == "session_not_found" {
+				return nil
+			}
+			return errUnauthorized
+		}
+	}
 	switch response.StatusCode {
 	case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusUnprocessableEntity:
 		return errUnauthorized

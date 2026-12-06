@@ -206,9 +206,18 @@ func TestSessionsForwardEachClientAndLimitAbuse(t *testing.T) {
 	// Behind one trusted reverse proxy, the address it appended is used.
 	hop := clientAddress{trustedHops: 1, now: time.Now}
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	if err := hop.configurePeers("192.0.2.0/24"); err != nil {
+		t.Fatal(err)
+	}
+	r.RemoteAddr = "192.0.2.10:443"
 	r.Header.Set("X-Forwarded-For", "6.6.6.6, 192.0.2.80")
 	if got := hop.of(r); got != "192.0.2.80" {
 		t.Fatalf("trusted hop %s", got)
+	}
+
+	r.RemoteAddr = "198.51.100.2:443"
+	if got := hop.of(r); got != "198.51.100.2" {
+		t.Fatalf("untrusted peer %s", got)
 	}
 
 	// Refreshes have their own allowance, so ordinary token renewal is not blocked by sign-in attempts.
@@ -232,5 +241,89 @@ func TestHostingConfigurationIsValidated(t *testing.T) {
 		if _, err := auth.hosting(c.secret, c.proxy, c.hops, true); err == nil {
 			t.Errorf("accepted %+v", c)
 		}
+	}
+}
+
+func TestCurrentSessionLogout(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := signES256(t, key, "a", map[string]any{"session_id": testID(7)})
+	var status int
+	var code string
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.RequestURI() != "/auth/v1/logout?scope=local" || r.Header.Get("Authorization") != "Bearer "+token || r.Header.Get("apikey") != "sb_publishable_test" {
+			t.Error("unexpected logout request")
+		}
+		w.WriteHeader(status)
+		if status != http.StatusNoContent {
+			fmt.Fprintf(w, `{"error_code":%q}`, code)
+		}
+	}))
+	defer remote.Close()
+	auth, _ := newAuthenticator(remote.URL, "sb_publishable_test", "")
+	handler := server{auth: auth}.handler()
+	for _, tc := range []struct {
+		status, want int
+		code         string
+	}{
+		{204, 200, ""}, {403, 200, "session_not_found"}, {401, 401, "bad_jwt"}, {503, 503, ""},
+	} {
+		status, code = tc.status, tc.code
+		r := perform(handler, http.MethodPost, "/v1/session/logout", token, "{}")
+		if r.Code != tc.want || (r.Code == 200 && strings.TrimSpace(r.Body.String()) != `{"signedOut":true}`) {
+			t.Fatalf("logout %d: %d", tc.status, r.Code)
+		}
+	}
+	if r := perform(handler, http.MethodPost, "/v1/session/logout", signES256(t, key, "legacy", map[string]any{}), "{}"); r.Code != 401 {
+		t.Fatalf("missing session ID: %d", r.Code)
+	}
+}
+
+func TestExpiredKeyCacheRequiresRefresh(t *testing.T) {
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	unavailable := false
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if unavailable {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		x, y := base64.RawURLEncoding.EncodeToString(key.X.FillBytes(make([]byte, 32))), base64.RawURLEncoding.EncodeToString(key.Y.FillBytes(make([]byte, 32)))
+		fmt.Fprintf(w, `{"keys":[{"kid":"a","kty":"EC","crv":"P-256","x":%q,"y":%q}]}`, x, y)
+	}))
+	defer remote.Close()
+	keys := newKeySet(remote.Client(), remote.URL)
+	now := time.Now()
+	keys.now = func() time.Time { return now }
+	if _, err := keys.key(context.Background(), "a"); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(10 * time.Minute)
+	unavailable = true
+	for range 2 {
+		if _, err := keys.key(context.Background(), "a"); !errors.Is(err, errAuthUnavailable) {
+			t.Fatalf("stale key: %v", err)
+		}
+	}
+}
+
+func TestStrictSessionsRequireSigningKeys(t *testing.T) {
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/auth/v1/.well-known/jwks.json" {
+			t.Error("unexpected upstream fallback")
+		}
+		fmt.Fprint(w, `{"keys":[]}`)
+	}))
+	defer remote.Close()
+	auth, _ := newAuthenticator(remote.URL, "sb_publishable_test", "")
+	auth, _ = auth.hosting("", "", 0, true)
+	auth.sessions = func(context.Context, string, string) (bool, error) {
+		t.Fatal("unexpected session lookup")
+		return true, nil
+	}
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if _, err := auth.authenticate(context.Background(), "Bearer "+signES256(t, key, "k", map[string]any{})); !errors.Is(err, errAuthUnavailable) {
+		t.Fatalf("missing signing keys: %v", err)
 	}
 }

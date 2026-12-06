@@ -43,7 +43,7 @@ func TestSharedLimitsHoldAcrossInstances(t *testing.T) {
 	pool := testPool(t)
 	// Two limiters over one database stand in for two API instances.
 	first := newSharedLimiter(pool, "test-sign-in", 10, 5*time.Minute)
-	second := newSharedLimiter(pool, "test-sign-in", 10, 5*time.Minute)
+	second := newSharedLimiter(testPool(t), "test-sign-in", 10, 5*time.Minute)
 	var allowed atomic.Int32
 	var wait sync.WaitGroup
 	for i := range 40 {
@@ -54,7 +54,7 @@ func TestSharedLimitsHoldAcrossInstances(t *testing.T) {
 			if i%2 == 1 {
 				limiter = second
 			}
-			if limiter.take(context.Background(), "203.0.113.50") {
+			if limiter.take(context.Background(), "203.0.113.50") == nil {
 				allowed.Add(1)
 			}
 		}()
@@ -63,12 +63,25 @@ func TestSharedLimitsHoldAcrossInstances(t *testing.T) {
 	if allowed.Load() != 10 {
 		t.Fatalf("two instances allowed %d of a shared budget of 10", allowed.Load())
 	}
-	if !first.take(context.Background(), "198.51.100.50") {
+	if first.take(context.Background(), "198.51.100.50") != nil {
 		t.Fatal("another key must have its own budget")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := first.take(ctx, "192.0.2.25"); !errors.Is(err, errAuthUnavailable) {
+		t.Fatalf("unavailable shared budget: %v", err)
 	}
 	h := server{auth: authenticator{demoKey: "demo-key-for-readiness"}, store: walletStore{pool: pool}}.handler()
 	if ready := perform(h, http.MethodGet, "/readyz", "", ""); ready.Code != http.StatusOK || ready.Header().Get("X-Request-ID") == "" {
 		t.Fatalf("readiness %d", ready.Code)
+	}
+}
+
+func TestReadinessRequiresConfiguredSessionAccess(t *testing.T) {
+	auth := authenticator{sessions: func(context.Context, string, string) (bool, error) { return false, errors.New("missing grant") }}
+	handler := server{auth: auth, store: walletStore{pool: testPool(t)}}.handler()
+	if r := perform(handler, http.MethodGet, "/readyz", "", ""); r.Code != http.StatusServiceUnavailable {
+		t.Fatalf("readiness with missing session access: %d", r.Code)
 	}
 }
 
@@ -101,6 +114,9 @@ func TestRevokedSessionsAreRejected(t *testing.T) {
 	}
 	if _, err := auth.authenticate(context.Background(), token("not-a-uuid")); !errors.Is(err, errUnauthorized) {
 		t.Fatalf("malformed session accepted: %v", err)
+	}
+	if _, err := auth.authenticate(context.Background(), token("")); !errors.Is(err, errUnauthorized) {
+		t.Fatalf("missing session ID: %v", err)
 	}
 	failing = true
 	if _, err := auth.authenticate(context.Background(), token(testID(60))); !errors.Is(err, errAuthUnavailable) {
