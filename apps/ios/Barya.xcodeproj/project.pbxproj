@@ -51,6 +51,7 @@
 		C83496F88D2D804F3BA56A9E /* WorkSessionUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 551C41DF10783267E2CC797A /* WorkSessionUITests.swift */; };
 		CB869E12C8A5F8026CB9292C /* TodayBriefTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA38B9DAD29DB7416504994B /* TodayBriefTests.swift */; };
 		CDDB8D17579A33BB776A6116 /* SecureWallet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF927DD8B1C78525EBF16A39 /* SecureWallet.swift */; };
+		D0A3E27BCA302004F3DA689F /* LogoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A96D10A667FA4DDE82B08F84 /* LogoutTests.swift */; };
 		D14ED0D86BA472736D555D30 /* BaryaTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = E22E62157021A91E2B4C5047 /* BaryaTokens.swift */; };
 		D75828D88BF89053EA1323E9 /* BaryaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B7A55A6ACEF3DF3500B300E /* BaryaApp.swift */; };
 		DEBE6FCAAA0216EFCE9EE5E0 /* WalletUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 934A46F13A65DF6DB92CF7C8 /* WalletUITests.swift */; };
@@ -143,6 +144,7 @@
 		9BF5F20CEB4113EB549E5CC3 /* BaryaUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BaryaUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		9C3A9274A6935B4CFFAC0D19 /* libsqlite3.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libsqlite3.tbd; path = usr/lib/libsqlite3.tbd; sourceTree = SDKROOT; };
 		A39B0148D8FAE7CE75B08BF9 /* QueueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueueView.swift; sourceTree = "<group>"; };
+		A96D10A667FA4DDE82B08F84 /* LogoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogoutTests.swift; sourceTree = "<group>"; };
 		AA828656E972249592629AA7 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		AD3A8B1E20885B1617B35EC6 /* WorkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkView.swift; sourceTree = "<group>"; };
 		AEF93D364DC241CFB2206EA0 /* Fixtures */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Fixtures; path = BaryaUITests/Fixtures; sourceTree = SOURCE_ROOT; };
@@ -226,6 +228,7 @@
 			children = (
 				FFCC054AA1943DBD06FD264B /* CalendarImportTests.swift */,
 				E6F04B6AEBF385D256F0095A /* LiveTests.swift */,
+				A96D10A667FA4DDE82B08F84 /* LogoutTests.swift */,
 				1756653E7BE128D7703781D7 /* RenderTests.swift */,
 				500E6BFCA1D7BE86FC455F94 /* StatementImportTests.swift */,
 				BA38B9DAD29DB7416504994B /* TodayBriefTests.swift */,
@@ -486,6 +489,7 @@
 			files = (
 				B428D2BE8092C1F408F849C0 /* CalendarImportTests.swift in Sources */,
 				B80BFF4FBDE0CE5E1488C7E0 /* LiveTests.swift in Sources */,
+				D0A3E27BCA302004F3DA689F /* LogoutTests.swift in Sources */,
 				AE9BABE82883D19EA469046F /* RenderTests.swift in Sources */,
 				A4A0AE177C06ADAAD6AD11AB /* StatementImportTests.swift in Sources */,
 				CB869E12C8A5F8026CB9292C /* TodayBriefTests.swift in Sources */,

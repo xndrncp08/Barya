@@ -52,10 +52,13 @@ function endpoint(path: string, token?: string, body?: string, client: Record<st
 }
 
 async function revokeSession(request: NextRequest): Promise<boolean> {
+  async function confirmed(response: Response): Promise<boolean> {
+    return response.ok && (await response.json())?.signedOut === true;
+  }
   const access = request.cookies.get(accessCookie)?.value;
   if (access) {
     const revoked = await endpoint("/v1/session/logout", access, "{}");
-    if (revoked.status !== 401) return revoked.ok;
+    if (revoked.status !== 401) return confirmed(revoked);
   }
   const refreshToken = request.cookies.get(refreshCookie)?.value;
   if (!refreshToken) return !access;
@@ -63,7 +66,7 @@ async function revokeSession(request: NextRequest): Promise<boolean> {
   if (!refreshed.ok) return refreshed.status === 401;
   const session = await refreshed.json() as Session;
   if (session.user.id !== request.cookies.get(ownerCookie)?.value) return false;
-  return (await endpoint("/v1/session/logout", session.accessToken, "{}")).ok;
+  return confirmed(await endpoint("/v1/session/logout", session.accessToken, "{}"));
 }
 
 function cookies(response: NextResponse, session: Session, secure: boolean) {

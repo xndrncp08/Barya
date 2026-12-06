@@ -327,3 +327,57 @@ func TestStrictSessionsRequireSigningKeys(t *testing.T) {
 		t.Fatalf("missing signing keys: %v", err)
 	}
 }
+
+func TestLogoutInvalidatesOnlyCurrentSessionAcrossInstances(t *testing.T) {
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	var revoked atomic.Bool
+	var current string
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.RequestURI() {
+		case "/auth/v1/.well-known/jwks.json":
+			x := base64.RawURLEncoding.EncodeToString(key.X.FillBytes(make([]byte, 32)))
+			y := base64.RawURLEncoding.EncodeToString(key.Y.FillBytes(make([]byte, 32)))
+			fmt.Fprintf(w, `{"keys":[{"kid":"k","kty":"EC","crv":"P-256","x":%q,"y":%q}]}`, x, y)
+		case "/auth/v1/logout?scope=local":
+			if r.Method != http.MethodPost || r.Header.Get("Authorization") != "Bearer "+current {
+				t.Error("unexpected logout credentials or method")
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			revoked.Store(true)
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			t.Errorf("unexpected provider call: %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer remote.Close()
+	token := func(id string) string {
+		return signES256(t, key, "k", map[string]any{"sub": testID(5), "iss": remote.URL + "/auth/v1", "aud": "authenticated",
+			"role": "authenticated", "exp": time.Now().Unix() + 600, "session_id": id})
+	}
+	current, other := token(testID(60)), token(testID(61))
+	instances := make([]http.Handler, 2)
+	for i := range instances {
+		auth, _ := newAuthenticator(remote.URL, "sb_publishable_test", "")
+		auth, _ = auth.hosting("", "", 0, true)
+		auth.sessions = func(_ context.Context, userID, sessionID string) (bool, error) {
+			return userID == testID(5) && (sessionID == testID(61) || (sessionID == testID(60) && !revoked.Load())), nil
+		}
+		instances[i] = server{auth: auth}.handler()
+		if r := perform(instances[i], http.MethodGet, "/v1/me", current, ""); r.Code != 200 {
+			t.Fatalf("active session on instance %d: %d", i, r.Code)
+		}
+	}
+	if r := perform(instances[0], http.MethodPost, "/v1/session/logout", current, "{}"); r.Code != 200 {
+		t.Fatalf("logout: %d", r.Code)
+	}
+	for i, instance := range instances {
+		if r := perform(instance, http.MethodGet, "/v1/me", current, ""); r.Code != 401 {
+			t.Fatalf("revoked token on instance %d: %d", i, r.Code)
+		}
+		if r := perform(instance, http.MethodGet, "/v1/me", other, ""); r.Code != 200 {
+			t.Fatalf("other device on instance %d: %d", i, r.Code)
+		}
+	}
+}

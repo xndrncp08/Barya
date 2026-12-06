@@ -432,3 +432,38 @@ test("adds another employer with terms and a bonus, both shown in Next paycheque
   await expect(riverside.getByText(/Estimated with Alberta \d{4} tables/)).toBeVisible();
   await capture(page, info.outputPath("paycheque-detail"));
 });
+
+test("signs out, clears cookies, and stays signed out after reload", async ({ page, context }) => {
+  await openSample(page);
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to Barya" })).toBeVisible();
+  expect((await context.cookies()).filter(({ name }) => name.startsWith("barya-"))).toEqual([]);
+  expect((await page.request.get("/api/me")).status()).toBe(401);
+  await expect(page.getByText("This workspace is closed.", { exact: false })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Sign in to Barya" })).toBeVisible();
+});
+
+test("offline sign-out hides the wallet and preserves pending changes for the same account", async ({ page, context }) => {
+  await openSample(page);
+  const account = (await readWallet()).accounts.find(({ name }) => name === "Everyday Chequing")!;
+  const description = `Sign-out draft ${randomUUID()}`;
+  await context.setOffline(true);
+  await expect(page.getByText("Offline", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Add transaction" }).click();
+  await page.getByLabel("Description").fill(description);
+  await page.getByRole("combobox", { name: "Account", exact: true }).selectOption(account.id);
+  await page.getByLabel("Amount (CAD)").fill("1.23");
+  await page.getByRole("button", { name: "Save transaction" }).click();
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to Barya" })).toBeVisible();
+  await expect(page.getByText("This workspace is closed. Barya could not confirm server sign-out.")).toBeVisible();
+  expect((await readWallet()).entries.some((entry) => entry.description === description)).toBe(false);
+  await context.setOffline(false);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Sign in to Barya" })).toBeVisible();
+  await page.getByRole("button", { name: "Open sample workspace" }).click();
+  await expect.poll(async () => (await readWallet()).entries.filter((entry) => entry.description === description).length).toBe(1);
+});

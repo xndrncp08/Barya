@@ -1,6 +1,6 @@
 # Barya build state
 
-## Current checkpoint (2026-12-05)
+## Current checkpoint (2026-12-06)
 
 Barya connects work, pay, cash, plans and decisions in one versioned model. Shifts become paycheques under published CRA rules. Paycheques reconcile with deposits and pay statements. All of these feed a reproducible forecast, and Multiverse scenarios, Decision Lab, Sentinel and Autopilot run on that forecast without touching the ledger. Everything runs on synthetic data locally. Both clients use the Orbital interface (see [ORBITAL.md](ORBITAL.md)). Production, hosted services and physical devices remain unverified.
 
@@ -14,11 +14,20 @@ Barya connects work, pay, cash, plans and decisions in one versioned model. Shif
 | Multiverse and Decision Lab | Versioned scenarios: pinned or live, fork, archive, and promotion to planned records after confirmation. Comparison metrics: ending, lowest, shortfall days, runway, debt and net worth. Decision templates: purchase, job, move, vehicle (finance or cash), fewer hours and extra shift. |
 | Sentinel and Inbox | Eight explained rules with fingerprints, dismiss, snooze, resolve and preferences, and targeted reevaluation. The inbox combines findings, paycheques awaiting a decision, bills and Autopilot messages. |
 | Autopilot | Trigger, condition and action rules on virtual records only, with dry runs (including disabled rules), idempotent server-authored runs, retries and no self-triggering. |
-| Auth | Local JWKS token verification, per-client `Sb-Forwarded-For` with a secret key, a signed web proxy address or trusted hops, and limiters per IPv6 /64, per email and address, and per email. |
+| Auth | Local JWKS verification, PostgreSQL-backed auth limits, signed proxy addresses or verified ingress networks, and active-session checks. Both clients revoke the current session at sign-out, refresh expired access tokens when possible, and disclose unconfirmed server sign-out. |
 | Web | The Orbital shell: a navigation rail, keys 1–4, ⌘K and phone tab bars. Today leads with the available-before-payday instrument and its payday band, briefing and Inbox. Money has a keyboard ledger with an inspector, plus Autopilot. Work has the pay-period track, cheque table, Cost in time, paycheques and statements. Future is a flight deck (30D, 90D and 1Y, What changed waterfall, Chronos, Multiverse, Decision Lab). The landing page demonstrates the shift → paycheque → forecast chain, and sign-in has its own states. |
 | iOS | Orbital on SwiftUI across Home, Money, Work and Future. Work: several employers, full terms, bonuses, paycheque review, EventKit and statement import (PDFKit, Vision, Share Extension), the pay-period track and Cost in time. Barya Live: work sessions with a Lock Screen and Dynamic Island Live Activity that can hide amounts, home and Lock Screen widgets from an App Group snapshot, and App Intents to log an expense, start or end a session, and show a summary. |
 
 [Feature parity](FEATURE_PARITY.md) maps each capability to its clients and checks.
+
+## Security checkpoint (2026-12-06)
+
+- Completed the existing current-session sign-out slice. The web proxy now requires `signedOut: true` before reporting confirmed revocation, matching iOS. Negative or malformed acknowledgements keep the failure notice; local cookies still clear. Logout and readiness are documented in OpenAPI, and the TypeScript client is regenerated.
+- Regression coverage exercises expired access tokens, rejected refresh tokens, account mismatches, provider outages and rate limits. A mock-provider API workflow revokes one session across two instances while another device remains authorized. Native HTTP tests cover ten cases. No live Supabase revocation is claimed.
+- Verified: `npm run check`, all 33 web unit tests, production web build, migration immutability, `go vet`, and PostgreSQL policy/Go race and integration tests. All 61 native unit tests pass on the iPhone 18 Pro simulator.
+- Chromium: 22/23 journeys pass, including cookie clearing, reload after sign-out, and offline draft preservation followed by exactly one synced entry after same-account sign-in. The existing Inbox test expects two open missing-paycheque findings; today's seed produces one. Reproduced with unchanged commit `fa877b5` in a disposable worktree/database. Repair this date-dependent fixture before requiring a fully green browser gate.
+- WebKit: both sign-out journeys pass. All test-started services and temporary databases are stopped, no simulators remain running, and the baseline worktree is removed.
+- Hosted staging, production and physical-device checks remain outstanding. No publication or production migration was performed.
 
 ## Verification (2026-12-05, Apple M4, macOS 27.0.1)
 
@@ -52,6 +61,6 @@ Method: a Node client on loopback, 20 warm-ups, then 120 sequential requests, wi
 
 - **Payroll scope.** Estimates cover Alberta only. They exclude tips, taxable benefits, provinces other than Alberta, and Payments Canada processing calendars beyond weekends and Alberta general holidays. Later-year pay dates use projected rules until CRA publishes them.
 - **Statement parser.** It has been tested on synthetic Dayforce-style and generic text, not on real employer statements.
-- **Per-instance state.** Sentinel's cache and the auth limiters live in memory per API instance; multiple instances need shared storage.
+- **Shared state.** Auth limits use PostgreSQL and fail closed on storage errors. Sentinel retains a per-instance optimization cache checked against wallet revisions. Hosted multi-instance behavior remains unverified.
 - **Migrations.** The 2026-12-04 and 2026-12-05 migrations were amended in place before being applied anywhere outside disposable databases. Any database that applied an earlier draft must be recreated.
 - **Not verified.** The brand reference image has not been supplied. Hosted Supabase, deployment, physical-iPhone behaviour (EventKit permissions, the Share Extension, background refresh), Docker execution and hosted latency remain unverified. No paid service, production migration or publication has been performed.

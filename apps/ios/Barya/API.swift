@@ -34,9 +34,9 @@ struct API {
     let base: URL
     private let http: URLSession
 
-    init(base: URL) {
+    init(base: URL, configuration: URLSessionConfiguration = .ephemeral) {
         self.base = base
-        let config = URLSessionConfiguration.ephemeral
+        let config = configuration
         config.httpCookieStorage = nil
         config.urlCache = nil
         config.urlCredentialStorage = nil

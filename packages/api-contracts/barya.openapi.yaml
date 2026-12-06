@@ -14,6 +14,13 @@ paths:
       responses:
         '200': {description: Ready}
         '503': {description: Unavailable}
+  /readyz:
+    get:
+      operationId: readiness
+      security: []
+      responses:
+        '200': {description: Storage, schema and configured session access are ready}
+        '503': {$ref: '#/components/responses/ApiError'}
   /v1/me:
     get:
       operationId: viewer
@@ -49,6 +56,21 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Session'}
+        default: {$ref: '#/components/responses/ApiError'}
+  /v1/session/logout:
+    post:
+      operationId: logout
+      description: Revoke only the current session. An expired access token requires a refresh grant before retrying. Other device sessions remain active.
+      responses:
+        '200':
+          description: Current session revoked or already absent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [signedOut]
+                properties:
+                  signedOut: {type: boolean, const: true}
         default: {$ref: '#/components/responses/ApiError'}
   /v1/wallet:
     get:
