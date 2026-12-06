@@ -318,3 +318,24 @@ func reverseJournal(ctx context.Context, tx pgx.Tx, userID string, request mutat
 	return postJournal(ctx, tx, userID, request.ID, "reversal", request.Description, request.Date,
 		currency, amount, credit, debit, displayAccount, &request.EntryID)
 }
+
+// requiredSchema names the newest migration's objects; readiness fails until they exist.
+const requiredSchema = `select to_regclass('barya.settings') is not null and to_regclass('barya.scenarios') is not null
+	and to_regprocedure('barya.take_token(bytea,integer,integer)') is not null`
+
+func (s walletStore) ready(ctx context.Context) error {
+	var current bool
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "set local role barya_api"); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, requiredSchema).Scan(&current)
+	})
+	if err != nil {
+		return err
+	}
+	if !current {
+		return errors.New("schema is behind the API")
+	}
+	return nil
+}

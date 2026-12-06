@@ -171,6 +171,7 @@ type accessClaims struct {
 	Role        string          `json:"role"`
 	Email       string          `json:"email"`
 	IsAnonymous bool            `json:"is_anonymous"`
+	SessionID   string          `json:"session_id"`
 }
 
 func (c accessClaims) audienceIncludes(want string) bool {
@@ -184,51 +185,55 @@ func (c accessClaims) audienceIncludes(want string) bool {
 
 // verify checks an ES256 or RS256 access token. Other algorithms, including "none" and shared-secret
 // HS256, are rejected.
-func (s *keySet) verify(ctx context.Context, token string) (user, error) {
+func (s *keySet) verify(ctx context.Context, token string) (user, string, error) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
-		return user{}, errUnauthorized
+		return user{}, "", errUnauthorized
 	}
 	var header struct{ Alg, Kid, Typ string }
 	rawHeader, err := base64.RawURLEncoding.DecodeString(parts[0])
 	if err != nil || json.Unmarshal(rawHeader, &header) != nil || header.Kid == "" {
-		return user{}, errUnauthorized
+		return user{}, "", errUnauthorized
 	}
 	if header.Alg != "ES256" && header.Alg != "RS256" {
-		return user{}, errUnauthorized
+		return user{}, "", errUnauthorized
 	}
 	key, err := s.key(ctx, header.Kid)
 	if err != nil {
-		return user{}, err
+		return user{}, "", err
 	}
 	signature, err := base64.RawURLEncoding.DecodeString(parts[2])
 	if err != nil {
-		return user{}, errUnauthorized
+		return user{}, "", errUnauthorized
 	}
 	digest := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
 	switch public := key.(type) {
 	case *ecdsa.PublicKey:
 		if header.Alg != "ES256" || len(signature) != 64 ||
 			!ecdsa.Verify(public, digest[:], new(big.Int).SetBytes(signature[:32]), new(big.Int).SetBytes(signature[32:])) {
-			return user{}, errUnauthorized
+			return user{}, "", errUnauthorized
 		}
 	case *rsa.PublicKey:
 		if header.Alg != "RS256" || rsa.VerifyPKCS1v15(public, crypto.SHA256, digest[:], signature) != nil {
-			return user{}, errUnauthorized
+			return user{}, "", errUnauthorized
 		}
 	default:
-		return user{}, errUnauthorized
+		return user{}, "", errUnauthorized
 	}
 	var claims accessClaims
 	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
 	if err != nil || json.Unmarshal(payload, &claims) != nil {
-		return user{}, errUnauthorized
+		return user{}, "", errUnauthorized
 	}
 	now := s.now().Unix()
 	const leeway = 30
 	if claims.Issuer != s.issuer || !claims.audienceIncludes("authenticated") || claims.Role != "authenticated" ||
 		claims.Expires == 0 || now > claims.Expires+leeway || (claims.NotBefore != 0 && now+leeway < claims.NotBefore) {
-		return user{}, errUnauthorized
+		return user{}, "", errUnauthorized
 	}
-	return upstreamUser{ID: claims.Subject, Email: claims.Email, IsAnonymous: claims.IsAnonymous}.identity()
+	identity, err := upstreamUser{ID: claims.Subject, Email: claims.Email, IsAnonymous: claims.IsAnonymous}.identity()
+	if err == nil && claims.SessionID != "" && !uuidPattern.MatchString(claims.SessionID) {
+		return user{}, "", errUnauthorized
+	}
+	return identity, claims.SessionID, err
 }

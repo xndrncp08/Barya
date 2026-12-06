@@ -1,0 +1,3 @@
+# Migrations applied to a persistent environment (staging or production), one "sha256  file" per line.
+# Once listed, a migration is immutable: change the schema with a new migration instead.
+# No persistent environment exists yet; every migration so far has run only in disposable databases.

@@ -2,13 +2,17 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -26,6 +30,7 @@ type storage interface {
 	decide(context.Context, string, decisionRequest, []decisionOption) (decisionResult, error)
 	inbox(context.Context, string, string) (inboxResult, error)
 	autopilot(context.Context, string, string, bool, string) (autopilotResult, error)
+	ready(context.Context) error
 }
 
 type server struct {
@@ -36,6 +41,7 @@ type server struct {
 func (s server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.health)
+	mux.HandleFunc("GET /readyz", s.ready)
 	mux.HandleFunc("POST /v1/session", s.session)
 	mux.HandleFunc("GET /v1/me", s.authorized(func(w http.ResponseWriter, _ *http.Request, identity user) {
 		writeJSON(w, http.StatusOK, identity)
@@ -54,10 +60,47 @@ func (s server) handler() http.Handler {
 	mux.HandleFunc("POST /v1/inbox", s.authorized(s.inbox))
 	mux.HandleFunc("POST /v1/autopilot/run", s.authorized(s.runAutopilot))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		started := time.Now()
+		id := r.Header.Get("X-Request-ID")
+		if !requestIDPattern.MatchString(id) {
+			id = newRequestID()
+		}
+		w.Header().Set("X-Request-ID", id)
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		mux.ServeHTTP(w, r)
+		recorder := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		mux.ServeHTTP(recorder, r)
+		_, pattern := mux.Handler(r)
+		// Route patterns only: paths and queries can carry cursors, and bodies carry financial data.
+		slog.Info("request", "id", id, "route", pattern, "status", recorder.status, "ms", time.Since(started).Milliseconds())
 	})
+}
+
+var requestIDPattern = regexp.MustCompile(`^[A-Za-z0-9-]{8,64}$`)
+
+func newRequestID() string {
+	var b [12]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *statusRecorder) WriteHeader(status int) {
+	r.status = status
+	r.ResponseWriter.WriteHeader(status)
+}
+
+// ready reports whether this instance can serve traffic: storage reachable and the schema current.
+func (s server) ready(w http.ResponseWriter, r *http.Request) {
+	if err := s.store.ready(r.Context()); err != nil {
+		writeProblem(w, http.StatusServiceUnavailable, "not_ready", "storage or schema is not ready")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ready"})
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

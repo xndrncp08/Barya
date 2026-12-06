@@ -7,6 +7,7 @@ Engineering conventions for everyone working in this repository. `docs/BUILD_STA
 - Read `docs/BUILD_STATE.md` before expanding the product. Verify one end-to-end workflow before adding another, and record verification results there.
 - Keep browser, iOS, and Go API behavior aligned. Update `packages/api-contracts/barya.openapi.yaml` and run `npm run generate:api` after a contract edit. Deploy additive API changes before clients that depend on them.
 - Use synthetic data and isolated worktrees for concurrent or destructive tests. Keep credentials, statements, receipts and calendar exports out of Git.
+- Never edit a migration listed in `supabase/migrations/applied.sha256`; add a new migration instead.
 - Prepare deployment changes locally. Production migrations, publication, purchases, and paid services need explicit authorization.
 - The Orbit reference controls the production mark. Current artwork is provisional until compared against Option 02.
 - Run graphify for explicit `/graphify` requests.

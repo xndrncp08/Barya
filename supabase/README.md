@@ -7,6 +7,15 @@ create role barya_runtime login noinherit;
 grant barya_api to barya_runtime;
 ```
 
+To reject signed-out or revoked sessions before their access tokens expire, set `BARYA_SESSION_CHECK=supabase` on the API and give the runtime login read access to Supabase's session records:
+
+```sql
+grant usage on schema auth to barya_runtime;
+grant select (id, user_id, not_after) on auth.sessions to barya_runtime;
+```
+
+With the check enabled, a session that cannot be confirmed is refused (the API fails closed).
+
 Use your provider's secure credential configuration to set the runtime password and provide that connection string as `DATABASE_URL`. Use TLS with certificate verification for hosted connections. The migration owner must have permission to create roles.
 
 The runtime attaches the verified Supabase user UUID to each database transaction using `SET LOCAL ROLE` and a transaction-local setting. Forced row policies enforce user scope. Composite foreign keys prevent a journal from referring to another user's accounts, even if account IDs match across tenants. Browser and native clients use the Go API for ledger access.
@@ -22,3 +31,7 @@ The scenario preview reads a repeatable wallet snapshot. Its opening balance sum
 The reconciliation preview compares an account's signed statement balance with posted debit and credit effects through the statement date, including both sides of transfers and any reversals effective on that date. The difference is the statement balance minus the ledger balance, so negative credit balances represent debt. The API rejects future statement dates and includes the wallet version from the same read-only snapshot. Previewing a statement leaves no ledger or reconciliation record.
 
 The wallet feed reads a bounded mutation range in one read-only repeatable snapshot. Existing journal debit and credit indexes support account balance lookups at the page revision. New accounts with zero opening balances come from account-creation mutations. The feed uses existing private records and requires no migration.
+
+## Migration policy
+
+Apply migrations in filename order. A migration applied to any persistent environment (staging or production) is immutable. Record its SHA-256 in `migrations/applied.sha256` when it is applied; `scripts/check-migrations.sh` (run in CI) then fails if it changes. Schema changes after that point go in new migrations. Until a persistent environment exists, migrations have run only in disposable databases. The 2026-12-04 and 2026-12-05 migrations were amended in that period.

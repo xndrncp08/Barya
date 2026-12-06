@@ -22,6 +22,7 @@ jobs:
           echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
       - run: npm ci
       - run: npm run generate:api && git diff --exit-code -- packages/generated-clients
+      - run: scripts/check-migrations.sh
       - run: npm run check && npm test && npm run build
       - run: go vet ./...
         working-directory: services/api

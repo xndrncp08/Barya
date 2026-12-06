@@ -26,6 +26,12 @@ func main() {
 }
 
 func run() error {
+	// JSON logs for hosted platforms. Messages never include tokens, emails, amounts or descriptions.
+	level := slog.LevelInfo
+	if os.Getenv("BARYA_LOG_LEVEL") == "debug" {
+		level = slog.LevelDebug
+	}
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level})))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -67,6 +73,7 @@ func run() error {
 	if port == "" {
 		port = "8080"
 	}
+	auth = auth.shared(pool, os.Getenv("BARYA_SESSION_CHECK") == "supabase")
 	handler := server{auth: auth, store: walletStore{pool: pool}}.handler()
 	httpServer := &http.Server{
 		Addr:              net.JoinHostPort(host, port),

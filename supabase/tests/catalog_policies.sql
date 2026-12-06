@@ -32,6 +32,10 @@ begin
     if missing is not null then
         raise exception 'The runtime role can rewrite versioned history: %', missing;
     end if;
+    -- Operational state is reachable only through barya.take_token, never directly.
+    if has_schema_privilege('barya_api', 'barya_ops', 'usage') then
+        raise exception 'The runtime role can read operational state directly';
+    end if;
     select string_agg(c.relname, ', ') into missing
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'barya' and c.relkind = 'r' and has_table_privilege('barya_api', c.oid, 'delete');

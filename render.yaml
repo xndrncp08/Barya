@@ -7,7 +7,7 @@ services:
     rootDir: services/api
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    healthCheckPath: /healthz
+    healthCheckPath: /readyz
     autoDeployTrigger: "off"
     envVars:
       - key: DATABASE_URL
@@ -22,3 +22,5 @@ services:
         sync: false
       - key: BARYA_TRUSTED_PROXY_HOPS
         sync: false
+      - key: BARYA_SESSION_CHECK
+        value: supabase

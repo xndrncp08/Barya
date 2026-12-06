@@ -63,10 +63,11 @@ type authenticator struct {
 	secretKey string
 	keys      *keySet
 	address   clientAddress
-	signIns   *limiter
-	accounts  *limiter
-	targets   *limiter
-	refreshes *limiter
+	signIns   rateLimiter
+	accounts  rateLimiter
+	targets   rateLimiter
+	refreshes rateLimiter
+	sessions  sessionChecker
 }
 
 // hosting configures the production authentication path. A secret key is used only for token
@@ -141,8 +142,20 @@ func (a authenticator) authenticate(ctx context.Context, header string) (user, e
 	}
 
 	if a.keys != nil {
-		if identity, err := a.keys.verify(ctx, token); !errors.Is(err, errNoSigningKeys) {
-			return identity, err
+		identity, sessionID, err := a.keys.verify(ctx, token)
+		if !errors.Is(err, errNoSigningKeys) {
+			if err != nil || a.sessions == nil {
+				return identity, err
+			}
+			// Fail closed: a session that cannot be confirmed active is not accepted.
+			active, err := a.sessions(ctx, identity.ID, sessionID)
+			if err != nil {
+				return user{}, errAuthUnavailable
+			}
+			if !active {
+				return user{}, errUnauthorized
+			}
+			return identity, nil
 		}
 	}
 	var upstream upstreamUser
@@ -159,10 +172,10 @@ func (a authenticator) exchange(ctx context.Context, input sessionRequest, clien
 	if a.signIns != nil {
 		var allowed bool
 		if input.RefreshToken != "" {
-			allowed = a.refreshes.allow(limitKey(clientIP))
+			allowed = a.refreshes.take(ctx, limitKey(clientIP))
 		} else {
 			email := strings.ToLower(input.Email)
-			allowed = a.signIns.allow(limitKey(clientIP)) && a.accounts.allow(email+"|"+limitKey(clientIP)) && a.targets.allow(email)
+			allowed = a.signIns.take(ctx, limitKey(clientIP)) && a.accounts.take(ctx, email+"|"+limitKey(clientIP)) && a.targets.take(ctx, email)
 		}
 		if !allowed {
 			return session{}, errAuthLimited

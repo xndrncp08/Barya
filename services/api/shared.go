@@ -1,0 +1,78 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"log/slog"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// rateLimiter takes one token for a key. Shared limits live in PostgreSQL so every API instance
+// enforces the same budget; an in-memory limiter serves local development and storage outages.
+type rateLimiter interface {
+	take(ctx context.Context, key string) bool
+}
+
+func (l *limiter) take(_ context.Context, key string) bool { return l.allow(key) }
+
+type sharedLimiter struct {
+	pool     *pgxpool.Pool
+	name     string
+	capacity int
+	period   time.Duration
+	fallback *limiter
+}
+
+func newSharedLimiter(pool *pgxpool.Pool, name string, capacity int, period time.Duration) *sharedLimiter {
+	return &sharedLimiter{pool: pool, name: name, capacity: capacity, period: period, fallback: newLimiter(capacity, period, time.Now)}
+}
+
+func (s *sharedLimiter) take(ctx context.Context, key string) bool {
+	// Keys are digested so no email address or IP address is stored.
+	digest := sha256.Sum256([]byte(s.name + "\n" + key))
+	var allowed bool
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "set local role barya_api"); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, "select barya.take_token($1, $2, $3)", digest[:], s.capacity, int(s.period.Seconds())).Scan(&allowed)
+	})
+	if err != nil {
+		slog.Warn("shared rate limit unavailable; using this instance's limit", "limit", s.name)
+		return s.fallback.allow(key)
+	}
+	return allowed
+}
+
+// sessionChecker reports whether a Supabase session is still active, so a signed-out or revoked
+// session stops working before its access token expires.
+type sessionChecker func(ctx context.Context, userID, sessionID string) (bool, error)
+
+// supabaseSessions reads auth.sessions with the runtime login's own grant (see supabase/README.md).
+func supabaseSessions(pool *pgxpool.Pool) sessionChecker {
+	return func(ctx context.Context, userID, sessionID string) (bool, error) {
+		var active bool
+		err := pool.QueryRow(ctx, `select exists (select 1 from auth.sessions where id = $1::uuid and user_id = $2::uuid
+			and (not_after is null or not_after > now()))`, sessionID, userID).Scan(&active)
+		return active, err
+	}
+}
+
+// shared replaces the in-memory limiters with PostgreSQL-backed ones and, when enabled, checks
+// sessions on every request.
+func (a authenticator) shared(pool *pgxpool.Pool, checkSessions bool) authenticator {
+	if a.demoKey != "" || a.signIns == nil {
+		return a
+	}
+	a.signIns = newSharedLimiter(pool, "sign-in", 10, 5*time.Minute)
+	a.accounts = newSharedLimiter(pool, "account", 5, 5*time.Minute)
+	a.targets = newSharedLimiter(pool, "email", 30, 5*time.Minute)
+	a.refreshes = newSharedLimiter(pool, "refresh", 30, 5*time.Minute)
+	if checkSessions {
+		a.sessions = supabaseSessions(pool)
+	}
+	return a
+}
