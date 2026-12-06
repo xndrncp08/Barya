@@ -132,19 +132,8 @@ struct TrajectoryChart: View {
                     .foregroundStyle(BaryaTokens.instrument)
             }
         }
-        .chartOverlay { proxy in
-            if let selection {
-                GeometryReader { geometry in
-                    Rectangle().fill(.clear).contentShape(Rectangle())
-                        .gesture(DragGesture(minimumDistance: 0)
-                            .onChanged { drag in
-                                guard let frame = proxy.plotFrame.map({ geometry[$0] }) else { return }
-                                let x = drag.location.x - frame.origin.x
-                                if let date: Date = proxy.value(atX: x) { selection.wrappedValue = trajectory.nearest(date) }
-                            })
-                }
-            }
-        }
+        // The system selection gesture yields to vertical scrolling, so the list around the chart still scrolls.
+        .modifier(Scrubbing(trajectory: trajectory, selection: selection))
         .frame(height: height)
         // Axis text stops growing at xxxLarge so the plot keeps its width; the data stays spoken in full below.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -152,6 +141,22 @@ struct TrajectoryChart: View {
         .accessibilityElement()
         .accessibilityLabel(trajectory.summary())
         .accessibilityChartDescriptor(TrajectoryDescriptor(trajectory: trajectory))
+    }
+}
+
+/// Scrubs a crosshair across days when a selection is bound.
+private struct Scrubbing: ViewModifier {
+    let trajectory: Trajectory
+    let selection: Binding<Trajectory.Point?>?
+
+    func body(content: Content) -> some View {
+        if let selection {
+            content.chartXSelection(value: Binding<Date?>(
+                get: { selection.wrappedValue?.date },
+                set: { date in if let date, let point = trajectory.nearest(date) { selection.wrappedValue = point } }))
+        } else {
+            content
+        }
     }
 }
 
