@@ -82,6 +82,7 @@ export function Workspace({ sampleAvailable }: { sampleAvailable: boolean }) {
 
 function SessionGate({ sampleAvailable }: { sampleAvailable: boolean }) {
   const client = useQueryClient();
+  const [logoutNotice, setLogoutNotice] = useState("");
   const [expired, setExpired] = useState(false);
   const session = useQuery({
     queryKey: sessionKey,
@@ -114,18 +115,20 @@ function SessionGate({ sampleAvailable }: { sampleAvailable: boolean }) {
 
   async function signedIn(user: User) {
     await setSession(user);
+    setLogoutNotice("");
     setExpired(false);
     client.setQueryData(sessionKey, user);
   }
 
   async function signOut() {
-    await api("session/logout", { body: {} }).catch(() => undefined);
+    const result = await api<{ revoked: boolean }>("session/logout", { body: {} }).catch(() => null);
+    setLogoutNotice(result?.revoked ? "" : "This workspace is closed. Barya could not confirm server sign-out.");
     await setSession();
     client.setQueryData(sessionKey, null);
   }
 
   if (session.isPending) return <main className="launch"><OrbitMark size={56} reveal /><p role="status" className="inst">Opening Barya…</p></main>;
-  if (!session.data) return <SignIn sampleAvailable={sampleAvailable} signedIn={signedIn} expired={expired} />;
+  if (!session.data) return <SignIn sampleAvailable={sampleAvailable} signedIn={signedIn} expired={expired} logoutNotice={logoutNotice} />;
   const current = session.data;
   return <Desk key={current.id} user={current} signOut={signOut} signInAgain={() => { setExpired(true); client.setQueryData(sessionKey, null); }} />;
 }

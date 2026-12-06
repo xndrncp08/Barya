@@ -91,6 +91,27 @@ struct API {
         try await call("v1/session", body: Credentials(refreshToken: token))
     }
 
+    func revoke(_ session: Session) async throws {
+        struct Result: Decodable { let signedOut: Bool }
+        func revokeToken(_ token: String) async throws {
+            let result: Result = try await call("v1/session/logout", token: token, body: [String: String]())
+            guard result.signedOut else { throw URLError(.badServerResponse) }
+        }
+        do {
+            try await revokeToken(session.accessToken)
+        } catch let error as APIError where error.status == 401 {
+            guard let refreshToken = session.refreshToken else { throw error }
+            let renewed: Session
+            do {
+                renewed = try await refresh(token: refreshToken)
+            } catch let error as APIError where error.status == 401 {
+                return
+            }
+            guard renewed.user.id == session.user.id else { throw URLError(.userAuthenticationRequired) }
+            try await revokeToken(renewed.accessToken)
+        }
+    }
+
     func user(token: String) async throws -> User {
         try await call("v1/me", token: token)
     }

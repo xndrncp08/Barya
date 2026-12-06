@@ -8,7 +8,7 @@ import { OrbitMark, Wordmark } from "../ui/orbit";
 
 type Errors = { email?: string; password?: string };
 
-export function SignIn({ sampleAvailable, signedIn, expired }: { sampleAvailable: boolean; signedIn: (user: User) => Promise<void>; expired: boolean }) {
+export function SignIn({ sampleAvailable, signedIn, expired, logoutNotice }: { sampleAvailable: boolean; signedIn: (user: User) => Promise<void>; expired: boolean; logoutNotice: string }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [errors, setErrors] = useState<Errors>({});
@@ -40,6 +40,7 @@ export function SignIn({ sampleAvailable, signedIn, expired }: { sampleAvailable
       <OrbitMark size={56} reveal className="signin-mark" />
       <h1 id="signin-heading">Sign in to Barya</h1>
       <p className="signin-lede">Your accounts, work and forecast, in one workspace.</p>
+      {logoutNotice && <p className="notice notice-quiet" role="status">{logoutNotice}</p>}
       {expired && <p className="notice notice-quiet" role="status"><Info size={16} strokeWidth={1.5} aria-hidden="true" />Your session expired. Sign in again; changes saved on this device are kept and will sync.</p>}
       <form className="signin-form" noValidate onSubmit={(event) => {
         event.preventDefault();

@@ -91,6 +91,7 @@ func TestPayrollMatchesCRAOnlineCalculator(t *testing.T) {
 	}
 	for _, c := range cases {
 		got := albertaRules[c.year].deduct(c.in)
+		t.Logf("%s federal %+d provincial %+d", c.name, got.FederalTax-c.want.FederalTax, got.ProvincialTax-c.want.ProvincialTax)
 		if c.cent {
 			off := max(got.FederalTax-c.want.FederalTax, c.want.FederalTax-got.FederalTax) + max(got.ProvincialTax-c.want.ProvincialTax, c.want.ProvincialTax-got.ProvincialTax)
 			got.FederalTax, got.ProvincialTax = c.want.FederalTax, c.want.ProvincialTax

@@ -90,8 +90,11 @@ final class WalletStore {
         }
     }
 
-    func signOut() {
+    func signOut() async {
         guard !syncing, !authenticating else { return }
+        let closingSession = session
+        authenticating = true
+        defer { authenticating = false }
         do {
             if let credentialAccount { try keychain.remove(demo ? credentialAccount + "-demo" : credentialAccount) }
             session = nil
@@ -102,6 +105,10 @@ final class WalletStore {
             // Cached widget figures and a running session belong to the account that signed out.
             LiveSessionController.shared.discard()
             Self.clearWidgets()
+            if let api, let closingSession {
+                do { try await api.revoke(closingSession) }
+                catch { message = "This workspace is closed. Barya could not confirm server sign-out." }
+            }
         } catch { message = error.localizedDescription }
     }
 

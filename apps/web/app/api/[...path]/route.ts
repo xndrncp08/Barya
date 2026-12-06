@@ -51,6 +51,21 @@ function endpoint(path: string, token?: string, body?: string, client: Record<st
   });
 }
 
+async function revokeSession(request: NextRequest): Promise<boolean> {
+  const access = request.cookies.get(accessCookie)?.value;
+  if (access) {
+    const revoked = await endpoint("/v1/session/logout", access, "{}");
+    if (revoked.status !== 401) return revoked.ok;
+  }
+  const refreshToken = request.cookies.get(refreshCookie)?.value;
+  if (!refreshToken) return !access;
+  const refreshed = await endpoint("/v1/session", undefined, JSON.stringify({ refreshToken }), clientProof(request));
+  if (!refreshed.ok) return refreshed.status === 401;
+  const session = await refreshed.json() as Session;
+  if (session.user.id !== request.cookies.get(ownerCookie)?.value) return false;
+  return (await endpoint("/v1/session/logout", session.accessToken, "{}")).ok;
+}
+
 function cookies(response: NextResponse, session: Session, secure: boolean) {
   response.cookies.set(accessCookie, session.accessToken, { ...options, secure, maxAge: session.expiresIn });
   response.cookies.set(refreshCookie, session.refreshToken, { ...options, secure, maxAge: tokenLifetime });
@@ -101,7 +116,8 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
     const secure = request.nextUrl.protocol === "https:" ||
       process.env.VERCEL === "1" || request.headers.get("x-forwarded-proto") === "https";
     if (path === "session/logout" && write) {
-      const response = result({ signedOut: true });
+      const revoked = await revokeSession(request).catch(() => false);
+      const response = result({ signedOut: true, revoked });
       for (const name of [accessCookie, refreshCookie, ownerCookie]) {
         response.cookies.set(name, "", { ...options, secure, maxAge: 0 });
       }

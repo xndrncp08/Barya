@@ -152,7 +152,7 @@ struct SettingsView: View {
             Task { await store.refreshWidgets() }
         }
         .confirmationDialog("Sign out of Barya?", isPresented: $showSignOut, titleVisibility: .visible) {
-            Button("Sign out", role: .destructive) { store.signOut() }
+            Button("Sign out", role: .destructive) { Task { await store.signOut() } }
         } message: {
             Text("Pending entries stay encrypted on this device and can resume when you sign into the same account.")
         }
