@@ -1,38 +1,57 @@
-import Charts
 import SwiftUI
 
-struct ChronosView: View {
+/// Future: the forecast, recorded history (Chronos) and what-if comparisons (Multiverse).
+struct FutureWorkspace: View {
     let store: WalletStore
-    @State private var currency = Currency.CAD
-    @State private var days = 30
-    @State private var offset = 0.0
-    @State private var showFuture = false
+    @State private var mode = Mode.forecast
+
+    enum Mode: String, CaseIterable, Identifiable {
+        case forecast = "Forecast", history = "History", multiverse = "Multiverse"
+        var id: Self { self }
+    }
 
     var body: some View {
         Group {
-            if let wallet = store.wallet {
-                if showFuture { FutureView(store: store) } else { history(wallet) }
-            } else {
+            if store.wallet == nil {
                 WalletUnavailable(store: store)
+            } else {
+                switch mode {
+                case .forecast: FutureView(store: store)
+                case .history: ChronosView(store: store)
+                case .multiverse: ScenarioView(store: store)
+                }
             }
         }
-        .navigationTitle("Chronos")
+        .navigationTitle(mode == .forecast ? "Future" : mode.rawValue)
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Picker("Timeline", selection: $showFuture) {
-                    Text("History").tag(false)
-                    Text("Future").tag(true)
+                Picker("Future view", selection: $mode) {
+                    ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .fixedSize()
             }
         }
     }
+}
+
+/// Chronos: recorded daily cash, scrubbed with a slider or a drag on the chart.
+struct ChronosView: View {
+    let store: WalletStore
+    @State private var currency = Currency.CAD
+    @State private var days = 30
+    @State private var offset = 0.0
+
+    var body: some View {
+        if let wallet = store.wallet { history(wallet) }
+    }
 
     private func history(_ wallet: Wallet) -> some View {
         let points = wallet.cashHistory(in: currency, days: days)
         let selected = points[max(0, points.count - 1 - Int(offset))]
-        return Form {
+        let trajectory = Trajectory(history: points, forecast: nil, code: currency.rawValue)
+        return List {
             Section {
                 Picker("Currency", selection: $currency) {
                     ForEach(Currency.allCases) { item in Text(item.rawValue).tag(item) }
@@ -42,44 +61,33 @@ struct ChronosView: View {
                 }
                 .onChange(of: days) { _, _ in offset = 0 }
             }
+            .orbitalRows()
             Section {
-                LabeledContent(selected.date) {
-                    Text(Money.label(selected.balance, currency: currency)).monospacedDigit().fontWeight(.semibold)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(displayDay(selected.date)).font(.subheadline.monospaced()).foregroundStyle(BaryaTokens.instrument)
+                    Spacer()
+                    Figure(Int64(Trajectory.cents(selected.balance)), code: currency.rawValue, scale: .section)
                 }
-                Chart(points) { point in
-                    LineMark(x: .value("Date", point.date), y: .value("Balance", chartValue(point.balance)))
-                        .foregroundStyle(BaryaTokens.chartIncome)
-                        .accessibilityLabel(Text(point.date))
-                        .accessibilityValue(Text(Money.label(point.balance, currency: currency)))
-                    if point.id == selected.id {
-                        PointMark(x: .value("Date", point.date), y: .value("Balance", chartValue(point.balance)))
-                            .foregroundStyle(BaryaTokens.chartIncome)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .chartXAxis {
-                    AxisMarks(values: [points.first?.date, points.last?.date].compactMap { $0 }) { tick in
-                        AxisValueLabel {
-                            if let date = tick.as(String.self) { Text(String(date.suffix(5))) }
+                .accessibilityElement(children: .combine)
+                TrajectoryChart(trajectory: trajectory, height: 200, selection: Binding(
+                    get: { trajectory.history.first { $0.civil == selected.date } },
+                    set: { point in
+                        if let point, let index = points.firstIndex(where: { $0.date == point.civil }) {
+                            offset = Double(points.count - 1 - index)
                         }
-                    }
-                }
-                .frame(height: 220)
+                    }))
                 Slider(value: $offset, in: 0...Double(days - 1), step: 1) {
                     Text("Explore earlier days")
                 }
-                .accessibilityValue(Text("\(selected.date), \(Money.label(selected.balance, currency: currency))"))
+                .accessibilityValue(Text("\(displayDay(selected.date)), \(Money.label(selected.balance, currency: currency))"))
             } header: {
                 Text("Historical cash balance")
             } footer: {
                 Text("Includes posted cash, chequing and savings activity through the selected day.")
             }
+            .orbitalRows()
         }
-        .scrollContentBackground(.hidden)
-        .background(BaryaTokens.canvas)
-    }
-
-    private func chartValue(_ amount: Decimal) -> Double {
-        NSDecimalNumber(decimal: amount).doubleValue
+        .orbitalList()
+        .sensoryFeedback(.selection, trigger: offset)
     }
 }

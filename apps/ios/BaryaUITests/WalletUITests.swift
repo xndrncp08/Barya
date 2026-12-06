@@ -11,7 +11,7 @@ final class WalletUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
 
-        app.tabBars.buttons["Wallet"].tap()
+        app.tabBars.buttons["Money"].tap()
         app.buttons["wallet-add"].tap()
         app.buttons["New account"].tap()
         let accountName = "Native QA " + UUID().uuidString.prefix(8)
@@ -59,7 +59,7 @@ final class WalletUITests: XCTestCase {
         app.terminate()
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
-        app.tabBars.buttons["Wallet"].tap()
+        app.tabBars.buttons["Money"].tap()
         let account = app.staticTexts[accountName]
         if !account.exists { app.swipeUp() }
         XCTAssertTrue(account.waitForExistence(timeout: 5), app.debugDescription)
@@ -76,10 +76,11 @@ final class WalletUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15))
 
-        app.tabBars.buttons["Chronos"].tap()
+        app.tabBars.buttons["Future"].tap()
+        app.buttons["History"].tap()
         XCTAssertTrue(app.staticTexts["Historical cash balance"].waitForExistence(timeout: 5))
 
-        app.tabBars.buttons["Multiverse"].tap()
+        app.buttons["Multiverse"].tap()
         let name = app.textFields["scenario-name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
@@ -96,7 +97,7 @@ final class WalletUITests: XCTestCase {
         XCTAssertTrue(projection.waitForExistence(timeout: 8), app.debugDescription)
         keepScreenshot(of: app, named: "Barya Multiverse")
 
-        app.tabBars.buttons["Wallet"].tap()
+        app.tabBars.buttons["Money"].tap()
         let account = app.staticTexts["Everyday Chequing"]
         XCTAssertTrue(account.waitForExistence(timeout: 8), app.debugDescription)
         account.tap()
@@ -206,8 +207,7 @@ final class WalletUITests: XCTestCase {
         keepScreenshot(of: app, named: "Barya Employment Terms Claims")
         app.buttons["Cancel"].tap()
 
-        app.tabBars.buttons["Chronos"].tap()
-        app.buttons["Future"].tap()
+        app.tabBars.buttons["Future"].tap()
         XCTAssertTrue(app.staticTexts["Projected cash balance"].waitForExistence(timeout: 12), app.debugDescription)
         app.buttons["Add bill"].tap()
         let bill = app.textFields["bill-name"]
@@ -369,59 +369,6 @@ final class WalletUITests: XCTestCase {
         keepScreenshot(of: app, named: "Barya Cost In Time")
     }
 
-    private func request<Result: Decodable>(_ address: String, _ path: String, token: String, body: [String: Any]? = nil) async throws -> Result {
-        var request = URLRequest(url: try XCTUnwrap(URL(string: address + path)))
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        if let body {
-            request.httpMethod = "POST"
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        }
-        let (data, response) = try await URLSession.shared.data(for: request)
-        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200, String(decoding: data, as: UTF8.self))
-        return try JSONDecoder().decode(Result.self, from: data)
-    }
-
-    @MainActor private func scrolledTo(_ app: XCUIApplication, _ target: XCUIElement, up: Bool = false) -> Bool {
-        for _ in 0..<8 {
-            if target.waitForExistence(timeout: 2) && target.isHittable { return true }
-            if up { app.swipeDown() } else { app.swipeUp() }
-        }
-        return target.waitForExistence(timeout: 2)
-    }
-
-    /// Form rows load lazily, so scroll until the row is on screen.
-    @MainActor private func scrolledTo(_ app: XCUIApplication, _ text: String, up: Bool = false) -> Bool {
-        // The same text can appear in several places (a change summary and its list row); any visible one counts.
-        let matches = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text))
-        for _ in 0..<14 {
-            if matches.firstMatch.waitForExistence(timeout: 2) && matches.allElementsBoundByIndex.contains(where: \.isHittable) { return true }
-            if up { app.swipeDown() } else { app.swipeUp() }
-        }
-        return matches.firstMatch.waitForExistence(timeout: 2)
-    }
-
-    @MainActor private func goBack(_ app: XCUIApplication) {
-        let back = app.navigationBars.buttons["BackButton"]
-        if back.exists { back.tap() } else { app.navigationBars.buttons.element(boundBy: 0).tap() }
-    }
-
-    @MainActor private func element(_ app: XCUIApplication, containing text: String) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
-    }
-
-    private func day(offset: Int) -> String {
-        let date = Calendar.current.date(byAdding: .day, value: offset, to: .now) ?? .now
-        return Date.ISO8601FormatStyle(timeZone: .current).year().month().day().format(date)
-    }
-
-    @MainActor private func keepScreenshot(of app: XCUIApplication, named name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-    }
-
     private struct PlanRecords: Decodable {
         struct Plans: Decodable { let employments: [Employment] }
         struct Employment: Decodable { let id: UUID }
@@ -466,7 +413,7 @@ final class WalletUITests: XCTestCase {
     private struct AccountRecord: Decodable { let id: UUID; let name: String; let balance: String }
 }
 
-private func XCTUnwrapOrSkip<Value>(_ value: Value?, _ reason: String) throws -> Value {
+func XCTUnwrapOrSkip<Value>(_ value: Value?, _ reason: String) throws -> Value {
     guard let value else { throw XCTSkip(reason) }
     return value
 }

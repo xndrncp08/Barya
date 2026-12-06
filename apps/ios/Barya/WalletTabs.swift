@@ -4,32 +4,38 @@ import SwiftUI
 struct WalletTabs: View {
     let store: WalletStore
     @Binding var deviceLockEnabled: Bool
-    @State private var selection = Tab.home
+    @State private var selection = WalletTabs.initialTab
     @State private var edit: Mutation.Kind?
     @State private var showQueue = false
     @State private var feedback = 0
     @State private var workRoute: WorkRoute?
     @Environment(\.scenePhase) private var phase
 
-    private enum Tab { case home, wallet, work, chronos, scenario }
+    enum Tab: String { case home, money, work, future }
+
+    private static var initialTab: Tab {
+        #if DEBUG
+        // Screenshot runs open a workspace directly.
+        if let tab = ProcessInfo.processInfo.environment["BARYA_INITIAL_TAB"].flatMap(Tab.init(rawValue:)) { return tab }
+        #endif
+        return .home
+    }
 
     var body: some View {
         TabView(selection: $selection) {
             NavigationStack {
-                Dashboard(store: store, showWallet: { selection = .wallet }, showQueue: { showQueue = true }, edit: open,
+                Dashboard(store: store, showWallet: { selection = .money }, showQueue: { showQueue = true }, edit: open,
                           settings: SettingsView(store: store, deviceLockEnabled: $deviceLockEnabled, showQueue: { showQueue = true }))
             }
             .tabItem { Label("Home", systemImage: "house") }.tag(Tab.home)
             NavigationStack {
                 LedgerView(store: store, showQueue: { showQueue = true }, edit: open)
             }
-            .tabItem { Label("Wallet", systemImage: "wallet.pass") }.tag(Tab.wallet)
+            .tabItem { Label("Money", systemImage: "list.bullet.rectangle") }.tag(Tab.money)
             NavigationStack { WorkView(store: store, route: $workRoute) }
                 .tabItem { Label("Work", systemImage: "briefcase") }.tag(Tab.work)
-            NavigationStack { ChronosView(store: store) }
-                .tabItem { Label("Chronos", systemImage: "calendar") }.tag(Tab.chronos)
-            NavigationStack { ScenarioView(store: store) }
-                .tabItem { Label("Multiverse", systemImage: "point.3.connected.trianglepath.dotted") }.tag(Tab.scenario)
+            NavigationStack { FutureWorkspace(store: store) }
+                .tabItem { Label("Future", systemImage: "chart.line.uptrend.xyaxis") }.tag(Tab.future)
         }
         .sheet(item: $edit) { kind in
             MutationForm(kind: kind, wallet: store.wallet, currency: .CAD) { mutation in
@@ -100,6 +106,7 @@ struct SettingsView: View {
     let showQueue: () -> Void
     @State private var showSignOut = false
     @State private var showReauth = false
+    @AppStorage(LiveStore.hideAmountsKey, store: LiveStore.defaults) private var hideAmounts = false
 
     var body: some View {
         List {
@@ -117,6 +124,18 @@ struct SettingsView: View {
                     .foregroundStyle(BaryaTokens.muted)
                     .font(.subheadline)
             }
+            Section {
+                Toggle("Hide amounts on the Lock Screen", isOn: $hideAmounts)
+                    .accessibilityIdentifier("hide-amounts")
+                LockScreenPreview(hideAmounts: hideAmounts)
+                    .listRowInsets(EdgeInsets())
+            } header: {
+                Text("Lock Screen and widgets")
+            } footer: {
+                Text(hideAmounts
+                     ? "Work sessions show time and progress only. Widgets show dates without amounts, and Barya stops saving amounts for them."
+                     : "Work sessions show time, progress and estimated gross. Widgets show estimated amounts from the last sync.")
+            }
             Section("Synchronization") {
                 SyncStatus(store: store, action: showQueue)
                 LabeledContent("Confirmed revision", value: store.wallet.map { String($0.version) } ?? "Unavailable")
@@ -128,6 +147,10 @@ struct SettingsView: View {
         .scrollContentBackground(.hidden)
         .background(BaryaTokens.canvas)
         .navigationTitle("Settings")
+        .onChange(of: hideAmounts) { _, _ in
+            LiveSessionController.shared.privacyChanged()
+            Task { await store.refreshWidgets() }
+        }
         .confirmationDialog("Sign out of Barya?", isPresented: $showSignOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) { store.signOut() }
         } message: {
@@ -151,5 +174,27 @@ struct SettingsView: View {
             }
         }
         deviceLockEnabled = enabled
+    }
+}
+
+/// What the Lock Screen shows for a work session under the current privacy setting.
+struct LockScreenPreview: View {
+    let hideAmounts: Bool
+
+    var body: some View {
+        let now = Date.now
+        let session = LiveSessionController.shared.session ?? WorkSession(
+            employmentId: UUID(), employer: "Example shift", rateCents: 2150,
+            started: now.addingTimeInterval(-3 * 3600 - 25 * 60), plannedEnd: now.addingTimeInterval(4 * 3600 + 35 * 60),
+            pauses: [.init(start: now.addingTimeInterval(-3600), end: now.addingTimeInterval(-1800))])
+        VStack(alignment: .leading, spacing: 0) {
+            InstrumentLabel("Lock Screen preview").padding([.horizontal, .top], 16)
+            SessionLockScreenView(employer: session.employer, currency: session.currency,
+                                  state: .init(session, at: now, hideAmounts: hideAmounts))
+                .background(BaryaTokens.surfaceRaised, in: RoundedRectangle(cornerRadius: 8))
+                .padding(12)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("lock-screen-preview")
     }
 }

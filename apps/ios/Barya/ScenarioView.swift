@@ -81,7 +81,6 @@ struct ScenarioView: View {
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .background(BaryaTokens.canvas)
-        .navigationTitle("Multiverse")
         .onChange(of: input) { _, _ in problem = nil }
     }
 
@@ -126,6 +125,7 @@ struct ScenarioView: View {
             }
             .chartForegroundStyleScale(domain: result.branches.map(\.id), range: [BaryaTokens.chartIncome, BaryaTokens.chartProjection])
             .chartLegend(.hidden)
+            .centsAxis(result.currency.rawValue)
             .chartXSelection(value: $selectedDay)
             .chartXAxis {
                 AxisMarks(values: [result.branches.first?.points.first?.date, result.branches.first?.points.last?.date].compactMap { $0 }) { tick in
@@ -157,7 +157,7 @@ struct ScenarioView: View {
         }
     }
 
-    private func chartValue(_ amount: String) -> Double {
-        NSDecimalNumber(decimal: Money.decimal(amount) ?? 0).doubleValue
+    private func chartValue(_ amount: String) -> Int {
+        Int(CostInTime.cents(amount) ?? 0)
     }
 }

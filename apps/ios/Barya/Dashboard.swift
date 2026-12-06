@@ -1,6 +1,6 @@
-import Charts
 import SwiftUI
 
+/// Today: what you can spend before payday, where cash is heading, and what comes next.
 struct Dashboard: View {
     let store: WalletStore
     let showWallet: () -> Void
@@ -9,32 +9,39 @@ struct Dashboard: View {
     let settings: SettingsView
     @State private var selectedCurrency = Currency.CAD
     @State private var forecasts: [Currency: Forecast] = [:]
+    @State private var problem: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 27) {
-                ViewThatFits(in: .horizontal) {
-                    HStack { header; Spacer(minLength: 16); SyncStatus(store: store, action: showQueue); settingsLink }
-                    VStack(alignment: .leading, spacing: 8) { header; HStack { SyncStatus(store: store, action: showQueue); settingsLink } }
-                }
+            VStack(alignment: .leading, spacing: 0) {
+                header.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 12)
+                Rectangle().fill(BaryaTokens.border).frame(height: 1)
                 if let wallet = store.wallet {
-                    glance(wallet)
-                    if let forecast = forecasts[selectedCurrency] {
-                        TodayBriefCard(brief: TodayBrief(forecast), currency: selectedCurrency)
+                    let forecast = forecasts[selectedCurrency]
+                    Pane { instrument(wallet, forecast) }
+                    Pane(spacing: 8) {
+                        HStack {
+                            InstrumentLabel("Trajectory").accessibilityAddTraits(.isHeader)
+                            Spacer()
+                            TrajectoryLegend()
+                        }
+                        TrajectoryChart(trajectory: Trajectory(history: wallet.cashHistory(in: selectedCurrency, days: 30),
+                                                               forecast: forecast, code: selectedCurrency.rawValue))
                     }
-                    quickActions(wallet)
+                    if let forecast {
+                        Pane { TodayBriefCard(brief: TodayBrief(forecast), currency: selectedCurrency) }
+                        Pane { events(forecast) }
+                    }
+                    Pane { actions(wallet) }
                     if !wallet.plans.employments.isEmpty {
-                        CostInTimeCard(rate: forecasts[.CAD].flatMap { CostInTime.rate($0.events) })
+                        Pane { CostInTimeCard(rate: forecasts[.CAD].flatMap { CostInTime.rate($0.events) }) }
                     }
-                    activity(wallet)
-                    recent(wallet)
+                    Pane { recent(wallet) }
                 } else {
-                    WalletUnavailable(store: store)
+                    WalletUnavailable(store: store).padding(16)
                 }
             }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 19)
             .frame(maxWidth: 740)
             .frame(maxWidth: .infinity)
         }
@@ -57,50 +64,47 @@ struct Dashboard: View {
         let currency: Currency
     }
 
-    /// The selected currency's forecast for the brief, and CAD paycheques for cost in time.
+    private var reviewedKey: String? {
+        store.session.map { "forecast-seen-\($0.user.id.uuidString)-\(selectedCurrency.rawValue)" }
+    }
+
+    /// The selected currency's forecast, compared with the version last reviewed in Future, and CAD for cost in time.
     private func loadForecasts() async {
-        guard store.wallet != nil else { return }
-        for currency in Set([selectedCurrency, .CAD]) where currency == selectedCurrency || store.wallet?.plans.employments.isEmpty == false {
-            if let result = try? await store.forecast(ForecastRequest(currency: currency, anchorDate: ledgerDay(.now), days: 60)) {
-                forecasts[currency] = result
+        guard let wallet = store.wallet else { return }
+        let reviewed = reviewedKey.flatMap { UserDefaults.standard.object(forKey: $0) as? Int }
+        for currency in Set([selectedCurrency, .CAD]) where currency == selectedCurrency || !wallet.plans.employments.isEmpty {
+            var request = ForecastRequest(currency: currency, anchorDate: ledgerDay(.now), days: 60)
+            if currency == selectedCurrency, let reviewed, reviewed < wallet.version { request.compareVersion = reviewed }
+            do {
+                do {
+                    forecasts[currency] = try await store.forecast(request)
+                } catch let error as APIError where error.code == "cursor_ahead" && request.compareVersion != nil {
+                    request.compareVersion = nil
+                    forecasts[currency] = try await store.forecast(request)
+                }
+                if currency == selectedCurrency { problem = nil }
+            } catch {
+                if currency == selectedCurrency && !Task.isCancelled && forecasts[currency] == nil { problem = error.localizedDescription }
             }
         }
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            OrbitLockup()
-            Text("Your overview").font(.system(.largeTitle, design: .serif))
-                .accessibilityAddTraits(.isHeader)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { title; Spacer(minLength: 8); SyncStatus(store: store, action: showQueue); settingsLink }
+            VStack(alignment: .leading, spacing: 4) { title; HStack { SyncStatus(store: store, action: showQueue); Spacer(); settingsLink } }
         }
     }
 
-    private var availableCurrencies: [Currency] {
-        let used = Set(store.wallet?.accounts.map(\.currency) ?? [])
-        return used.isEmpty ? [.CAD] : Currency.allCases.filter { used.contains($0) }
-    }
-
-    private func glance(_ wallet: Wallet) -> some View {
-        let balance = wallet.cashHistory(in: selectedCurrency, days: 1).last?.balance ?? 0
-        return VStack(alignment: .leading, spacing: 12) {
-            ViewThatFits(in: .horizontal) {
-                HStack { balanceLabel; Spacer(minLength: 12); currencyPicker }
-                VStack(alignment: .leading, spacing: 5) { balanceLabel; currencyPicker }
+    private var title: some View {
+        HStack(spacing: 10) {
+            Image("Orbit").resizable().scaledToFit().frame(width: 28, height: 28).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Today").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                Text(Date.now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
+                    .font(.caption.monospaced()).foregroundStyle(BaryaTokens.instrument)
             }
-            Text(Money.label(balance, currency: selectedCurrency))
-                .font(.system(.largeTitle, design: .default, weight: .medium))
-                .monospacedDigit()
-                .contentTransition(.numericText())
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: balance)
-                .accessibilityIdentifier("available-balance")
-            Rectangle().fill(BaryaTokens.parchment.opacity(0.28)).frame(height: 1)
-            Text("Confirmed cash, chequing and savings")
-                .font(.subheadline)
-                .foregroundStyle(BaryaTokens.parchment.opacity(0.88))
         }
-        .padding(20)
-        .foregroundStyle(BaryaTokens.parchment)
-        .background(BaryaTokens.forest, in: RoundedRectangle(cornerRadius: 17))
     }
 
     private var settingsLink: some View {
@@ -110,32 +114,119 @@ struct Dashboard: View {
         .accessibilityLabel("Settings")
     }
 
-    private var balanceLabel: some View {
-        Label("Cash balance", systemImage: "sparkle")
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(BaryaTokens.citron)
+    private var availableCurrencies: [Currency] {
+        let used = Set(store.wallet?.accounts.map(\.currency) ?? [])
+        return used.isEmpty ? [.CAD] : Currency.allCases.filter { used.contains($0) }
+    }
+
+    // MARK: Primary instrument
+
+    @ViewBuilder private func instrument(_ wallet: Wallet, _ forecast: Forecast?) -> some View {
+        let balance = Trajectory.cents(wallet.cashHistory(in: selectedCurrency, days: 1).last?.balance ?? 0)
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            InstrumentLabel("Available before payday").accessibilityAddTraits(.isHeader)
+            UnitTag("Est")
+            Spacer(minLength: 8)
+            currencyPicker
+        }
+        if let forecast, let available = AvailableBeforePayday(forecast) {
+            VStack(alignment: .leading, spacing: 10) {
+                Figure(available.cents, code: selectedCurrency.rawValue, scale: .instrument,
+                       tone: available.cents < 0 ? BaryaTokens.negative : BaryaTokens.text)
+                    .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(available.cents)))
+                    .animation(reduceMotion ? nil : .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.24), value: available.cents)
+                    .accessibilityIdentifier("available-before-payday")
+                Text(horizon(available, forecast)).font(.subheadline).foregroundStyle(BaryaTokens.muted)
+                change(available, forecast)
+                Label(available.basisLabel, systemImage: "function")
+                    .font(.footnote).foregroundStyle(BaryaTokens.muted)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) { provenance(forecast) }
+                    VStack(alignment: .leading, spacing: 4) { provenance(forecast) }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Ledger version \(forecast.walletVersion), calculation \(forecast.calculationVersion)")
+            }
+        } else if let problem {
+            Label(problem, systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(BaryaTokens.negative)
+        } else {
+            Text("Projecting cash").font(.subheadline).foregroundStyle(BaryaTokens.muted)
+        }
+        Rectangle().fill(BaryaTokens.border).frame(height: 1)
+        HStack(alignment: .firstTextBaseline) {
+            InstrumentLabel("Confirmed cash today")
+            Spacer()
+            Figure(Int64(balance), code: selectedCurrency.rawValue, scale: .emphasis)
+                .accessibilityIdentifier("available-balance")
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func horizon(_ available: AvailableBeforePayday, _ forecast: Forecast) -> String {
+        let low = available.lowestOn == forecast.anchorDate ? "lowest today" : "lowest on \(displayDay(available.lowestOn))"
+        guard let payday = available.payday else {
+            return "No paycheque in the next \(forecast.points.count) days, \(low)"
+        }
+        let days = CivilDay.days(until: payday, from: .now) ?? 0
+        return "Until payday \(displayDay(payday)), \(days == 1 ? "1 day" : "\(days) days"), \(low)"
+    }
+
+    @ViewBuilder private func change(_ available: AvailableBeforePayday, _ forecast: Forecast) -> some View {
+        if let change = available.change, let version = available.reviewedVersion, change != 0 {
+            HStack(spacing: 6) {
+                Image(systemName: change > 0 ? "arrow.up.right" : change < 0 ? "arrow.down.right" : "equal")
+                    .foregroundStyle(change < 0 ? BaryaTokens.negative : change > 0 ? BaryaTokens.positive : BaryaTokens.instrument)
+                    .accessibilityHidden(true)
+                Figure(change, code: selectedCurrency.rawValue, scale: .body, signed: true,
+                       tone: change < 0 ? BaryaTokens.negative : change > 0 ? BaryaTokens.positive : BaryaTokens.text)
+                Text("since reviewed forecast, v\(version)").font(.footnote).foregroundStyle(BaryaTokens.muted)
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            let reviewed = available.reviewedVersion ?? reviewedKey.flatMap { UserDefaults.standard.object(forKey: $0) as? Int }.flatMap { $0 == forecast.walletVersion ? $0 : nil }
+            Label(reviewed.map { "No change since reviewed forecast, v\($0)" } ?? "Review this forecast in Future to track changes",
+                  systemImage: "equal").font(.footnote).foregroundStyle(BaryaTokens.muted)
+        }
+    }
+
+    @ViewBuilder private func provenance(_ forecast: Forecast) -> some View {
+        UnitTag("Ledger v\(forecast.walletVersion)")
+        UnitTag(forecast.calculationVersion)
     }
 
     @ViewBuilder private var currencyPicker: some View {
-        if availableCurrencies.count < 2 {
-            Text(selectedCurrency.rawValue).font(.subheadline.monospaced())
-                .accessibilityLabel("Balance currency, \(selectedCurrency.rawValue)")
-        } else {
+        if availableCurrencies.count > 1 {
             Menu {
                 Picker("Currency", selection: $selectedCurrency) {
                     ForEach(availableCurrencies) { currency in Text(currency.rawValue).tag(currency) }
                 }
             } label: {
                 Label(selectedCurrency.rawValue, systemImage: "chevron.down")
-                    .font(.subheadline.monospaced())
-                    .frame(minHeight: 44)
-                    .foregroundStyle(BaryaTokens.parchment)
+                    .font(.footnote.monospaced()).frame(minHeight: 44)
             }
-            .accessibilityLabel("Balance currency, \(selectedCurrency.rawValue)")
+            .accessibilityLabel("Currency, \(selectedCurrency.rawValue)")
+        } else {
+            UnitTag(selectedCurrency.rawValue).accessibilityLabel("Currency, \(selectedCurrency.rawValue)")
         }
     }
 
-    private func quickActions(_ wallet: Wallet) -> some View {
+    // MARK: Following panes
+
+    private func events(_ forecast: Forecast) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            InstrumentLabel("Upcoming events").accessibilityAddTraits(.isHeader)
+            if forecast.events.isEmpty {
+                Text("No dated entries, paycheques or bills in the next \(forecast.points.count) days.")
+                    .font(.subheadline).foregroundStyle(BaryaTokens.muted)
+            }
+            ForEach(Array(forecast.events.prefix(5).enumerated()), id: \.offset) { index, event in
+                if index > 0 { Divider().overlay(BaryaTokens.border) }
+                EventLine(event: event, currency: forecast.currency)
+            }
+        }
+    }
+
+    private func actions(_ wallet: Wallet) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) { actionButtons(wallet) }
             VStack(spacing: 10) { actionButtons(wallet) }
@@ -148,82 +239,88 @@ struct Dashboard: View {
         }
         .buttonStyle(PrimaryAction())
         Button(action: showWallet) {
-            Label("Wallet", systemImage: "wallet.pass").font(.headline)
-                .padding(.horizontal, 16).frame(minHeight: 44)
+            Label("Money", systemImage: "list.bullet.rectangle").font(.headline)
+                .frame(maxWidth: .infinity, minHeight: 44)
         }
-        .buttonStyle(.bordered)
-    }
-
-    private func activity(_ wallet: Wallet) -> some View {
-        let days = wallet.activity(in: selectedCurrency)
-        return VStack(alignment: .leading, spacing: 10) {
-            sectionHeading("Cash flow")
-            if days.isEmpty {
-                Text("Confirmed income and expenses appear here as you log them.")
-                    .font(.subheadline).foregroundStyle(BaryaTokens.muted).padding(.vertical, 8)
-            } else {
-                Chart(days) { item in
-                    BarMark(x: .value("Date", item.date), y: .value("Income", chartValue(item.income)))
-                        .foregroundStyle(by: .value("Flow", "Income"))
-                        .position(by: .value("Flow", "Income"))
-                        .accessibilityLabel(Text("Income on \(item.date)"))
-                        .accessibilityValue(Text(Money.label(item.income, currency: selectedCurrency)))
-                    BarMark(x: .value("Date", item.date), y: .value("Spending", chartValue(item.spending)))
-                        .foregroundStyle(by: .value("Flow", "Spending"))
-                        .position(by: .value("Flow", "Spending"))
-                        .accessibilityLabel(Text("Spending on \(item.date)"))
-                        .accessibilityValue(Text(Money.label(item.spending, currency: selectedCurrency)))
-                }
-                .chartForegroundStyleScale(["Income": BaryaTokens.chartIncome, "Spending": BaryaTokens.chartExpense])
-                .chartXAxis(.hidden)
-                .frame(height: 160)
-                .accessibilityLabel("Confirmed cash flow in \(selectedCurrency.rawValue)")
-                if let first = days.first?.date, let last = days.last?.date {
-                    HStack {
-                        Text(first)
-                        if first != last {
-                            Spacer()
-                            Text(last)
-                        }
-                    }
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(BaryaTokens.muted)
-                    .accessibilityHidden(true)
-                }
-                Text("Latest \(days.count) dates with activity · \(selectedCurrency.rawValue)")
-                    .font(.caption).foregroundStyle(BaryaTokens.muted)
-            }
-        }
-        .padding(.top, 2)
+        .buttonStyle(SecondaryAction())
     }
 
     private func recent(_ wallet: Wallet) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            ViewThatFits(in: .horizontal) {
-                HStack { sectionHeading("Recent ledger entries"); Spacer(minLength: 12); seeAll }
-                VStack(alignment: .leading) { sectionHeading("Recent ledger entries"); seeAll }
+            HStack {
+                InstrumentLabel("Recent ledger entries").accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 12)
+                Button("View ledger", action: showWallet).font(.subheadline.weight(.semibold)).frame(minHeight: 44)
             }
             if wallet.entries.isEmpty {
                 Text("No confirmed entries yet.").font(.subheadline).foregroundStyle(BaryaTokens.muted)
             }
-            ForEach(Array(wallet.entries.prefix(4))) { entry in
-                EntryRow(entry: entry)
-                Divider().overlay(BaryaTokens.border)
+            ForEach(Array(wallet.entries.prefix(4).enumerated()), id: \.element.id) { index, entry in
+                if index > 0 { Divider().overlay(BaryaTokens.border) }
+                EntryRow(entry: entry, accountName: wallet.accounts.first { $0.id == entry.accountId }?.name)
             }
         }
     }
+}
 
-    private var seeAll: some View {
-        Button("View wallet", action: showWallet).font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+/// The trajectory's line styles, named in words.
+struct TrajectoryLegend: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            item("Recorded", dash: [])
+            item("Projected", dash: [4, 3])
+        }
+        .font(.caption2)
+        .foregroundStyle(BaryaTokens.instrument)
+        .accessibilityHidden(true)
     }
 
-    private func sectionHeading(_ label: String) -> some View {
-        Text(label).font(.system(.title2, design: .serif)).accessibilityAddTraits(.isHeader)
+    private func item(_ title: String, dash: [CGFloat]) -> some View {
+        HStack(spacing: 4) {
+            Path { path in
+                path.move(to: CGPoint(x: 0, y: 4))
+                path.addLine(to: CGPoint(x: 14, y: 4))
+            }
+            .stroke(BaryaTokens.text, style: StrokeStyle(lineWidth: 1.5, dash: dash))
+            .frame(width: 14, height: 8)
+            Text(title)
+        }
     }
+}
 
-    private func chartValue(_ amount: Decimal) -> Double {
-        NSDecimalNumber(decimal: amount).doubleValue
+/// One forecast event: date, description with its basis, and the signed amount.
+struct EventLine: View {
+    let event: Forecast.Event
+    let currency: Currency
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
+        layout {
+            Text(shortDay(event.date)).font(.caption.monospaced()).foregroundStyle(BaryaTokens.instrument)
+                .frame(minWidth: typeSize.isAccessibilitySize ? nil : 48, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(event.description).font(.subheadline).foregroundStyle(BaryaTokens.text).lineLimit(3)
+                HStack(spacing: 4) {
+                    Image(systemName: event.basis.icon).accessibilityHidden(true)
+                    Text(event.basis.title)
+                }
+                .font(.caption2).foregroundStyle(BaryaTokens.instrument)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Figure(CostInTime.cents(event.amount) ?? 0, code: currency.rawValue, scale: .body, signed: true,
+                   tone: event.amount.hasPrefix("-") ? BaryaTokens.text : BaryaTokens.positive)
+        }
+        .accessibilityElement(children: .combine)
     }
+}
+
+/// A civil date as a compact column value, such as Dec 08.
+func shortDay(_ civil: String) -> String {
+    guard let date = parsedDay(civil) else { return civil }
+    return date.formatted(.dateTime.month(.abbreviated).day(.twoDigits))
 }
 
 struct WalletUnavailable: View {
