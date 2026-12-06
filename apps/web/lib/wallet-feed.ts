@@ -61,6 +61,7 @@ const feed = z.object({
     statements: z.array(z.object({
       id: identifier, employmentId: identifier, documentHash: z.string().optional(), source: z.enum(["pdf", "image", "manual"]),
       periodStart: z.iso.date().optional(), periodEnd: z.iso.date(), payDate: z.iso.date(), hours: amount.optional(),
+      employer: z.string().optional(), overtimeHours: amount.optional(), vacationPay: amount.optional(), holidayPay: amount.optional(),
       gross: amount, net: amount, cpp: amount.optional(), cpp2: amount.optional(), ei: amount.optional(),
       federalTax: amount.optional(), provincialTax: amount.optional(), incomeTax: amount.optional(), otherDeductions: amount.optional(),
       ytd: z.object({ asOf: z.iso.date(), pensionable: amount, cpp: amount, cpp2: amount, ei: amount }).optional(),

@@ -174,7 +174,7 @@ function StatementImport({ owner, wallet, submit }: { owner: string; wallet: Wal
       setRead({
         parsed, hash, source,
         values: Object.fromEntries(parsed.fields.map((item) => [item.name, item.value])),
-        ytd: { pensionable: field("gross")?.ytd ?? "", cpp: field("cpp")?.ytd ?? "", cpp2: field("cpp2")?.ytd ?? "", ei: field("ei")?.ytd ?? "" },
+        ytd: { pensionable: "", cpp: field("cpp")?.ytd ?? "", cpp2: field("cpp2")?.ytd ?? "", ei: field("ei")?.ytd ?? "" },
         keepYtd: parsed.fields.some((item) => item.ytd),
       });
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Barya could not read this statement."); }
@@ -193,7 +193,7 @@ function StatementImport({ owner, wallet, submit }: { owner: string; wallet: Wal
       try {
         const { pdfText } = await import("@/lib/pdf-text");
         await parse(await pdfText(file), "pdf");
-      } catch { setStatus(""); setError("This file could not be read as a PDF. Paste the statement text instead."); }
+      } catch { setStatus(""); setError("Choose a readable PDF of up to 10 pages, or paste the statement text."); }
     }} /></label>
     <details className="paste-text">
       <summary>Paste statement text instead</summary>
@@ -218,9 +218,11 @@ function StatementImport({ owner, wallet, submit }: { owner: string; wallet: Wal
     <ol className="statement-fields">{statementFields.map(([name, label]) => {
       const found = fields.get(name);
       return <li key={name}>
-        <label>{label}<input type={name === "payDate" || name === "periodStart" || name === "periodEnd" ? "date" : "text"} inputMode={name.endsWith("Date") || name.startsWith("period") ? undefined : "decimal"}
+        <label>{label}<input type={name === "payDate" || name === "periodStart" || name === "periodEnd" ? "date" : "text"} inputMode={name === "employer" || name.endsWith("Date") || name.startsWith("period") ? undefined : "decimal"}
           value={read.values[name] ?? ""} onChange={(event) => setValue(name, event.target.value)} /></label>
         <p className="provenance">{found ? <><span className={`confidence-${found.confidence}`}>{confidence[found.confidence]}</span> · Line {found.line}: <q>{found.source}</q></> : <span className="muted">Not found</span>}</p>
+      {name === "otherDeductions" && read.parsed.deductions?.map((item) =>
+          <p key={item.line} className="provenance">Line {item.line}: <q>{item.source}</q></p>)}
       </li>;
     })}</ol>
     {read.parsed.checks.length > 0 && <ul className="check-list">{read.parsed.checks.map((check) => <li key={check.name} className={check.passed ? "passed" : "failed"}>
@@ -230,11 +232,11 @@ function StatementImport({ owner, wallet, submit }: { owner: string; wallet: Wal
       <legend><label className="check"><input type="checkbox" checked={read.keepYtd} onChange={(event) => setRead({ ...read, keepYtd: event.target.checked })} />Keep year-to-date figures</label></legend>
       <p className="form-note">They replace Barya’s running CPP and EI totals for later cheques this year.</p>
       {read.keepYtd && <div className="field-grid">
-        {([["pensionable", "Gross pay YTD"], ["cpp", "CPP YTD"], ["cpp2", "CPP2 YTD"], ["ei", "EI YTD"]] as const).map(([name, label]) =>
+        {([["pensionable", "Pensionable earnings YTD"], ["cpp", "CPP YTD"], ["cpp2", "CPP2 YTD"], ["ei", "EI YTD"]] as const).map(([name, label]) =>
           <label key={name}>{label}<input inputMode="decimal" value={read.ytd[name]} placeholder="Not found" onChange={(event) => setYtd(name, event.target.value.trim())} /></label>)}
       </div>}
     </fieldset>
-    <p className="form-note">Read by {read.parsed.parser}. The figures you confirm are recorded as the employer’s statement; Barya never fills a missing figure from its estimate.</p>
+    <p className="form-note">Checks reflect the original extraction. Read by {read.parsed.parser}. The figures you confirm are recorded as the employer’s statement; Barya never fills a missing figure from its estimate.</p>
     {error && <p className="field-error" role="alert">{error}</p>}
     <div className="form-actions">
       <button type="button" className="text-button" onClick={() => { setRead(undefined); setError(""); }}>Start over</button>

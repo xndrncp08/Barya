@@ -35,9 +35,10 @@ test("advanced terms validate like the API", () => {
 });
 
 test("a reviewed statement keeps only the figures that were on it", () => {
-  const values = { payDate: "2026-11-27", periodEnd: "2026-11-21", gross: "1376.00", net: "1137.92", cpp: "75.43", cpp2: " " };
+  const values = { payDate: "2026-11-27", periodEnd: "2026-11-21", gross: "1376.00", net: "1137.92", cpp: "75.43", otherDeductions: "162.65", cpp2: " " };
   const statement = statementOf({ id, employmentId: account, source: "manual", values });
   assert.ok(typeof statement === "object");
+  assert.match(String(statementOf({ id, employmentId: account, source: "manual", values: { ...values, otherDeductions: "162.64" } })), /Gross minus deductions/);
   assert.equal(statement.cpp2, undefined);
   assert.equal(statement.ytd, undefined);
   assert.match(String(statementOf({ id, employmentId: account, source: "pdf", values: { ...values, net: "2000.00" } })), /cannot exceed/);

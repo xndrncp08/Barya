@@ -22,7 +22,11 @@ type payStatement struct {
 	PeriodStart     string       `json:"periodStart,omitempty"`
 	PeriodEnd       string       `json:"periodEnd"`
 	PayDate         string       `json:"payDate"`
+	Employer        string       `json:"employer,omitempty"`
 	Hours           string       `json:"hours,omitempty"`
+	OvertimeHours   string       `json:"overtimeHours,omitempty"`
+	VacationPay     string       `json:"vacationPay,omitempty"`
+	HolidayPay      string       `json:"holidayPay,omitempty"`
 	Gross           string       `json:"gross"`
 	Net             string       `json:"net"`
 	CPP             string       `json:"cpp,omitempty"`
@@ -53,7 +57,12 @@ func (p *payStatement) validate() error {
 			return errors.New("enter the pay date and the period end from the statement")
 		}
 	}
-	for _, field := range []*string{&p.Gross, &p.Net, &p.CPP, &p.CPP2, &p.EI, &p.FederalTax, &p.ProvincialTax, &p.IncomeTax, &p.OtherDeductions, &p.Hours} {
+	p.Employer = strings.TrimSpace(p.Employer)
+	if p.Employer != "" && !safeLabel(p.Employer, 120) {
+		return errors.New("keep the employer name under 120 characters")
+	}
+	for _, field := range []*string{&p.Gross, &p.Net, &p.CPP, &p.CPP2, &p.EI, &p.FederalTax, &p.ProvincialTax, &p.IncomeTax, &p.OtherDeductions, &p.Hours,
+		&p.OvertimeHours, &p.VacationPay, &p.HolidayPay} {
 		if *field == "" && field != &p.Gross && field != &p.Net {
 			continue
 		}
@@ -79,7 +88,29 @@ func (p *payStatement) validate() error {
 	return nil
 }
 
+// Check after mutation replay so retries of already accepted legacy statements still succeed.
+func (p *payStatement) reconcile() error {
+	if p.IncomeTax != "" && (p.FederalTax != "" || p.ProvincialTax != "") {
+		return errors.New("enter income tax either combined or split into federal and provincial, not both")
+	}
+	// An accepted statement must reconcile: anything between gross and net that is not a listed
+	// deduction has to be entered, and confirmed, as other deductions.
+	var deducted int64
+	for _, field := range []string{p.CPP, p.CPP2, p.EI, p.FederalTax, p.ProvincialTax, p.IncomeTax, p.OtherDeductions} {
+		if field != "" {
+			deducted += must(moneyMinor(field))
+		}
+	}
+	if gap := must(moneyMinor(p.Gross)) - deducted - must(moneyMinor(p.Net)); gap != 0 {
+		return fmt.Errorf("gross minus deductions differs from net pay by %s; correct a value or enter the difference as other deductions", wireMoney(gap))
+	}
+	return nil
+}
+
 func postStatement(ctx context.Context, tx pgx.Tx, userID string, version int64, p *payStatement) error {
+	if err := p.reconcile(); err != nil {
+		return planError(err.Error())
+	}
 	var employer bool
 	if err := tx.QueryRow(ctx, `select exists (select 1 from barya.employments where user_id = $1 and id = $2 and valid_to is null)`,
 		userID, p.EmploymentID).Scan(&employer); err != nil {
@@ -170,13 +201,14 @@ type parsedCheck struct {
 }
 
 type parsedStatement struct {
-	Parser string        `json:"parser"`
-	Fields []parsedField `json:"fields"`
-	Checks []parsedCheck `json:"checks"`
+	Parser     string        `json:"parser"`
+	Fields     []parsedField `json:"fields"`
+	Deductions []parsedField `json:"deductions"`
+	Checks     []parsedCheck `json:"checks"`
 }
 
 var (
-	amountToken = regexp.MustCompile(`\(?-?\$?\d{1,3}(?:,\d{3})*(?:\.\d{2})\)?|\(?-?\$?\d+\.\d{2}\)?`)
+	amountToken = regexp.MustCompile(`^\$?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}$`)
 	labelSets   = []struct {
 		name   string
 		labels []string
@@ -190,8 +222,15 @@ var (
 		{"gross", []string{"total gross", "gross earnings", "gross pay", "total earnings", "gross"}},
 		{"net", []string{"net pay", "net amount", "net earnings", "net deposit", "net"}},
 		{"hours", []string{"total hours", "hours worked", "regular hours"}},
+		{"vacationPay", []string{"vacation pay", "vacation"}},
+		{"holidayPay", []string{"general holiday pay", "statutory holiday", "stat holiday", "holiday pay", "stat pay"}},
 	}
-	dateLabels = []struct{ name, label string }{
+	// Earnings rows read "label  hours  rate  current  year-to-date".
+	earningRows          = []struct{ name, label string }{{"hours", "regular"}, {"overtimeHours", "overtime"}}
+	otherDeductionLabels = []string{"union dues", "rrsp", "group rrsp", "pension", "rpp", "benefits", "health", "dental",
+		"life insurance", "disability", "parking", "charity", "social club", "garnishment", "loan repayment"}
+	employerMark = regexp.MustCompile(`(?i)\b(ltd|inc|corp|corporation|limited|llp|co\.|company)\b|^employer:?`)
+	dateLabels   = []struct{ name, label string }{
 		{"payDate", "pay date"}, {"payDate", "cheque date"}, {"payDate", "deposit date"}, {"payDate", "advice date"},
 		{"periodStart", "period start"}, {"periodStart", "period beginning"}, {"periodEnd", "period end"}, {"periodEnd", "period ending"},
 		{"period", "pay period"}, {"period", "period"},
@@ -199,17 +238,25 @@ var (
 	dateToken = regexp.MustCompile(`(?i)\b(\d{4}-\d{2}-\d{2}|[a-z]{3,9}\.? \d{1,2},? \d{4}|\d{1,2}[- ][a-z]{3}[- ]\d{4}|\d{1,2}/\d{1,2}/\d{4})\b`)
 )
 
-func parseAmount(token string) (string, bool) {
-	negative := strings.HasPrefix(token, "(") || strings.Contains(token, "-")
-	clean := strings.NewReplacer("(", "", ")", "", "$", "", ",", "", "-", "").Replace(token)
-	minor, err := moneyMinor(clean)
-	if err != nil {
-		return "", false
+// Read whole columns only. A malformed or signed amount invalidates the row so its
+// year-to-date figure cannot shift into the current amount column.
+func statementAmounts(row string) []string {
+	var amounts []string
+	for _, token := range strings.Fields(row) {
+		if !strings.ContainsAny(token, "0123456789") {
+			continue
+		}
+		if !amountToken.MatchString(token) {
+			return nil
+		}
+		clean := strings.ReplaceAll(strings.TrimPrefix(token, "$"), ",", "")
+		minor, ok := amountWithin(clean, 0, 100_000_000_000)
+		if !ok {
+			return nil
+		}
+		amounts = append(amounts, wireMoney(minor))
 	}
-	if negative {
-		minor = -minor
-	}
-	return wireMoney(abs64(minor)), true
+	return amounts
 }
 
 // parseDate reads statement dates. Numeric day/month dates are ambiguous in Canada, so they are only
@@ -231,14 +278,32 @@ func parseDate(token string) (string, string, bool) {
 			return "", "", false
 		}
 		parsed := time.Date(year, time.Month(a), b, 0, 0, 0, 0, time.UTC)
+		if parsed.Year() != year || int(parsed.Month()) != a || parsed.Day() != b || year == 0 {
+			return "", "", false
+		}
 		return parsed.Format(time.DateOnly), "low", true
 	}
 	return "", "", false
 }
 
 func parseStatementText(text string) parsedStatement {
-	result := parsedStatement{Parser: "statement-text-v1", Fields: []parsedField{}, Checks: []parsedCheck{}}
+	result := parsedStatement{Parser: "statement-text-v2", Fields: []parsedField{}, Deductions: []parsedField{}, Checks: []parsedCheck{}}
 	found := map[string]parsedField{}
+	ambiguous := map[string]bool{}
+	record := func(field parsedField) {
+		if ambiguous[field.Name] {
+			return
+		}
+		if previous, ok := found[field.Name]; ok {
+			if previous.Value != field.Value || previous.YTD != field.YTD {
+				delete(found, field.Name)
+				ambiguous[field.Name] = true
+				result.Checks = append(result.Checks, parsedCheck{Name: "Review " + field.Name, Detail: fmt.Sprintf("Lines %d and %d disagree. Enter the value from the correct pay period.", previous.Line, field.Line)})
+			}
+			return
+		}
+		found[field.Name] = field
+	}
 	for number, raw := range strings.Split(strings.ReplaceAll(text, "\r", ""), "\n") {
 		line := strings.TrimSpace(raw)
 		lower := strings.ToLower(line)
@@ -255,44 +320,82 @@ func parseStatementText(text string) parsedStatement {
 				names = []string{"periodStart", "periodEnd"}
 			}
 			for i, name := range names {
-				if i >= len(dates) || found[name].Value != "" {
+				if i >= len(dates) {
 					continue
 				}
 				if value, confidence, ok := parseDate(dates[i]); ok {
-					found[name] = parsedField{Name: name, Value: value, Confidence: confidence, Line: number + 1, Source: line}
+					record(parsedField{Name: name, Value: value, Confidence: confidence, Line: number + 1, Source: line})
 				}
+			}
+			break
+		}
+		if found["employer"].Value == "" && number < 8 && employerMark.MatchString(line) && !strings.ContainsAny(line, "$") {
+			name := line
+			if strings.HasPrefix(lower, "employer:") {
+				name = strings.TrimSpace(line[len("employer:"):])
+			}
+			if safeLabel(name, 120) {
+				found["employer"] = parsedField{Name: "employer", Value: name, Confidence: "medium", Line: number + 1, Source: line}
+			}
+		}
+		for _, row := range earningRows {
+			if !strings.HasPrefix(lower, row.label+" ") {
+				continue
+			}
+			amounts := statementAmounts(line[len(row.label):])
+			if len(amounts) == 3 || len(amounts) == 4 {
+				record(parsedField{Name: row.name, Value: amounts[0], Confidence: "medium", Line: number + 1, Source: line})
+			}
+		}
+		for _, label := range otherDeductionLabels {
+			if !strings.HasPrefix(lower, label+" ") && !strings.HasPrefix(lower, label+":") {
+				continue
+			}
+			amounts := statementAmounts(line[len(label):])
+			if len(amounts) == 1 || len(amounts) == 2 {
+				result.Deductions = append(result.Deductions, parsedField{Name: line[:len(label)], Value: amounts[0], Confidence: "medium", Line: number + 1, Source: line})
 			}
 			break
 		}
 		for _, set := range labelSets {
-			matched := false
+			matched := ""
 			for _, label := range set.labels {
 				if strings.HasPrefix(lower, label+" ") || strings.HasPrefix(lower, label+":") || lower == label {
-					matched = true
+					matched = label
 					break
 				}
 			}
-			if !matched || found[set.name].Value != "" {
+			if matched == "" {
 				continue
 			}
-			amounts := amountToken.FindAllString(line, -1)
-			if len(amounts) == 0 {
+			amounts := statementAmounts(line[len(matched):])
+			if (set.name == "vacationPay" || set.name == "holidayPay") && len(amounts) == 4 {
+				amounts = amounts[2:]
+			}
+			if len(amounts) == 0 || len(amounts) > 2 {
 				continue
 			}
-			field := parsedField{Name: set.name, Confidence: "medium", Line: number + 1, Source: line}
-			// Statement rows end with "current" and "year to date" columns; earlier numbers are rates and hours.
-			field.Value, _ = parseAmount(amounts[max(0, len(amounts)-2)])
-			if len(amounts) >= 2 {
-				field.YTD, _ = parseAmount(amounts[len(amounts)-1])
+			field := parsedField{Name: set.name, Value: amounts[0], Confidence: "medium", Line: number + 1, Source: line}
+			if len(amounts) == 2 {
+				field.YTD = amounts[1]
 				field.Confidence = "high"
-			} else {
-				field.Value, _ = parseAmount(amounts[0])
 			}
-			found[set.name] = field
+			record(field)
 			break
 		}
 	}
-	for _, name := range []string{"payDate", "periodStart", "periodEnd", "hours", "gross", "cpp", "cpp2", "ei", "federalTax", "provincialTax", "incomeTax", "net"} {
+	var other int64
+	for _, d := range result.Deductions {
+		other += must(moneyMinor(d.Value))
+	}
+	if other > 100_000_000_000 {
+		result.Checks = append(result.Checks, parsedCheck{Name: "Review other deductions", Detail: "The extracted total exceeds the supported amount. Review the deduction lines."})
+	} else if other > 0 {
+		found["otherDeductions"] = parsedField{Name: "otherDeductions", Value: wireMoney(other), Confidence: "medium",
+			Line: result.Deductions[0].Line, Source: fmt.Sprintf("%d other deduction lines", len(result.Deductions))}
+	}
+	for _, name := range []string{"employer", "payDate", "periodStart", "periodEnd", "hours", "overtimeHours", "gross", "vacationPay", "holidayPay",
+		"cpp", "cpp2", "ei", "federalTax", "provincialTax", "incomeTax", "otherDeductions", "net"} {
 		if field, ok := found[name]; ok {
 			result.Fields = append(result.Fields, field)
 		}
@@ -300,7 +403,7 @@ func parseStatementText(text string) parsedStatement {
 	gross, net := found["gross"], found["net"]
 	if gross.Value != "" && net.Value != "" {
 		listed := int64(0)
-		for _, name := range []string{"cpp", "cpp2", "ei", "federalTax", "provincialTax"} {
+		for _, name := range []string{"cpp", "cpp2", "ei", "federalTax", "provincialTax", "otherDeductions"} {
 			if found[name].Value != "" {
 				listed += must(moneyMinor(found[name].Value))
 			}
@@ -310,10 +413,13 @@ func parseStatementText(text string) parsedStatement {
 		}
 		unlisted := must(moneyMinor(gross.Value)) - listed - must(moneyMinor(net.Value))
 		check := parsedCheck{Name: "Gross minus deductions equals net", Passed: unlisted == 0}
-		if unlisted == 0 {
-			check.Detail = "The statutory deductions found account for the whole difference between gross and net."
+		if found["incomeTax"].Value != "" && (found["provincialTax"].Value != "" || found["federalTax"].Value != "") {
+			check.Passed = false
+			check.Detail = "Review overlapping tax lines. Keep either combined income tax or the federal and provincial amounts."
+		} else if unlisted == 0 {
+			check.Detail = "The deductions found account for the whole difference between gross and net."
 		} else {
-			check.Detail = fmt.Sprintf("%s between gross and net is not explained by the fields found. It may be other deductions or a misread value.", wireMoney(unlisted))
+			check.Detail = fmt.Sprintf("%s between gross and net is not explained by the fields found. Correct a misread value or enter it as other deductions; the statement cannot be imported until it reconciles.", wireMoney(unlisted))
 		}
 		result.Checks = append(result.Checks, check)
 	}

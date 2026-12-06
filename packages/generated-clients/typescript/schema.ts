@@ -569,7 +569,7 @@ export interface components {
             decision: "matched" | "rejected";
             entryIds: string[];
         };
-        /** @description Figures the user reviewed from an earning statement. Absent fields were not on the statement. */
+        /** @description Figures the user reviewed from an earning statement. Absent fields were not on the statement. An import is accepted only when gross minus CPP, CPP2, EI, income tax and other deductions equals net exactly. */
         PayStatement: {
             /** Format: uuid */
             id: string;
@@ -585,7 +585,11 @@ export interface components {
             periodEnd: string;
             /** Format: date */
             payDate: string;
+            employer?: string;
             hours?: string;
+            overtimeHours?: string;
+            vacationPay?: components["schemas"]["Amount"];
+            holidayPay?: components["schemas"]["Amount"];
             gross: components["schemas"]["Amount"];
             net: components["schemas"]["Amount"];
             cpp?: components["schemas"]["Amount"];
@@ -660,9 +664,19 @@ export interface components {
         };
         ParsedStatement: {
             parser: string;
+            /** @description Named deductions other than CPP, EI and income tax (union dues, pension, benefits), each with its source line */
+            deductions: {
+                name: string;
+                value: string;
+                ytd?: string;
+                /** @enum {string} */
+                confidence: "high" | "medium" | "low";
+                line: number;
+                source: string;
+            }[];
             fields: {
                 /** @enum {string} */
-                name: "payDate" | "periodStart" | "periodEnd" | "hours" | "gross" | "cpp" | "cpp2" | "ei" | "federalTax" | "provincialTax" | "incomeTax" | "net";
+                name: "employer" | "payDate" | "periodStart" | "periodEnd" | "hours" | "overtimeHours" | "gross" | "vacationPay" | "holidayPay" | "cpp" | "cpp2" | "ei" | "federalTax" | "provincialTax" | "incomeTax" | "otherDeductions" | "net";
                 value: string;
                 ytd?: string;
                 /** @enum {string} */

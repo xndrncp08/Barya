@@ -262,6 +262,7 @@ struct ParsedStatement: Decodable {
     let parser: String
     let fields: [Field]
     let checks: [Check]
+    var deductions: [Field]?
 
     struct Field: Decodable {
         let name: String

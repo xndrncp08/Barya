@@ -329,6 +329,10 @@ struct PayStatement: Codable, Equatable, Identifiable {
     var periodStart: String?
     var periodEnd: String
     var payDate: String
+    var employer: String?
+    var overtimeHours: String?
+    var vacationPay: String?
+    var holidayPay: String?
     var hours: String?
     var gross: String
     var net: String

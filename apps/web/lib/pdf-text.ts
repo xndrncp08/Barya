@@ -8,8 +8,9 @@ export async function pdfText(file: File) {
   const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
   try {
     const document = await task.promise;
+    if (document.numPages > 10) throw new Error("Choose a pay statement of up to 10 pages.");
     const pages: string[] = [];
-    for (let number = 1; number <= Math.min(document.numPages, 10); number++) {
+    for (let number = 1; number <= document.numPages; number++) {
       const content = await (await document.getPage(number)).getTextContent();
       // Statement rows are rebuilt from position: items sharing a baseline form one line, left to right.
       const items = content.items.flatMap((item) => "str" in item && item.str.trim() ? [{ text: item.str.trim(), x: item.transform[4], y: item.transform[5] }] : [])

@@ -220,9 +220,9 @@ func TestShiftChangesPropagateToForecast(t *testing.T) {
 
 	// A reviewed statement is stored once; its year-to-date figures supersede estimates for later cheques.
 	statement := fmt.Sprintf(`"kind":"statement","statement":{"id":%q,"employmentId":%q,"documentHash":%q,"source":"pdf",
-		"periodEnd":"2026-12-12","payDate":"2026-12-18","gross":"320.00","net":%q,"cpp":"10.99",
+		"periodEnd":"2026-12-12","payDate":"2026-12-18","gross":"320.00","net":%q,"cpp":"10.99","otherDeductions":%q,
 		"ytd":{"asOf":"2026-12-18","pensionable":"80000.00","cpp":"4230.45","cpp2":"200.00","ei":"1123.07"}}`,
-		testID(763), job, strings.Repeat("ab", 32), expected.Amount)
+		testID(763), job, strings.Repeat("ab", 32), expected.Amount, wireMoney(32000-must(moneyMinor(expected.Amount))-1099))
 	ok(submit("worker", 763, 9, statement))
 	again := strings.Replace(statement, testID(763), testID(764), 1)
 	if response := submit("worker", 764, 10, again); response.Code != http.StatusBadRequest {

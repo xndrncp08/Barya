@@ -301,6 +301,7 @@ test("imports a pasted statement with provenance and rejects a duplicate", async
     await dialog.getByRole("button", { name: "Read text" }).click();
     await expect(dialog.getByRole("textbox", { name: "Gross pay", exact: true })).toHaveValue("1376.00");
     await dialog.getByRole("textbox", { name: "CPP2 YTD" }).fill("0.00");
+    await dialog.getByRole("textbox", { name: "Pensionable earnings YTD" }).fill("25410.00");
     return dialog;
   };
   const dialog = await paste();
@@ -308,7 +309,7 @@ test("imports a pasted statement with provenance and rejects a duplicate", async
   await expect(dialog.getByText("Line 5:", { exact: false })).toContainText("Gross pay 1,376.00 25,410.00");
   await expect(dialog.getByText("High confidence").first()).toBeVisible();
   await expect(dialog.getByText("Gross minus deductions equals net")).toBeVisible();
-  await expect(dialog.getByRole("textbox", { name: "Gross pay YTD" })).toHaveValue("25410.00");
+  await expect(dialog.getByRole("textbox", { name: "Pensionable earnings YTD" })).toHaveValue("25410.00");
   await capture(page, info.outputPath("statement-review"), dialog);
   await dialog.getByRole("button", { name: "Import statement" }).click();
   await expect(dialog).toHaveCount(0);

@@ -102,9 +102,9 @@ export function employmentOf(draft: TermsDraft, id: string, current?: Employment
 
 export type FieldName = ParsedStatement["fields"][number]["name"];
 export const statementFields: [FieldName, string][] = [
-  ["payDate", "Pay date"], ["periodStart", "Period start"], ["periodEnd", "Period end"], ["hours", "Hours"],
-  ["gross", "Gross pay"], ["cpp", "CPP"], ["cpp2", "CPP2"], ["ei", "EI"], ["federalTax", "Federal tax"],
-  ["provincialTax", "Alberta tax"], ["incomeTax", "Income tax (combined)"], ["net", "Net pay"],
+  ["employer", "Employer on statement"], ["payDate", "Pay date"], ["periodStart", "Period start"], ["periodEnd", "Period end"], ["hours", "Hours"],
+  ["overtimeHours", "Overtime hours"], ["vacationPay", "Vacation pay"], ["holidayPay", "Holiday pay"], ["gross", "Gross pay"], ["cpp", "CPP"], ["cpp2", "CPP2"], ["ei", "EI"], ["federalTax", "Federal tax"],
+  ["provincialTax", "Alberta tax"], ["incomeTax", "Income tax (combined)"], ["otherDeductions", "Other deductions"], ["net", "Net pay"],
 ];
 const dates = new Set<FieldName>(["payDate", "periodStart", "periodEnd"]);
 export type YtdFields = { pensionable: string; cpp: string; cpp2: string; ei: string };
@@ -121,9 +121,17 @@ export function statementOf(input: {
       if (field === "payDate" || field === "periodEnd" || field === "gross" || field === "net") return `Enter the ${label.toLowerCase()} from the statement.`;
       continue;
     }
+    if (field === "employer") {
+      if (Array.from(value).length > 120 || /\p{Cc}/u.test(value)) return "Enter an employer name of up to 120 characters.";
+      continue;
+    }
     if (dates.has(field) ? !day.test(value) : !amount.test(value)) return `${label} must be ${dates.has(field) ? "a date" : "an amount with up to two decimals, without commas"}.`;
   }
   if (cents(values.net!) > cents(values.gross!)) return "Net pay cannot exceed gross pay.";
+  if (values.incomeTax && (values.federalTax || values.provincialTax)) return "Keep either combined tax or the separate tax lines.";
+  const deductions = (["cpp", "cpp2", "ei", "federalTax", "provincialTax", "incomeTax", "otherDeductions"] as const)
+    .reduce((sum, key) => sum + cents(values[key] ?? "0"), 0n);
+  if (cents(values.gross!) - deductions !== cents(values.net!)) return "Gross minus deductions must equal net pay. Check each amount, including other deductions.";
   if (input.ytd && !Object.values(input.ytd).every((value) => amount.test(value.trim()))) {
     return "Enter each year-to-date figure you keep, using 0.00 where the statement shows none.";
   }

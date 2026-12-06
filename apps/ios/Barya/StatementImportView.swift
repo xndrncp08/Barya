@@ -70,7 +70,8 @@ struct StatementImportView: View {
             Picker("Employer", selection: $employmentId) {
                 ForEach(employments) { Text($0.name).tag(Optional($0.id)) }
             }
-            if draft.duplicate(of: store.local.effectiveStatements) {
+            field("employer")
+            if draft.duplicate(of: store.local.effectiveStatements, employmentId: employmentId) {
                 Label("A statement with this text or pay date is already imported.", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(BaryaTokens.pending)
             }
@@ -100,7 +101,7 @@ struct StatementImportView: View {
             Text("Year-to-date CPP and EI replace estimates for later cheques this year, so CPP and EI stop at their annual maximums.")
         }
         if !draft.checks.isEmpty {
-            Section("Checks") {
+            Section("Extraction checks") {
                 ForEach(draft.checks, id: \.name) { check in
                     VStack(alignment: .leading, spacing: 3) {
                         Label(check.name, systemImage: check.passed ? "checkmark.circle" : "exclamationmark.triangle")
@@ -126,9 +127,14 @@ struct StatementImportView: View {
         VStack(alignment: .leading, spacing: 4) {
             LabeledContent(StatementDraft.titles[name] ?? name) {
                 TextField(StatementDraft.dateFields.contains(name) ? "YYYY-MM-DD" : "Not on statement", text: binding(name))
-                    .keyboardType(StatementDraft.dateFields.contains(name) ? .numbersAndPunctuation : .decimalPad)
+                    .keyboardType(name == "employer" ? .default : StatementDraft.dateFields.contains(name) ? .numbersAndPunctuation : .decimalPad)
                     .multilineTextAlignment(.trailing).monospacedDigit()
                     .accessibilityIdentifier("statement-\(name)")
+            }
+            if name == "otherDeductions" {
+                ForEach(draft.deductions, id: \.line) { item in
+                    Text("Line \(item.line): \(item.source)").font(.caption).foregroundStyle(BaryaTokens.muted)
+                }
             }
             if let found = draft.found[name] {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -178,9 +184,10 @@ struct StatementImportView: View {
 /// The editable statement figures. Every value is an exact decimal string; nothing is filled in from estimates.
 struct StatementDraft: Equatable {
     static let dateFields = ["payDate", "periodStart", "periodEnd"]
-    static let amountFields = ["hours", "gross", "cpp", "cpp2", "ei", "federalTax", "provincialTax", "incomeTax", "otherDeductions", "net"]
+    static let amountFields = ["hours", "overtimeHours", "vacationPay", "holidayPay", "gross", "cpp", "cpp2", "ei", "federalTax", "provincialTax", "incomeTax", "otherDeductions", "net"]
     static let ytdFields = ["ytdPensionable", "ytdCpp", "ytdCpp2", "ytdEi"]
     static let titles = [
+        "employer": "Employer on statement", "overtimeHours": "Overtime hours", "vacationPay": "Vacation pay", "holidayPay": "Holiday pay",
         "payDate": "Pay date", "periodStart": "Period start", "periodEnd": "Period end", "hours": "Hours",
         "gross": "Gross pay", "cpp": "CPP", "cpp2": "CPP2", "ei": "EI", "federalTax": "Federal tax", "provincialTax": "Provincial tax",
         "incomeTax": "Combined tax", "otherDeductions": "Other deductions", "net": "Net pay",
@@ -196,6 +203,7 @@ struct StatementDraft: Equatable {
     var values: [String: String] = [:]
     var found: [String: Found] = [:]
     var checks: [ParsedStatement.Check] = []
+    var deductions: [ParsedStatement.Field] = []
     var hash = ""
     var source = PayStatement.Source.pdf
     var recognizedPages = 0
@@ -210,27 +218,25 @@ struct StatementDraft: Equatable {
         source = extracted.source
         recognizedPages = extracted.recognizedPages
         checks = parsed.checks
+        deductions = parsed.deductions ?? []
         for field in parsed.fields {
             values[field.name] = field.value
             found[field.name] = Found(confidence: field.confidence, line: field.line, source: field.source)
         }
         let ytd = Dictionary(parsed.fields.compactMap { field in field.ytd.map { (field.name, $0) } }, uniquingKeysWith: { first, _ in first })
-        // Pensionable earnings usually equal year-to-date gross; the person confirms it before saving.
-        values["ytdPensionable"] = ytd["gross"]
         values["ytdCpp"] = ytd["cpp"]
-        values["ytdCpp2"] = ytd["cpp2"] ?? (ytd["cpp"] != nil ? "0.00" : nil)
+        values["ytdCpp2"] = ytd["cpp2"]
         values["ytdEi"] = ytd["ei"]
-        includeYTD = ytd["cpp"] != nil && ytd["ei"] != nil && ytd["gross"] != nil
     }
 
-    func duplicate(of statements: [PayStatement]) -> Bool {
-        statements.contains { $0.documentHash == hash || $0.payDate == values["payDate"] }
+    func duplicate(of statements: [PayStatement], employmentId: UUID?) -> Bool {
+        statements.contains { $0.documentHash == hash || ($0.employmentId == employmentId && $0.payDate == values["payDate"]) }
     }
 
     private func amount(_ name: String) -> String?? {
         let raw = values[name, default: ""].trimmingCharacters(in: .whitespaces)
         if raw.isEmpty { return .some(nil) }
-        guard let wire = Money.wire(raw, allowNegative: true), let value = Money.decimal(wire), value >= 0 else { return nil }
+        guard let wire = Money.wire(raw, allowNegative: true), let value = Money.decimal(wire), value >= 0, value <= 1_000_000_000 else { return nil }
         return .some(wire)
     }
 
@@ -255,6 +261,18 @@ struct StatementDraft: Equatable {
         if let gross = amount("gross").flatMap({ $0 }).flatMap(Money.decimal), let net = amount("net").flatMap({ $0 }).flatMap(Money.decimal), net > gross {
             return .failure(DraftProblem(message: "Net pay cannot exceed gross pay."))
         }
+        let employer = values["employer", default: ""].trimmingCharacters(in: .whitespacesAndNewlines)
+        if !employer.isEmpty && !isSafeLabel(employer, limit: 120) {
+            return .failure(DraftProblem(message: "Enter an employer name of up to 120 characters."))
+        }
+        func number(_ name: String) -> Decimal? { amount(name).flatMap { $0 }.flatMap(Money.decimal) }
+        if number("incomeTax") != nil && (number("federalTax") != nil || number("provincialTax") != nil) {
+            return .failure(DraftProblem(message: "Keep either combined tax or the separate tax lines."))
+        }
+        let deductions = ["cpp", "cpp2", "ei", "incomeTax", "federalTax", "provincialTax", "otherDeductions"].compactMap(number).reduce(0, +)
+        if let gross = number("gross"), let net = number("net"), gross - deductions != net {
+            return .failure(DraftProblem(message: "Gross minus deductions must equal net pay. Check each amount, including other deductions."))
+        }
         return .success(())
     }
 
@@ -267,7 +285,9 @@ struct StatementDraft: Equatable {
             ytd = YearToDate(asOf: payDate, pensionable: pensionable, cpp: cpp, cpp2: cpp2, ei: ei)
         }
         return PayStatement(employmentId: employmentId, documentHash: hash.isEmpty ? nil : hash, source: hash.isEmpty ? .manual : source,
-                            periodStart: day("periodStart"), periodEnd: periodEnd, payDate: payDate, hours: optional("hours"),
+                            periodStart: day("periodStart"), periodEnd: periodEnd, payDate: payDate,
+                            employer: values["employer"].flatMap { $0.isEmpty ? nil : $0 }, overtimeHours: optional("overtimeHours"),
+                            vacationPay: optional("vacationPay"), holidayPay: optional("holidayPay"), hours: optional("hours"),
                             gross: gross, net: net, cpp: optional("cpp"), cpp2: optional("cpp2"), ei: optional("ei"),
                             federalTax: optional("federalTax"), provincialTax: optional("provincialTax"), incomeTax: optional("incomeTax"),
                             otherDeductions: optional("otherDeductions"), ytd: ytd)

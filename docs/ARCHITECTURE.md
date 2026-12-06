@@ -49,8 +49,8 @@ Known limits: holiday pay, bonuses, tips, benefits, non-Alberta provinces, multi
 
 Earning statements are read on the device: PDF text, or on-device OCR for images. Only the extracted text reaches `POST /v1/statements/parse`, which stores nothing.
 
-- **Parsing:** one parser (`statement-text-v1`) serves every client. It returns each field with its source line and a confidence. Numeric day/month dates are accepted only when unambiguous. A check reports any amount between gross and net that the fields found do not explain.
-- **Import:** the user reviews the figures, then a `statement` mutation stores them once per SHA-256 of the text and once per employment and pay date.
+- **Parsing:** one parser (`statement-text-v2`) serves every client. It returns each field with its source line and a confidence. Numeric day/month dates are accepted only when unambiguous. The review lists recognized deduction lines, their sources and any difference between gross less deductions and net. Conflicting amount or date candidates require manual review.
+- **Import:** the user reviews the figures, then a `statement` mutation stores them once per SHA-256 of the text and once per employment and pay date. New statements must reconcile to the cent. A retry of an already accepted mutation uses its original digest before applying this check.
 - **Effect:** statement year-to-date figures supersede estimates for later cheques. Each reviewed period is compared line by line with its estimate.
 
 ## Scenarios, Multiverse and Decision Lab

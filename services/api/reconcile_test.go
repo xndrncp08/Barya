@@ -81,10 +81,62 @@ func TestStatementParsingRecordsProvenanceAndChecks(t *testing.T) {
 	if got["periodEnd"].Value != "2026-12-12" || got["periodEnd"].Confidence != "low" || got["incomeTax"].Value != "241.68" || got["gross"].Confidence != "medium" {
 		t.Fatalf("generic statement %+v", generic.Fields)
 	}
-	if generic.Checks[0].Passed || !strings.HasPrefix(generic.Checks[0].Detail, "25.00") {
-		t.Fatalf("unlisted deduction check %+v", generic.Checks)
+	if !generic.Checks[0].Passed || len(generic.Deductions) != 1 || generic.Deductions[0].Value != "25.00" {
+		t.Fatalf("named deduction %+v %+v", generic.Checks, generic.Deductions)
+	}
+	gap := parseStatementText("Pay date 2026-12-15\nGross pay 2,000.00\nCPP 110.99\nEI 32.60\nIncome tax 241.68\nNet pay 1,589.73")
+	if gap.Checks[0].Passed || !strings.HasPrefix(gap.Checks[0].Detail, "25.00") {
+		t.Fatalf("unexplained difference %+v", gap.Checks)
+	}
+	rich := parseStatementText(`Riverside Grocery Ltd.
+Pay Period: Nov 29, 2026 - Dec 12, 2026
+Pay Date: Dec 18, 2026
+Regular            76.00    21.50    1,634.00    38,000.00
+Overtime            4.00    32.25      129.00     1,290.00
+Stat Holiday                            172.00       344.00
+Vacation Pay                             77.40     1,585.36
+Gross Pay                             2,012.40    41,219.36
+CPP                                     111.73     2,300.11
+EI                                       32.80       671.88
+Federal Income Tax                      164.44     3,301.20
+Provincial Income Tax                    79.02     1,560.02
+Union Dues                               20.00       480.00
+Group RRSP                               50.00     1,200.00
+Net Pay                               1,554.41    31,606.15`)
+	values := map[string]string{}
+	for _, f := range rich.Fields {
+		values[f.Name] = f.Value
+	}
+	if values["employer"] != "Riverside Grocery Ltd." || values["hours"] != "76.00" || values["overtimeHours"] != "4.00" ||
+		values["holidayPay"] != "172.00" || values["vacationPay"] != "77.40" || values["otherDeductions"] != "70.00" || !rich.Checks[0].Passed {
+		t.Fatalf("rich statement %v %+v", values, rich.Checks)
 	}
 	if ambiguous, _, ok := parseDate("05/06/2026"); ok {
 		t.Fatalf("ambiguous day/month accepted as %s", ambiguous)
+	}
+}
+
+func TestStatementImportMustReconcile(t *testing.T) {
+	base := payStatement{ID: testID(1), EmploymentID: testID(2), Source: "manual", PeriodEnd: "2026-12-12", PayDate: "2026-12-18",
+		Gross: "2000.00", Net: "1589.73", CPP: "110.99", EI: "32.60", IncomeTax: "241.68"}
+	if err := base.reconcile(); err == nil || !strings.Contains(err.Error(), "25.00") {
+		t.Fatalf("an unreconciled statement was accepted: %v", err)
+	}
+	base.OtherDeductions = "25.00"
+	if err := base.reconcile(); err != nil {
+		t.Fatalf("reconciled statement rejected: %v", err)
+	}
+	both := base
+	both.FederalTax = "163.23"
+	if err := both.reconcile(); err == nil {
+		t.Fatal("combined and split income tax together must be rejected")
+	}
+}
+
+func TestUnusableStatementColumnsNeedReview(t *testing.T) {
+	for _, row := range []string{"CPP 20.001 50.00", "CPP (20.00) 50.00", "CPP 2,00.00 50.00", "CPP 12345678901234.56 50.00", "Pay Date 31/02/2026", "Gross pay 90.00\nGross pay 60.00\nGross pay 90.00"} {
+		if got := parseStatementText(row); len(got.Fields) != 0 {
+			t.Fatalf("accepted %s: %+v", row, got.Fields)
+		}
 	}
 }

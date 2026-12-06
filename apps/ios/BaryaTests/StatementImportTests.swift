@@ -63,13 +63,17 @@ struct StatementImportTests {
         .init(name: "gross", value: "1000.00", ytd: "20000.00", confidence: "high", line: 6, source: "Gross Pay 1,000.00 20,000.00"),
         .init(name: "cpp", value: "54.31", ytd: "1086.20", confidence: "high", line: 7, source: "CPP 54.31 1,086.20"),
         .init(name: "ei", value: "16.40", ytd: "328.00", confidence: "high", line: 8, source: "EI 16.40 328.00"),
+        .init(name: "incomeTax", value: "103.56", ytd: nil, confidence: "medium", line: 9, source: "Income Tax 103.56"),
         .init(name: "net", value: "825.73", ytd: "16514.60", confidence: "high", line: 11, source: "Net Pay 825.73 16,514.60")
     ], checks: [])
     static let extracted = StatementExtractor.Result(text: "synthetic", hash: String(repeating: "b", count: 64), source: .pdf, recognizedPages: 0)
 
     @Test func reviewedDraftBecomesAnExactStatement() throws {
-        let draft = StatementDraft(parsed: Self.parsed, extracted: Self.extracted)
-        #expect(draft.includeYTD)
+        var draft = StatementDraft(parsed: Self.parsed, extracted: Self.extracted)
+        #expect(!draft.includeYTD && draft.values["ytdPensionable"] == nil && draft.values["ytdCpp2"] == nil)
+        draft.includeYTD = true
+        draft.values["ytdPensionable"] = "20000"
+        draft.values["ytdCpp2"] = "0"
         let job = UUID()
         let statement = try #require(draft.statement(employmentId: job))
         #expect(statement.gross == "1000" && statement.net == "825.73" && statement.cpp == "54.31" && statement.cpp2 == nil)
@@ -91,16 +95,19 @@ struct StatementImportTests {
         draft.values["cpp"] = "1.234"
         #expect(draft.statement(employmentId: UUID()) == nil)
         draft.values["cpp"] = ""
-        #expect(draft.statement(employmentId: UUID())?.cpp == nil)
+        #expect(draft.statement(employmentId: UUID()) == nil)
+        draft.values["otherDeductions"] = "54.31"
+        let saved = draft.statement(employmentId: UUID())
+        #expect(saved != nil && saved?.cpp == nil)
     }
 
     @Test func duplicateTextOrPayDateIsFlagged() {
         let draft = StatementDraft(parsed: Self.parsed, extracted: Self.extracted)
         let earlier = PayStatement(employmentId: UUID(), documentHash: Self.extracted.hash, source: .pdf, periodEnd: "2026-11-07",
                                    payDate: "2026-11-13", gross: "1.00", net: "1.00")
-        #expect(draft.duplicate(of: [earlier]))
+        #expect(draft.duplicate(of: [earlier], employmentId: earlier.employmentId))
         var other = earlier
         other.documentHash = nil
-        #expect(!draft.duplicate(of: [other]))
+        #expect(!draft.duplicate(of: [other], employmentId: earlier.employmentId))
     }
 }

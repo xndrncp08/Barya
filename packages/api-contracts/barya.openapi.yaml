@@ -622,7 +622,9 @@ components:
           items: {type: string, format: uuid}
     PayStatement:
       type: object
-      description: Figures the user reviewed from an earning statement. Absent fields were not on the statement.
+      description: >-
+        Figures the user reviewed from an earning statement. Absent fields were not on the statement. An import is
+        accepted only when gross minus CPP, CPP2, EI, income tax and other deductions equals net exactly.
       required: [id, employmentId, source, periodEnd, payDate, gross, net]
       properties:
         id: {type: string, format: uuid}
@@ -632,7 +634,11 @@ components:
         periodStart: {type: string, format: date}
         periodEnd: {type: string, format: date}
         payDate: {type: string, format: date}
+        employer: {type: string, maxLength: 120}
         hours: {type: string}
+        overtimeHours: {type: string}
+        vacationPay: {$ref: '#/components/schemas/Amount'}
+        holidayPay: {$ref: '#/components/schemas/Amount'}
         gross: {$ref: '#/components/schemas/Amount'}
         net: {$ref: '#/components/schemas/Amount'}
         cpp: {$ref: '#/components/schemas/Amount'}
@@ -714,16 +720,29 @@ components:
               reasons: {type: array, items: {type: string}}
     ParsedStatement:
       type: object
-      required: [parser, fields, checks]
+      required: [parser, fields, deductions, checks]
       properties:
         parser: {type: string}
+        deductions:
+          type: array
+          description: Named deductions other than CPP, EI and income tax (union dues, pension, benefits), each with its source line
+          items:
+            type: object
+            required: [name, value, confidence, line, source]
+            properties:
+              name: {type: string}
+              value: {type: string}
+              ytd: {type: string}
+              confidence: {type: string, enum: [high, medium, low]}
+              line: {type: integer}
+              source: {type: string}
         fields:
           type: array
           items:
             type: object
             required: [name, value, confidence, line, source]
             properties:
-              name: {type: string, enum: [payDate, periodStart, periodEnd, hours, gross, cpp, cpp2, ei, federalTax, provincialTax, incomeTax, net]}
+              name: {type: string, enum: [employer, payDate, periodStart, periodEnd, hours, overtimeHours, gross, vacationPay, holidayPay, cpp, cpp2, ei, federalTax, provincialTax, incomeTax, otherDeductions, net]}
               value: {type: string}
               ytd: {type: string}
               confidence: {type: string, enum: [high, medium, low]}
