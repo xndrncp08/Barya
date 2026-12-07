@@ -188,6 +188,10 @@ final class WalletStore {
         try await authorizedPreview { api, token in try await api.previewScenario(request, token: token) }
     }
 
+    func compare(_ request: MultiverseRequest) async throws -> MultiverseResult {
+        try await authorizedPreview { api, token in try await api.compare(request, token: token) }
+    }
+
     func forecast(_ request: ForecastRequest) async throws -> Forecast {
         try await authorizedPreview { api, token in try await api.forecast(request, token: token) }
     }
@@ -249,8 +253,9 @@ final class WalletStore {
     }
 
     private func catchUp(api: API, token: String) async throws {
-        guard wallet != nil else {
+        guard wallet?.plans.scenarios != nil else {
             let current = try await api.wallet(token: token)
+            guard current.version >= (wallet?.version ?? 0) else { throw WalletSyncProblem.olderServer }
             try Task.checkCancellation()
             var next = local
             next.wallet = current

@@ -1,11 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import type { Forecast, Inbox } from "../lib/model";
+import type { Forecast, Inbox, PaychequeReview } from "../lib/model";
 import { dayKey, proseDates } from "../lib/money";
-import { axe, backend, capture, openSample, readWallet } from "./support";
+import { axe, backend, capture, openSample, readWallet, remoteChange } from "./support";
+
+const inboxDay = "2026-09-25";
 
 async function readInbox() {
-  const response = await backend("/v1/inbox", { anchorDate: dayKey() });
+  const response = await backend("/v1/inbox", { anchorDate: inboxDay });
   expect(response.ok).toBeTruthy();
   return response.json() as Promise<Inbox>;
 }
@@ -51,13 +53,27 @@ test("Today drills from each figure to its source records", async ({ page }, inf
 });
 
 test("Inbox dismisses and snoozes findings, which persist after reload", async ({ page }, info) => {
-  const missing = (await readInbox()).findings.filter((finding) => finding.rule === "missing_paycheque" && finding.status === "open");
+  // Three fixed weekly cheques: two overdue, one matched by a candidate deposit.
+  await page.clock.setFixedTime(new Date(inboxDay + "T12:00:00"));
+  const job = randomUUID();
+  await remoteChange({ kind: "account", name: "Inbox fixture", accountKind: "chequing", currency: "CAD", date: "2026-09-01", amount: "0.00" });
+  const accountId = (await readWallet()).accounts.find(a => a.name === "Inbox fixture")!.id;
+  await remoteChange({ kind: "employment", employment: {
+    id: job, accountId, name: "September fixture", province: "AB", timezone: "America/Edmonton",
+    payType: "salary", frequency: "weekly", periodEnd: "2026-09-04", payDelayDays: 0, payDateRule: "exact",
+    startDate: "2026-09-05", endDate: "2026-09-25", rates: [{ from: "2026-09-05", amount: "52000.00" }], weeklyHours: "40",
+  } });
+  const review = await backend("/v1/paycheques/review", { anchorDate: inboxDay });
+  expect(review.ok).toBeTruthy();
+  const due = ((await review.json()) as PaychequeReview).paycheques.find(p => p.employmentId === job && p.payDate === inboxDay)!;
+  await remoteChange({ kind: "income", accountId, amount: due.expectedNet, date: inboxDay, description: "September fixture payroll" });
+  const missing = (await readInbox()).findings.filter((finding) => finding.rule === "missing_paycheque" && finding.status === "open" && finding.title.includes("September fixture"));
   expect(missing.length).toBeGreaterThanOrEqual(2);
   await open(page, "inbox");
   const critical = page.getByRole("region", { name: /Needs action/ });
   await expect(critical.getByRole("button", { name: proseDates(missing[0].title) })).toBeVisible();
   await expect(critical.getByText("Why it matters")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Paycheques to confirm" }).getByText("Strong match")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Paycheques to confirm" }).locator(".review-row").filter({ hasText: "September fixture" }).getByText("Strong match")).toBeVisible();
   expect(await axe(page)).toEqual([]);
   await capture(page, info.outputPath("inbox"));
 

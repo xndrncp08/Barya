@@ -132,6 +132,10 @@ struct API {
         try await call("v1/scenarios/preview", token: token, body: request)
     }
 
+    func compare(_ request: MultiverseRequest, token: String) async throws -> MultiverseResult {
+        try await call("v1/multiverse/evaluate", token: token, body: request)
+    }
+
     func forecast(_ request: ForecastRequest, token: String) async throws -> Forecast {
         try await call("v1/forecast", token: token, body: request)
     }

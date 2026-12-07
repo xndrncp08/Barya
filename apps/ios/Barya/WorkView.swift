@@ -763,6 +763,8 @@ enum EmploymentDraft {
                              federalClaim: claims[0], provincialClaim: claims[1], deductions: lines)
         // Terms this editor does not show stay as they were.
         if let existing {
+            job.startDate = existing.startDate
+            job.endDate = existing.endDate
             job.ytd = existing.ytd
             job.province = existing.province
             job.timezone = existing.timezone

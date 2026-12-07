@@ -3,6 +3,40 @@ import Testing
 @testable import Barya
 
 struct WalletTests {
+    @Test func scenarioFeedAndOfflineDraftsPreservePinnedAssumptions() throws {
+        let legacy = try JSONDecoder().decode(Plans.self, from: Data("{}".utf8))
+        #expect(legacy.scenarios == nil)
+        let terms = Employment(name: "Offer", accountId: UUID(), rates: [.init(from: "2026-12-08", amount: "24.19")],
+                               frequency: .weekly, periodEnd: "2026-12-13", payDelayDays: 3,
+                               startDate: "2026-12-08", endDate: "2027-01-31")
+        let branch = SavedScenario(name: "Short contract", baseVersion: 5, refresh: "pinned", changes: [
+            .init(kind: .job, date: terms.startDate, employment: terms),
+            .init(kind: .loan, date: "2026-12-10", amount: "1280.15", downPayment: "100.01", annualRate: "5.99", termMonths: 24)
+        ])
+        var plans = Plans()
+        plans.scenarios = [branch]
+        let wallet = Wallet(version: 5, accounts: [], entries: [])
+        let feed = WalletFeedPage(fromVersion: 5, version: 6, hasMore: false, accounts: [], entries: [], planChanges: 1, plans: plans)
+        var local = LocalWallet(wallet: try wallet.applying(feed))
+        var copy = branch.duplicate()
+        #expect(copy.id != branch.id && copy.changes == branch.changes)
+        let queuedCopy = local.enqueue(.init(kind: .scenario, scenario: copy))
+        #expect(queuedCopy)
+        copy.archived = true
+        let queuedArchive = local.enqueue(.init(kind: .scenario, scenario: copy))
+        #expect(queuedArchive)
+        local = try JSONDecoder().decode(LocalWallet.self, from: JSONEncoder().encode(local))
+        #expect(local.effectiveScenarios == [branch, copy])
+        #expect(local.wallet?.plans.scenarios == [branch])
+        #expect(local.wallet?.accounts == wallet.accounts && local.wallet?.entries == wallet.entries)
+        #expect(local.queue.map(\.mutation.expectedVersion) == [6, 7])
+        local.queue[0].problem = .init(message: "Version changed", canReview: true)
+        local.reviewFirst(using: 8)
+        #expect(local.queue[0].mutation.expectedVersion == 8)
+        #expect(local.queue[0].mutation.scenario?.baseVersion == 5)
+        #expect(local.queue[0].mutation.scenario?.changes == branch.changes)
+    }
+
     @Test func moneyKeepsExactCentsAndRejectsAmbiguousInput() {
         #expect(Money.decimal("0.10").map { $0 + 0.20 } == 0.30)
         #expect(Money.decimal("1.001") == nil)

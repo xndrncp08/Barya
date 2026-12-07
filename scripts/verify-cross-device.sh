@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 
-if [ "$#" -ne 1 ]; then
-    echo "Usage: scripts/with-local-wallet.sh $0 simulator-udid" >&2
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || [ "${2:-scenarios}" != scenarios ]; then
+    echo "Usage: scripts/with-local-wallet.sh $0 simulator-udid [scenarios]" >&2
     exit 2
 fi
 : "${BARYA_API_URL:?Use scripts/with-local-wallet.sh}"
@@ -15,13 +15,14 @@ sandbox=$(mktemp -d /tmp/barya-ios.XXXXXX)
 web_pid=
 observer_pid=
 cleanup() {
-    if [ -n "$observer_pid" ]; then kill "$observer_pid" 2>/dev/null || true; fi
-    if [ -n "$web_pid" ]; then kill "$web_pid" 2>/dev/null || true; fi
+    if [ -n "$observer_pid" ]; then kill "$observer_pid" 2>/dev/null || true; wait "$observer_pid" 2>/dev/null || true; fi
+    if [ -n "$web_pid" ]; then kill "$web_pid" 2>/dev/null || true; wait "$web_pid" 2>/dev/null || true; fi
     rm -rf -- "$sandbox"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+export BARYA_PAIR_MODE="${2:-wallet}"
 destination="platform=iOS Simulator,id=$1"
 xcodebuild -project apps/ios/Barya.xcodeproj -scheme Barya -destination "$destination" \
     -derivedDataPath "$sandbox/build" -parallel-testing-enabled NO -quiet build-for-testing
@@ -38,6 +39,7 @@ target = tests.get("BaryaUITests")
 if target is None:
     target = next(t for c in tests["TestConfigurations"] for t in c["TestTargets"] if t["BlueprintName"] == "BaryaUITests")
 environment = target.setdefault("EnvironmentVariables", {})
+environment["BARYA_PAIR_MODE"] = os.environ["BARYA_PAIR_MODE"]
 environment["BARYA_TEST_API_URL"] = os.environ["BARYA_API_URL"]
 environment["BARYA_TEST_DEMO_TOKEN"] = os.environ["BARYA_DEMO_TOKEN"]
 with open(path, "wb") as destination:
@@ -52,6 +54,9 @@ for attempt in 1 2 3 4 5 6 7 8 9 10; do
     if ! kill -0 "$web_pid" 2>/dev/null; then cat "$report/web.log" >&2; exit 1; fi
     sleep 1
 done
+if [ "$BARYA_PAIR_MODE" = scenarios ]; then
+    node "$root/scripts/verify-scenario-sync.mjs" "$url" "$report" >"$report/browser.log" 2>&1 &
+else
 node --input-type=module - "$url" "$report" >"$report/browser.log" 2>&1 <<'JS' &
 import { chromium } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
@@ -81,6 +86,7 @@ try {
   await browser.close();
 }
 JS
+fi
 observer_pid=$!
 for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
     if [ -f "$report/browser-ready" ]; then break; fi
@@ -88,7 +94,11 @@ for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
     sleep 1
 done
 test -f "$report/browser-ready"
-xcodebuild -xctestrun "$run_file" -destination "$destination" -parallel-testing-enabled NO \
+set --
+if [ "$BARYA_PAIR_MODE" = scenarios ]; then
+    set -- -only-testing:BaryaTests -only-testing:BaryaUITests/WalletUITests/testSavedScenarioRoundTrip -only-testing:BaryaUITests/WalletUITests/testChronosAndReadOnlyComparisons
+fi
+xcodebuild "$@" -xctestrun "$run_file" -destination "$destination" -parallel-testing-enabled NO \
     -resultBundlePath "$report/Simulator.xcresult" -quiet test-without-building
 wait "$observer_pid"
 observer_pid=

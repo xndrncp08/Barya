@@ -20,6 +20,12 @@ Barya connects work, pay, cash, plans and decisions in one versioned model. Shif
 
 [Feature parity](FEATURE_PARITY.md) maps each capability to its clients and checks.
 
+## Saved scenarios on iOS (2026-12-06)
+
+- Future → Multiverse (`barya://future/multiverse`) lists, creates, edits, duplicates, archives and restores scenarios using the encrypted wallet cache and mutation queue. Older caches fetch one full snapshot to recover scenario definitions. A stale editor reports a conflict. Rejected queued edits use the existing review flow.
+- Native forms support all eleven change types. Live and pinned branches use the existing API evaluation at a chosen date, currency and horizon. The comparison shows branch revisions, metrics, payroll assumptions and the calculation version. Quick previews remain available.
+- The Inbox browser test now uses three fixed September 2026 pay dates and a matching browser clock. It checks both overdue cheques and a strong deposit candidate. The full Chromium suite passed 23/23.
+
 ## Security checkpoint (2026-12-06)
 
 - Completed the existing current-session sign-out slice. The web proxy now requires `signedOut: true` before reporting confirmed revocation, matching iOS. Negative or malformed acknowledgements keep the failure notice; local cookies still clear. Logout and readiness are documented in OpenAPI, and the TypeScript client is regenerated.
@@ -53,7 +59,7 @@ Method: a Node client on loopback, 20 warm-ups, then 120 sequential requests, wi
 ## Next implementation
 
 1. Verify on a physical iPhone: Live Activities and the Dynamic Island, widget refresh, App Intents through Siri and Shortcuts, EventKit permissions and the Share Extension.
-2. iOS parity for saved scenarios, Decision Lab, Inbox and Autopilot.
+2. iOS parity for scenario forks and promotion, Decision Lab, Inbox and Autopilot.
 3. Hosted staging: a Supabase project with IP forwarding enabled, Render and Vercel with `BARYA_PROXY_SECRET`, and measured hosted latency.
 4. Savings goals (Sentinel's goal rule and scenario goal dates depend on them), transaction categories in the ledger views, and Replay or Wrapped built on verified history.
 

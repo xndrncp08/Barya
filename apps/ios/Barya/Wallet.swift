@@ -138,6 +138,7 @@ struct Plans: Codable, Equatable {
     var earnings: [Earning] = []
     var links: [PaychequeLink] = []
     var statements: [PayStatement] = []
+    var scenarios: [SavedScenario]? = []
 }
 
 extension Plans {
@@ -149,6 +150,7 @@ extension Plans {
         obligations = try container.decodeIfPresent([Obligation].self, forKey: .obligations) ?? []
         earnings = try container.decodeIfPresent([Earning].self, forKey: .earnings) ?? []
         links = try container.decodeIfPresent([PaychequeLink].self, forKey: .links) ?? []
+        scenarios = try container.decodeIfPresent([SavedScenario].self, forKey: .scenarios)
         statements = try container.decodeIfPresent([PayStatement].self, forKey: .statements) ?? []
     }
 }
@@ -171,6 +173,8 @@ struct Employment: Codable, Equatable, Identifiable {
     var provincialClaim: String?
     var deductions: [Deduction] = []
     var ytd: YearToDate?
+    var startDate: String?
+    var endDate: String?
     var province = "AB"
     var timezone = "America/Edmonton"
 
@@ -288,6 +292,8 @@ extension Employment {
         provincialClaim = try container.decodeIfPresent(String.self, forKey: .provincialClaim)
         deductions = try container.decodeIfPresent([Deduction].self, forKey: .deductions) ?? []
         ytd = try container.decodeIfPresent(YearToDate.self, forKey: .ytd)
+        startDate = try container.decodeIfPresent(String.self, forKey: .startDate)
+        endDate = try container.decodeIfPresent(String.self, forKey: .endDate)
         province = try container.decodeIfPresent(String.self, forKey: .province) ?? "AB"
         timezone = try container.decodeIfPresent(String.self, forKey: .timezone) ?? "America/Edmonton"
     }
@@ -493,7 +499,7 @@ enum Money {
 
 struct Mutation: Codable, Equatable, Identifiable {
     enum Kind: String, Codable, CaseIterable, Identifiable {
-        case account, expense, income, transfer, reverse, employment, shift, obligation, earning, reconciliation, statement, retire
+        case account, expense, income, transfer, reverse, employment, shift, obligation, earning, reconciliation, statement, scenario, retire
         var id: Self { self }
         var title: String {
             switch self {
@@ -508,6 +514,7 @@ struct Mutation: Codable, Equatable, Identifiable {
             case .earning: "Add bonus"
             case .reconciliation: "Paycheque decision"
             case .statement: "Import pay statement"
+            case .scenario: "Save scenario"
             case .retire: "Remove plan"
             }
         }
@@ -524,6 +531,7 @@ struct Mutation: Codable, Equatable, Identifiable {
             case .earning: "gift"
             case .reconciliation: "checkmark.circle"
             case .statement: "doc.text"
+            case .scenario: "point.3.connected.trianglepath.dotted"
             case .retire: "trash"
             }
         }
@@ -547,9 +555,10 @@ struct Mutation: Codable, Equatable, Identifiable {
     var earning: Earning?
     var reconciliation: PaychequeLink?
     var statement: PayStatement?
+    var scenario: SavedScenario?
     var retire: Retirement?
 
-    var title: String { name ?? description ?? employment?.name ?? obligation?.name ?? kind.title }
+    var title: String { scenario?.name ?? name ?? description ?? employment?.name ?? obligation?.name ?? kind.title }
 
     struct Retirement: Codable, Equatable {
         enum Kind: String, Codable { case employment, shift, obligation, earning, reconciliation, statement }
@@ -603,7 +612,7 @@ struct LocalWallet: Codable, Equatable {
 extension LocalWallet {
     /// Confirmed records with queued drafts applied and queued removals taken out, in first-seen order.
     private func effective<Record: Identifiable>(
-        _ confirmed: [Record], _ kind: Mutation.Retirement.Kind, _ drafts: (Mutation) -> [Record]
+        _ confirmed: [Record], _ kind: Mutation.Retirement.Kind?, _ drafts: (Mutation) -> [Record]
     ) -> [Record] where Record.ID == UUID {
         var order = confirmed.map(\.id)
         var records = Dictionary(confirmed.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -618,6 +627,7 @@ extension LocalWallet {
     }
 
     var effectiveEmployments: [Employment] { effective(wallet?.plans.employments ?? [], .employment) { $0.employment.map { [$0] } ?? [] } }
+    var effectiveScenarios: [SavedScenario] { effective(wallet?.plans.scenarios ?? [], nil) { $0.scenario.map { [$0] } ?? [] } }
     var effectiveShifts: [Shift] { effective(wallet?.plans.shifts ?? [], .shift) { $0.shifts ?? [] } }
     var effectiveEarnings: [Earning] { effective(wallet?.plans.earnings ?? [], .earning) { $0.earning.map { [$0] } ?? [] } }
     var effectiveLinks: [PaychequeLink] { effective(wallet?.plans.links ?? [], .reconciliation) { $0.reconciliation.map { [$0] } ?? [] } }

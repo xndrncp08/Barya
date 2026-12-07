@@ -8,6 +8,7 @@ struct WalletTabs: View {
     @State private var edit: Mutation.Kind?
     @State private var showQueue = false
     @State private var feedback = 0
+    @State private var futureMode = FutureWorkspace.Mode.forecast
     @State private var workRoute: WorkRoute?
     @Environment(\.scenePhase) private var phase
 
@@ -34,8 +35,13 @@ struct WalletTabs: View {
             .tabItem { Label("Money", systemImage: "list.bullet.rectangle") }.tag(Tab.money)
             NavigationStack { WorkView(store: store, route: $workRoute) }
                 .tabItem { Label("Work", systemImage: "briefcase") }.tag(Tab.work)
-            NavigationStack { FutureWorkspace(store: store) }
+            NavigationStack { FutureWorkspace(store: store, mode: $futureMode) }
                 .tabItem { Label("Future", systemImage: "chart.line.uptrend.xyaxis") }.tag(Tab.future)
+        }
+        .onOpenURL { url in
+            guard url.scheme == "barya", url.host == "future", url.path == "/multiverse" else { return }
+            futureMode = .multiverse
+            selection = .future
         }
         .sheet(item: $edit) { kind in
             MutationForm(kind: kind, wallet: store.wallet, currency: .CAD) { mutation in

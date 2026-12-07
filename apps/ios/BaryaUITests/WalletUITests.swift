@@ -66,6 +66,46 @@ final class WalletUITests: XCTestCase {
         keepScreenshot(of: app, named: "Barya Wallet")
     }
 
+    @MainActor func testSavedScenarioRoundTrip() throws {
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(env["BARYA_PAIR_MODE"] == "scenarios", "Run the paired browser and simulator scenario test.")
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = try XCTUnwrap(env["BARYA_TEST_API_URL"])
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Future"].tap()
+        app.buttons["Multiverse"].tap()
+        app.buttons["New scenario"].tap()
+        app.textFields["Scenario name"].tap()
+        app.textFields["Scenario name"].typeText("Native scenario")
+        app.buttons["Add change"].tap()
+        app.textFields["Description"].tap()
+        app.textFields["Description"].typeText("Native purchase")
+        app.textFields["Amount"].tap()
+        app.textFields["Amount"].typeText("18.42")
+        app.buttons["Apply change"].tap()
+        app.buttons["Save"].tap()
+
+        let remote = app.buttons["Compare Browser revision"]
+        XCTAssertTrue(remote.waitForExistence(timeout: 45), app.debugDescription)
+        remote.tap()
+        let comparison = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Estimated ·'")).firstMatch
+        for _ in 0..<3 where !comparison.exists { app.swipeUp() }
+        XCTAssertTrue(comparison.waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<3 where !remote.isHittable { app.swipeDown() }
+        app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Browser revision'")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Transit pass"].exists || app.buttons.containing(NSPredicate(format: "label CONTAINS 'Transit pass'")).firstMatch.exists)
+        app.buttons["Duplicate scenario"].tap()
+        let copy = app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Copy of Browser revision'")).firstMatch
+        XCTAssertTrue(copy.waitForExistence(timeout: 10))
+        copy.tap()
+        app.buttons["Archive scenario"].tap()
+        XCTAssertTrue(copy.waitForNonExistence(timeout: 5))
+        app.switches["Show archived"].coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertTrue(copy.waitForExistence(timeout: 5))
+    }
+
     @MainActor func testChronosAndReadOnlyComparisons() throws {
         let env = ProcessInfo.processInfo.environment
         let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API to run this test.")
@@ -81,6 +121,7 @@ final class WalletUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Historical cash balance"].waitForExistence(timeout: 5))
 
         app.buttons["Multiverse"].tap()
+        app.buttons["Quick purchase or income preview"].tap()
         let name = app.textFields["scenario-name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()

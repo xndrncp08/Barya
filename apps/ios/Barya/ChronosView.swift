@@ -3,7 +3,7 @@ import SwiftUI
 /// Future: the forecast, recorded history (Chronos) and what-if comparisons (Multiverse).
 struct FutureWorkspace: View {
     let store: WalletStore
-    @State private var mode = Mode.forecast
+    @Binding var mode: Mode
 
     enum Mode: String, CaseIterable, Identifiable {
         case forecast = "Forecast", history = "History", multiverse = "Multiverse"
@@ -18,7 +18,7 @@ struct FutureWorkspace: View {
                 switch mode {
                 case .forecast: FutureView(store: store)
                 case .history: ChronosView(store: store)
-                case .multiverse: ScenarioView(store: store)
+                case .multiverse: MultiverseView(store: store)
                 }
             }
         }
