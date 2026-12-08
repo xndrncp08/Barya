@@ -63,5 +63,21 @@ try {
   assert.notEqual(baseline.metrics.endingBalance, branches[0].metrics.endingBalance);
   assert.deepEqual(after.entries, before.entries);
   assert.deepEqual(after.accounts, before.accounts);
+  const forkRow = page.getByRole("button", { name: /^Fork of Browser revision/ });
+  await forkRow.waitFor({ timeout: 60_000 });
+  await forkRow.click();
+  const child = (await wallet()).plans.scenarios.find(s => s.name === "Fork of Browser revision");
+  assert.equal(child.parentId, src.id);
+  assert.equal(child.refresh, src.refresh);
+  assert.equal(child.baseVersion, src.baseVersion);
+  assert.deepEqual(child.changes, src.changes);
+  await page.getByRole("button", { name: "Remove Native purchase" }).click();
+  await expect(page.getByRole("button", { name: "Remove Native purchase" })).toHaveCount(0);
+  await expect.poll(async () => (await wallet()).plans.scenarios.find(s => s.id === child.id).changes.length).toBe(1);
+  const final = await wallet();
+  assert.deepEqual(final.plans.scenarios.find(s => s.id === src.id), src);
+  assert.deepEqual(final.entries, before.entries);
+  assert.deepEqual(final.accounts, before.accounts);
+  console.log("The native fork inherited its pinned parent. Editing the child in the browser preserved the parent and ledger.");
   console.log("Native creation, browser edit, native comparison, duplication and archive synchronized. Pinned assumptions, ledger and balances verified.");
 } finally { await browser.close(); }

@@ -14,7 +14,7 @@ Both clients use the same Go API and contract. Every financial result is calcula
 | Today brief: available before payday, next pay, bills | Yes | Yes | Web unit and Playwright; Swift unit and UI |
 | Cost in time | Yes | Yes | Web unit; Swift unit |
 | Chronos timeline (history plus projection, zoom, scrub) | Yes | History and future views | Playwright; Swift UI |
-| Multiverse saved scenarios | Create, edit, fork, duplicate, archive, compare | Create, edit, duplicate, archive, restore, compare up to four against the current plan | Go integration, Swift cache/queue tests, paired browser and simulator |
+| Multiverse saved scenarios | Create, edit, fork, duplicate, archive, compare | Create, edit, fork, duplicate, archive, restore, compare up to four against the current plan | Go integration, Swift cache/queue tests, paired browser and simulator |
 | Promote a scenario to planned records | Yes | — | Go integration, Playwright |
 | Decision Lab | Yes | — | Go integration; Playwright |
 | Inbox and Sentinel findings | Yes | — | Go integration; Playwright |
@@ -24,5 +24,5 @@ Both clients use the same Go API and contract. Every financial result is calcula
 
 ## Open parity gaps
 
-- **iOS:** scenario forks and promotion, Decision Lab, Inbox and Sentinel actions, and the Autopilot editor. All of them use existing endpoints, so no server work is needed.
+- **iOS:** scenario promotion, Decision Lab, Inbox and Sentinel actions, and the Autopilot editor. All of them use existing endpoints, so no server work is needed.
 - **iOS on hardware:** the Dynamic Island, widget refresh and intents through Siri have not been verified on a physical iPhone.

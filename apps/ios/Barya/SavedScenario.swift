@@ -17,6 +17,15 @@ struct SavedScenario: Codable, Identifiable, Equatable {
         return copy
     }
 
+    func fork(named name: String) -> Self {
+        var child = self
+        child.id = UUID()
+        child.name = name
+        child.parentId = id
+        child.archived = false
+        return child
+    }
+
     struct Assumption: Codable, Equatable {
         var kind: Kind
         var description: String?

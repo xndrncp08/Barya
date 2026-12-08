@@ -104,6 +104,15 @@ final class WalletUITests: XCTestCase {
         XCTAssertTrue(copy.waitForNonExistence(timeout: 5))
         app.switches["Show archived"].coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         XCTAssertTrue(copy.waitForExistence(timeout: 5))
+
+        app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Browser revision'")).firstMatch.tap()
+        app.buttons["Fork scenario"].tap()
+        app.alerts["Fork scenario"].buttons["Create fork"].tap()
+        let fork = app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Fork of Browser revision' AND label CONTAINS '1 change'")).firstMatch
+        XCTAssertTrue(fork.waitForExistence(timeout: 30), app.debugDescription)
+        fork.tap()
+        XCTAssertTrue(app.buttons.containing(NSPredicate(format: "label CONTAINS 'Transit pass'")).firstMatch.exists)
+        XCTAssertFalse(app.buttons.containing(NSPredicate(format: "label CONTAINS 'Native purchase'")).firstMatch.exists)
     }
 
     @MainActor func testChronosAndReadOnlyComparisons() throws {

@@ -23,6 +23,7 @@ struct MultiverseView: View {
     private var pending: Bool { !store.local.queue.isEmpty }
 
     var body: some View {
+        let names = Dictionary(uniqueKeysWithValues: store.local.effectiveScenarios.map { ($0.id, $0.name) })
         List {
             Section {
                 Button("New scenario", systemImage: "plus") {
@@ -43,6 +44,10 @@ struct MultiverseView: View {
                         } label: {
                             VStack(alignment: .leading) {
                                 Text(scenario.name)
+                                if let parent = scenario.parentId {
+                                    Label(names[parent].map { "Fork of " + $0 } ?? "Parent unavailable", systemImage: "arrow.triangle.branch")
+                                        .font(.caption).foregroundStyle(BaryaTokens.muted)
+                                }
                                 Text([scenario.archived ? "Archived" : nil,
                                       scenario.refresh == "live" ? "Live" : "Pinned · v\(scenario.baseVersion)",
                                       "\(scenario.changes.count) changes"].compactMap { $0 }.joined(separator: " · "))
@@ -178,6 +183,8 @@ private struct ScenarioEditor: View {
     let wallet: Wallet
     let save: (SavedScenario) -> String?
     @State private var problem: String?
+    @State private var namingFork = false
+    @State private var forkName = ""
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -211,9 +218,21 @@ private struct ScenarioEditor: View {
                         updated.archived.toggle()
                         commit(updated)
                     }
+                    Button("Fork scenario", systemImage: "arrow.triangle.branch") {
+                        forkName = String(("Fork of " + draft.name).unicodeScalars.prefix(80))
+                        namingFork = true
+                    }
                     Button("Duplicate scenario", systemImage: "plus.square.on.square") { commit(draft.duplicate()) }
                 }
                 if let problem { Text(problem).foregroundStyle(BaryaTokens.negative) }
+            }
+            .alert("Fork scenario", isPresented: $namingFork) {
+                TextField("Fork name", text: $forkName)
+                Button("Cancel", role: .cancel) {}
+                Button("Create fork") { commit(draft.fork(named: forkName)) }
+                    .disabled(!isSafeLabel(forkName.trimmingCharacters(in: .whitespacesAndNewlines), limit: 80))
+            } message: {
+                Text("The new branch inherits these assumptions and can be edited independently.")
             }
             .navigationTitle(original == nil ? "New scenario" : "Edit scenario")
             .toolbar {

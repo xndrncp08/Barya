@@ -37,6 +37,27 @@ struct WalletTests {
         #expect(local.queue[0].mutation.scenario?.changes == branch.changes)
     }
 
+    @Test func offlineForkKeepsItsImmediateParentAndPinnedRevision() throws {
+        let root = SavedScenario(name: "Root", baseVersion: 4, refresh: "pinned", changes: [
+            .init(kind: .purchase, date: "2026-12-08", amount: "25.01")
+        ])
+        var parent = root.fork(named: "First branch")
+        parent.archived = true
+        var child = parent.fork(named: "Second branch")
+        #expect(!child.archived && child.id != parent.id && child.parentId == parent.id)
+        #expect(child.refresh == parent.refresh && child.baseVersion == 4 && child.changes == parent.changes)
+        child.changes[0].amount = "13.42"
+        var wallet = Wallet(version: 10, accounts: [], entries: [])
+        wallet.plans.scenarios = [root, parent]
+        var local = LocalWallet(wallet: wallet)
+        let queued = local.enqueue(.init(kind: .scenario, scenario: child))
+        #expect(queued)
+        let restored = try JSONDecoder().decode(LocalWallet.self, from: JSONEncoder().encode(local))
+        #expect(restored.effectiveScenarios == [root, parent, child])
+        #expect(restored.queue.first?.mutation.expectedVersion == 10)
+        #expect(parent.changes[0].amount == "25.01")
+    }
+
     @Test func moneyKeepsExactCentsAndRejectsAmbiguousInput() {
         #expect(Money.decimal("0.10").map { $0 + 0.20 } == 0.30)
         #expect(Money.decimal("1.001") == nil)

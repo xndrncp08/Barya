@@ -20,6 +20,12 @@ Barya connects work, pay, cash, plans and decisions in one versioned model. Shif
 
 [Feature parity](FEATURE_PARITY.md) maps each capability to its clients and checks.
 
+## Native scenario forks (2026-12-07)
+
+Future → Multiverse now lets you name a fork and see its immediate parent. The child inherits the source assumptions, evaluation mode and base revision. Forks use the same offline mutation queue as other saved scenarios.
+
+The paired iPhone 18 Pro simulator and Chromium test passed. iOS forked a pinned scenario, the browser removed one purchase from the child, and iOS received the edit. The parent, ledger entries and account balances remained unchanged. All 65 native tests in the paired run passed, including an offline queue round trip for a fork of an archived child. Use a fresh local API port for each disposable database when reusing a simulator with a cached wallet.
+
 ## Saved scenarios on iOS (2026-12-06)
 
 - Future → Multiverse (`barya://future/multiverse`) lists, creates, edits, duplicates, archives and restores scenarios using the encrypted wallet cache and mutation queue. Older caches fetch one full snapshot to recover scenario definitions. A stale editor reports a conflict. Rejected queued edits use the existing review flow.
@@ -61,7 +67,7 @@ Method: a Node client on loopback, 20 warm-ups, then 120 sequential requests, wi
 ## Next implementation
 
 1. Verify on a physical iPhone: Live Activities and the Dynamic Island, widget refresh, App Intents through Siri and Shortcuts, EventKit permissions and the Share Extension.
-2. iOS parity for scenario forks and promotion, Decision Lab, Inbox and Autopilot.
+2. iOS parity for scenario promotion, Decision Lab, Inbox and Autopilot.
 3. Hosted staging: a Supabase project with IP forwarding enabled, Render and Vercel with `BARYA_PROXY_SECRET`, and measured hosted latency.
 4. Savings goals (Sentinel's goal rule and scenario goal dates depend on them), transaction categories in the ledger views, and Replay or Wrapped built on verified history.
 
