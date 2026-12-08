@@ -1,6 +1,6 @@
 # Barya build state
 
-## Current checkpoint (2026-12-06)
+## Current checkpoint (2026-12-07)
 
 Barya connects work, pay, cash, plans and decisions in one versioned model. Shifts become paycheques under published CRA rules. Paycheques reconcile with deposits and pay statements. All of these feed a reproducible forecast, and Multiverse scenarios, Decision Lab, Sentinel and Autopilot run on that forecast without touching the ledger. Everything runs on synthetic data locally. Both clients use the Orbital interface (see [ORBITAL.md](ORBITAL.md)). Production, hosted services and physical devices remain unverified.
 
@@ -24,6 +24,8 @@ Barya connects work, pay, cash, plans and decisions in one versioned model. Shif
 
 - Future → Multiverse (`barya://future/multiverse`) lists, creates, edits, duplicates, archives and restores scenarios using the encrypted wallet cache and mutation queue. Older caches fetch one full snapshot to recover scenario definitions. A stale editor reports a conflict. Rejected queued edits use the existing review flow.
 - Native forms support all eleven change types. Live and pinned branches use the existing API evaluation at a chosen date, currency and horizon. The comparison shows branch revisions, metrics, payroll assumptions and the calculation version. Quick previews remain available.
+- Verified on an iPhone 18 Pro simulator and an open Chromium workspace sharing a disposable database. A purchase entered on iOS reached the browser. A recurring expense, rename and pin from the browser reached iOS. The native duplicate and archive reached the browser. Both pinned branches returned identical daily balances and assumptions at the original revision. Ledger entries and account balances stayed unchanged.
+- The paired run (`scripts/verify-cross-device.sh <simulator-udid> scenarios` inside `scripts/with-local-wallet.sh`) passed 62 native unit tests and two UI tests. Web checks and 33 unit tests passed, along with PostgreSQL policy checks and focused Go race tests for scenarios and the wallet feed.
 - The Inbox browser test now uses three fixed September 2026 pay dates and a matching browser clock. It checks both overdue cheques and a strong deposit candidate. The full Chromium suite passed 23/23.
 
 ## Security checkpoint (2026-12-06)
@@ -31,7 +33,7 @@ Barya connects work, pay, cash, plans and decisions in one versioned model. Shif
 - Completed the existing current-session sign-out slice. The web proxy now requires `signedOut: true` before reporting confirmed revocation, matching iOS. Negative or malformed acknowledgements keep the failure notice; local cookies still clear. Logout and readiness are documented in OpenAPI, and the TypeScript client is regenerated.
 - Regression coverage exercises expired access tokens, rejected refresh tokens, account mismatches, provider outages and rate limits. A mock-provider API workflow revokes one session across two instances while another device remains authorized. Native HTTP tests cover ten cases. No live Supabase revocation is claimed.
 - Verified: `npm run check`, all 33 web unit tests, production web build, migration immutability, `go vet`, and PostgreSQL policy/Go race and integration tests. All 61 native unit tests pass on the iPhone 18 Pro simulator.
-- Chromium: 22/23 journeys pass, including cookie clearing, reload after sign-out, and offline draft preservation followed by exactly one synced entry after same-account sign-in. The existing Inbox test expects two open missing-paycheque findings; today's seed produces one. Reproduced with unchanged commit `fa877b5` in a disposable worktree/database. Repair this date-dependent fixture before requiring a fully green browser gate.
+- Chromium: 22/23 journeys pass, including cookie clearing, reload after sign-out, and offline draft preservation followed by exactly one synced entry after same-account sign-in. The existing Inbox test expects two open missing-paycheque findings; today's seed produces one. Reproduced with unchanged commit `fa877b5` in a disposable worktree/database. The saved-scenarios checkpoint above records the fixture repair and passing suite.
 - WebKit: both sign-out journeys pass. All test-started services and temporary databases are stopped, no simulators remain running, and the baseline worktree is removed.
 - Hosted staging, production and physical-device checks remain outstanding. No publication or production migration was performed.
 
