@@ -20,6 +20,16 @@ Barya connects work, pay, cash, plans and decisions in one versioned model. Shif
 
 [Feature parity](FEATURE_PARITY.md) maps each capability to its clients and checks.
 
+## Scenario promotion on iOS (2026-12-11)
+
+Future → Multiverse → a saved scenario → **Promote to plan** opens a confirmation sheet. It lists what Barya will create, what is already in the plan and what stays hypothetical, and asks which account pays new bills. Nothing is written until **Confirm and create** is tapped. Both clients share one rule set, so web and iOS produce the same bills, employments, rates, end dates and shifts with exact amounts. A record that already exists is reported as "Already in your plan" and not created again: promoting twice, on either platform, adds nothing, and promoting after an interrupted promotion creates only what is missing. The web dialog gained the same section.
+
+iOS promotes only from a synced wallet. It recomputes the records from the synced plan at the moment of confirmation and queues them in one encrypted write, chained to that version. A stale write gets the existing conflict review instead of applying. Ledger entries are never produced. Remaining limit: a bill continuation lost to an interrupted promotion after its bill was ended is not recreated (noted in code on both clients).
+
+Also fixed: the scenario editor could open an existing scenario as "New scenario", hiding archive, fork, duplicate and promote. Its saved copy lived in separate view state that SwiftUI could hand the sheet stale. The draft and its saved copy now travel together in the sheet's item.
+
+The paired run (`scripts/verify-cross-device.sh <simulator-udid> promotion` inside `scripts/with-local-wallet.sh`) passed 74/74 native tests. The browser seeded two scenarios and promoted one through its own dialog. iOS promoted the other into exactly one Gym bill ($45.00 monthly) and one Laptop bill ($1,299.00 once), leaving income and a loan hypothetical. Reopening it showed everything already planned with confirm disabled, and the web-promoted scenario showed as already planned on iOS. The browser's dialog found iOS's records already planned and offered nothing to create. Scenarios and ledger stayed unchanged. Web unit tests (33) and Swift unit tests (73) include the same promotion fixture.
+
 ## Native Autopilot (2026-12-11)
 
 Money → Autopilot (`barya://money/autopilot`) creates and edits rules in the web's terms: a trigger (with days or a threshold), up to eight conditions, up to eight virtual actions, and whether to include events already in the ledger. Each rule reads as the same sentence the web shows. A rule must be previewed before it is enabled. The preview is a dry run of that rule and writes nothing. "Enable and run" holds foreground runs on the device, syncs the change and runs the rule once. Rules can also be turned off, run with "Run now", and checked against envelopes and history. Like the web, iOS runs enabled rules shortly after each synced revision while it is active.
@@ -97,7 +107,7 @@ Method: a Node client on loopback, 20 warm-ups, then 120 sequential requests, wi
 ## Next implementation
 
 1. Verify on a physical iPhone: Live Activities and the Dynamic Island, widget refresh, App Intents through Siri and Shortcuts, EventKit permissions and the Share Extension.
-2. iOS parity for scenario promotion.
+2. Self-service authentication on web and iOS: sign-up, email confirmation, recovery and password reset through Supabase Auth.
 3. Hosted staging: a Supabase project with IP forwarding enabled, Render and Vercel with `BARYA_PROXY_SECRET`, and measured hosted latency.
 4. Savings goals (Sentinel's goal rule and scenario goal dates depend on them), transaction categories in the ledger views, and Replay or Wrapped built on verified history.
 

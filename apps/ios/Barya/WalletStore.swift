@@ -116,9 +116,12 @@ final class WalletStore {
         } catch { message = error.localizedDescription }
     }
 
-    func enqueue(_ mutation: Mutation) -> Bool {
+    func enqueue(_ mutation: Mutation) -> Bool { enqueue([mutation]) }
+
+    /// Queues related changes in one encrypted write, so the device keeps all of them or none.
+    func enqueue(_ mutations: [Mutation]) -> Bool {
         var next = local
-        guard next.enqueue(mutation) else { return false }
+        for mutation in mutations { guard next.enqueue(mutation) else { return false } }
         do {
             try persist(next)
             return true

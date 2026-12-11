@@ -263,6 +263,54 @@ final class WalletUITests: XCTestCase {
         add(shot)
     }
 
+    @MainActor func testPromotionRoundTrip() throws {
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(env["BARYA_PAIR_MODE"] == "promotion", "Run the paired browser and simulator promotion test.")
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = try XCTUnwrap(env["BARYA_TEST_API_URL"])
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Future"].tap()
+        app.buttons["Multiverse"].tap()
+
+        func openPromotion(_ name: String) {
+            let row = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 30), app.debugDescription)
+            row.tap()
+            let promote = app.buttons["Promote to plan"]
+            // The editor sheet's own list, not the Multiverse list behind it.
+            let form = app.collectionViews.containing(NSPredicate(format: "label == 'Add change'")).firstMatch
+            for _ in 0..<6 where !(promote.waitForExistence(timeout: 1) && promote.isHittable) { form.swipeUp() }
+            promote.tap()
+        }
+        let already = app.staticTexts["Already in your plan"]
+
+        openPromotion("Pair promotion,")
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Gym'")).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Tutoring'")).firstMatch.exists)
+        let confirm = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Confirm and create 2 records'")).firstMatch
+        XCTAssertTrue(confirm.isEnabled, app.debugDescription)
+        confirm.tap()
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 10))
+
+        // Promoting the same scenario again finds every record already planned.
+        openPromotion("Pair promotion,")
+        XCTAssertTrue(already.waitForExistence(timeout: 60), app.debugDescription)
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Confirm and create 0 records'")).firstMatch.isEnabled)
+        app.navigationBars["Promote to plan"].buttons["Cancel"].tap()
+        app.navigationBars["Edit scenario"].buttons["Cancel"].tap()
+
+        // The browser promoted this one; iOS sees its bill as already planned.
+        openPromotion("Pair web promotion,")
+        XCTAssertTrue(already.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Streaming'")).firstMatch.exists, app.debugDescription)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "promotion-round-trip"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     @MainActor func testChronosAndReadOnlyComparisons() throws {
         let env = ProcessInfo.processInfo.environment
         let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API to run this test.")

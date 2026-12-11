@@ -25,3 +25,5 @@ graphify-out/
 services/api/api
 CLAUDE.md
 apps/ios/Signing.local.xcconfig
+supabase/.branches/
+supabase/.temp/

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { emptyPlans, type Employment, type Forecast, type Scenario } from "./model";
+import { emptyPlans, type Employment, type Forecast, type Obligation, type Plans, type Scenario } from "./model";
 import { beforePayday, earlierProjection, logVersion, nextDue, pastForecast, promotion, scale } from "./intelligence";
 
 const point = (date: string, balance: string) => ({ date, balance, change: "0.00" });
@@ -64,6 +64,15 @@ test("promotion maps each change to planned records and never to ledger entries"
   assert.deepEqual(jobs.find((item) => item.id === offer.id)?.rates, [{ from: "2027-01-04", amount: "24.00" }, { from: "2027-04-01", amount: "25.50" }]);
   assert.equal(jobs.find((item) => item.id === job.id)?.endDate, "2027-01-03");
   assert.equal(result.skipped.length, 2);
+
+  // Promoting again after the records synced creates nothing; every line is reported as already planned.
+  const byId = <T extends { id: string }>(base: T[], next: T[]) => [...base.filter((item) => !next.some((n) => n.id === item.id)), ...next];
+  const promoted: Plans = { ...plans, employments: byId(plans.employments, jobs), obligations: byId<Obligation>(plans.obligations, bills),
+    shifts: [...plans.shifts, ...result.drafts.flatMap((draft) => draft.shifts ?? [])] };
+  const again = promotion(scenario, promoted, "acct", "CAD", () => `id-${++next}`);
+  assert.deepEqual(again.drafts, []);
+  assert.deepEqual(again.created, []);
+  assert.equal(again.existing.length, result.created.length);
 });
 
 test("scale maps exact amounts to pixels with zero in the domain", () => {

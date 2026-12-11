@@ -683,3 +683,50 @@ struct AutopilotTests {
         #expect(rule.normalize() == "Enter a category of up to 40 characters.")
     }
 }
+
+struct PromotionTests {
+    /// The same scenario and expectations as the web's promotion test, so both clients plan identical records.
+    @Test func mapsChangesToPlannedRecordsAndPromotesOnlyOnce() throws {
+        let account = UUID()
+        let job = Employment(id: UUID(), name: "Riverside", accountId: account, rates: [.init(from: "2026-01-01", amount: "21.50")],
+                             frequency: .biweekly, periodEnd: "2026-11-28", payDelayDays: 6)
+        var offer = job
+        offer.id = UUID()
+        offer.name = "Harbour"
+        offer.rates = [.init(from: "2027-01-04", amount: "24.00")]
+        let phone = Obligation(name: "Phone", accountId: account, amount: "47.00", cadence: .monthly, firstDue: "2026-11-18")
+        let plans = Plans(employments: [job], obligations: [phone])
+        let scenario = SavedScenario(name: "Plan", baseVersion: 3, changes: [
+            .init(kind: .recurring, description: "Gym", date: "2027-01-03", amount: "45.00", direction: "expense", cadence: "monthly"),
+            .init(kind: .recurring, description: "Tutoring", date: "2027-01-03", amount: "80.00", direction: "income", cadence: "weekly"),
+            .init(kind: .purchase, description: "Laptop", date: "2027-01-15", amount: "1299.00"),
+            .init(kind: .job, date: "2027-01-04", employment: offer, replaces: job.id.uuidString.lowercased()),
+            .init(kind: .raise, date: "2027-04-01", amount: "25.50", employmentId: offer.id.uuidString.lowercased()),
+            .init(kind: .billChange, date: "2027-02-01", amount: "55.00", obligationId: phone.id.uuidString.lowercased()),
+            .init(kind: .loan, date: "2027-01-10", amount: "18000.00", downPayment: "2000.00", annualRate: "6.49", termMonths: 60),
+        ])
+        var next = 0
+        let counter = { () -> UUID in next += 1; return UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", next))! }
+        let result = Promotion(scenario: scenario, plans: plans, accountId: account, currency: .CAD, id: counter)
+        #expect(result.mutations.allSatisfy { [.obligation, .employment, .retire, .shift].contains($0.kind) })
+        let bills = result.mutations.compactMap(\.obligation)
+        #expect(bills.first { $0.name == "Gym" } == Obligation(id: counter0(1), name: "Gym", accountId: account, amount: "45.00", cadence: .monthly, firstDue: "2027-01-03"))
+        #expect(bills.first { $0.name == "Laptop" } == Obligation(id: counter0(2), name: "Laptop", accountId: account, amount: "1299.00", cadence: .monthly, firstDue: "2027-01-15", endsOn: "2027-01-15"))
+        #expect(bills.filter { $0.name == "Phone" }.map { [$0.amount, $0.firstDue, $0.endsOn ?? "-"] } == [["47.00", "2026-11-18", "2027-01-31"], ["55.00", "2027-02-18", "-"]])
+        let jobs = result.mutations.compactMap(\.employment)
+        #expect(jobs.first { $0.id == offer.id }?.rates == [.init(from: "2027-01-04", amount: "24.00"), .init(from: "2027-04-01", amount: "25.50")])
+        #expect(jobs.first { $0.id == job.id }?.endDate == "2027-01-03")
+        #expect(result.skipped.count == 2 && result.existing.isEmpty)
+        #expect(Promotion.nextDue(Obligation(name: "Rent", accountId: account, amount: "1.00", cadence: .monthly, firstDue: "2027-01-31"), onOrAfter: "2027-02-02") == "2027-02-28")
+
+        // Promoting again once the records have synced creates nothing.
+        func merged<T: Identifiable>(_ base: [T], _ updates: [T]) -> [T] where T.ID == UUID { base.filter { b in !updates.contains { $0.id == b.id } } + updates }
+        var promoted = plans
+        promoted.employments = merged(plans.employments, jobs)
+        promoted.obligations = merged(plans.obligations, bills)
+        let again = Promotion(scenario: scenario, plans: promoted, accountId: account, currency: .CAD, id: counter)
+        #expect(again.mutations.isEmpty && again.created.isEmpty && again.existing.count == result.created.count)
+    }
+
+    private func counter0(_ n: Int) -> UUID { UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", n))! }
+}

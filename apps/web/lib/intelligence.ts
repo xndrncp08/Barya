@@ -51,15 +51,18 @@ export const changeNames: Record<ScenarioChange["kind"], string> = {
   weekly_shifts: "Weekly shift pattern", loan: "Financed purchase", bill_change: "Bill change",
 };
 
-export type Promotion = { drafts: Draft[]; created: string[]; skipped: string[] };
+export type Promotion = { drafts: Draft[]; created: string[]; skipped: string[]; existing: string[] };
 
 /**
  * Turns a scenario into planned records: recurring costs and purchases become bills, a job becomes an
  * employment, a raise a new rate, a bill change a revised bill. Ledger entries are never produced.
+ * Records already in the plan are listed as existing and not created again, so promoting twice, on any
+ * device, adds nothing, and promoting after an interrupted promotion creates only what is missing.
  */
 export function promotion(scenario: Scenario, plans: Plans, accountId: string, currency: Currency, id = () => crypto.randomUUID()): Promotion {
   const created: string[] = [];
   const skipped: string[] = [];
+  const existing: string[] = [];
   const bills: Obligation[] = [];
   const shifts: Shift[] = [];
   const retired: string[] = [];
@@ -67,42 +70,64 @@ export function promotion(scenario: Scenario, plans: Plans, accountId: string, c
   const changed = new Set<string>();
   const amount = (value: string) => money(cents(value), currency);
   const updateJob = (job: Employment, line: string) => { jobs.set(job.id, job); changed.add(job.id); created.push(line); };
+  const same = (a: string, b: string) => cents(a) === cents(b);
+  const addBill = (bill: Obligation, line: string) => {
+    const found = plans.obligations.some((item) => item.name === bill.name && item.accountId === bill.accountId && item.cadence === bill.cadence
+      && same(item.amount, bill.amount) && item.firstDue === bill.firstDue && (item.endsOn ?? "") === (bill.endsOn ?? ""));
+    if (found) existing.push(line); else { bills.push(bill); created.push(line); }
+  };
   for (const change of scenario.changes) {
     const label = change.description?.trim() || changeNames[change.kind];
     const job = change.employmentId ? jobs.get(change.employmentId) : undefined;
     switch (change.kind) {
       case "recurring":
         if (change.direction === "income") { skipped.push(`${label}: recurring income stays hypothetical until it is deposited.`); break; }
-        bills.push({ id: id(), name: label, accountId, amount: change.amount!, cadence: change.cadence!, firstDue: change.date!, ...(change.until ? { endsOn: change.until } : {}) });
-        created.push(`Bill “${label}”: ${amount(change.amount!)} ${change.cadence} from ${dateLabel(change.date!)}${change.until ? ` until ${dateLabel(change.until)}` : ""}`);
+        addBill({ id: id(), name: label, accountId, amount: change.amount!, cadence: change.cadence!, firstDue: change.date!, ...(change.until ? { endsOn: change.until } : {}) },
+          `Bill “${label}”: ${amount(change.amount!)} ${change.cadence} from ${dateLabel(change.date!)}${change.until ? ` until ${dateLabel(change.until)}` : ""}`);
         break;
       case "purchase":
-        bills.push({ id: id(), name: label, accountId, amount: change.amount!, cadence: "monthly", firstDue: change.date!, endsOn: change.date! });
-        created.push(`One-time bill “${label}”: ${amount(change.amount!)} on ${dateLabel(change.date!)}`);
+        addBill({ id: id(), name: label, accountId, amount: change.amount!, cadence: "monthly", firstDue: change.date!, endsOn: change.date! },
+          `One-time bill “${label}”: ${amount(change.amount!)} on ${dateLabel(change.date!)}`);
         break;
       case "job": {
         const start = change.date ?? change.employment!.startDate;
-        updateJob({ ...change.employment!, ...(start ? { startDate: start } : {}) }, `Employment “${change.employment!.name}”${start ? ` starting ${dateLabel(start)}` : ""}`);
+        const line = `Employment “${change.employment!.name}”${start ? ` starting ${dateLabel(start)}` : ""}`;
+        if (plans.employments.some((item) => item.id === change.employment!.id)) existing.push(line);
+        else updateJob({ ...change.employment!, ...(start ? { startDate: start } : {}) }, line);
         const replaced = change.replaces ? jobs.get(change.replaces) : undefined;
-        if (replaced && start) updateJob({ ...replaced, endDate: addDays(start, -1) }, `“${replaced.name}” ends ${dateLabel(addDays(start, -1))}`);
+        if (replaced && start) {
+          const ends = `“${replaced.name}” ends ${dateLabel(addDays(start, -1))}`;
+          if (replaced.endDate === addDays(start, -1)) existing.push(ends); else updateJob({ ...replaced, endDate: addDays(start, -1) }, ends);
+        }
         break;
       }
       case "raise":
         if (!job) { skipped.push(`${label}: the employment is no longer in your plan.`); break; }
+        if (job.rates?.some((rate) => rate.from === change.date && same(rate.amount, change.amount!))) {
+          existing.push(`“${job.name}” pay rate ${amount(change.amount!)}${job.payType === "salary" ? " a year" : "/h"} from ${dateLabel(change.date!)}`);
+          break;
+        }
         updateJob({ ...job, rates: [...(job.rates ?? []).filter((rate) => rate.from !== change.date), { from: change.date!, amount: change.amount! }]
           .sort((a, b) => a.from.localeCompare(b.from)) }, `“${job.name}” pay rate ${amount(change.amount!)}${job.payType === "salary" ? " a year" : "/h"} from ${dateLabel(change.date!)}`);
         break;
-      case "end_job":
+      case "end_job": {
         if (!job) { skipped.push(`${label}: the employment is no longer in your plan.`); break; }
-        updateJob({ ...job, endDate: addDays(change.date!, -1) }, `“${job.name}” ends ${dateLabel(addDays(change.date!, -1))}`);
+        const ends = `“${job.name}” ends ${dateLabel(addDays(change.date!, -1))}`;
+        if (job.endDate === addDays(change.date!, -1)) existing.push(ends); else updateJob({ ...job, endDate: addDays(change.date!, -1) }, ends);
         break;
+      }
       case "bill_change": {
         const bill = plans.obligations.find((item) => item.id === change.obligationId);
         if (!bill) { skipped.push(`${label}: the bill is no longer in your plan.`); break; }
         const from = change.date!;
         if (from <= bill.firstDue) {
-          if (change.amount) { bills.push({ ...bill, amount: change.amount }); created.push(`Bill “${bill.name}” becomes ${amount(change.amount)}`); }
+          if (change.amount) addBill({ ...bill, amount: change.amount }, `Bill “${bill.name}” becomes ${amount(change.amount)}`);
           else { retired.push(bill.id); created.push(`Bill “${bill.name}” is removed`); }
+          break;
+        }
+        // shortcut: a bill already ended at this change counts as promoted, so a continuation lost to an interrupted promotion is not recreated; record the continuation on the scenario if that ever matters.
+        if (bill.endsOn === addDays(from, -1)) {
+          existing.push(change.amount ? `Bill “${bill.name}” changes to ${amount(change.amount)}` : `Bill “${bill.name}” ends ${dateLabel(addDays(from, -1))}`);
           break;
         }
         bills.push({ ...bill, endsOn: addDays(from, -1) });
@@ -114,9 +139,17 @@ export function promotion(scenario: Scenario, plans: Plans, accountId: string, c
       }
       case "extra_shifts":
         if (!job) { skipped.push(`${label}: the employment is no longer in your plan.`); break; }
-        for (const shift of change.shifts ?? []) shifts.push({ ...shift, id: id(), employmentId: job.id, source: "manual" });
-        created.push(`${change.shifts?.length ?? 0} planned ${change.shifts?.length === 1 ? "shift" : "shifts"} at “${job.name}”`);
+      {
+        const planned = (change.shifts ?? []).filter((shift) => !plans.shifts.some((item) => item.employmentId === job.id && item.date === shift.date
+          && item.start === shift.start && item.end === shift.end && item.breakMinutes === shift.breakMinutes));
+        const count = (n: number) => `${n} planned ${n === 1 ? "shift" : "shifts"} at “${job.name}”`;
+        if ((change.shifts?.length ?? 0) > planned.length) existing.push(count((change.shifts?.length ?? 0) - planned.length));
+        if (planned.length) {
+          for (const shift of planned) shifts.push({ ...shift, id: id(), employmentId: job.id, source: "manual" });
+          created.push(count(planned.length));
+        }
         break;
+      }
       default:
         skipped.push(`${label}: ${changeNames[change.kind].toLowerCase()} has no planned record; it stays in the scenario.`);
     }
@@ -127,7 +160,7 @@ export function promotion(scenario: Scenario, plans: Plans, accountId: string, c
     ...retired.map((key): Draft => ({ kind: "retire", retire: { kind: "obligation", id: key } })),
     ...(shifts.length ? [{ kind: "shift", shifts } as Draft] : []),
   ];
-  return { drafts, created, skipped };
+  return { drafts, created, skipped, existing };
 }
 
 /** A minimal Alberta employment for a job offer; the period starts on the start date. */

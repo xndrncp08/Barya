@@ -343,7 +343,8 @@ function Promote({ scenario, wallet, currency, submit }: { scenario: Scenario; w
     {billsNeedAccount && <label>New bills are paid from<select value={accountId} onChange={(event) => setAccountId(event.target.value)}>
       {paying.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>}
     <h3>Barya will create</h3>
-    {plan.created.length ? <ul className="promote-list">{plan.created.map((line) => <li key={line}>{line}</li>)}</ul> : <p className="empty">Nothing in this scenario becomes a planned record.</p>}
+    {plan.created.length ? <ul className="promote-list">{plan.created.map((line) => <li key={line}>{line}</li>)}</ul> : <p className="empty">{plan.existing.length ? "Everything this scenario plans is already in your plan." : "Nothing in this scenario becomes a planned record."}</p>}
+    {plan.existing.length > 0 && <><h3>Already in your plan</h3><ul className="promote-list muted">{plan.existing.map((line) => <li key={line}>{line}</li>)}</ul></>}
     {plan.skipped.length > 0 && <><h3>Stays hypothetical</h3><ul className="promote-list muted">{plan.skipped.map((line) => <li key={line}>{line}</li>)}</ul></>}
     <button className="button button-primary" disabled={busy || !plan.drafts.length || (billsNeedAccount && !accountId)} onClick={async () => {
       setBusy(true);

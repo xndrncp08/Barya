@@ -4,8 +4,7 @@ import SwiftUI
 struct MultiverseView: View {
     let store: WalletStore
     @State private var archived = false
-    @State private var editing: SavedScenario?
-    @State private var original: SavedScenario?
+    @State private var editing: Editing?
     @State private var selection: [UUID] = []
     @State private var currency = Currency.CAD
     @State private var days = 90
@@ -27,8 +26,7 @@ struct MultiverseView: View {
         List {
             Section {
                 Button("New scenario", systemImage: "plus") {
-                    original = nil
-                    editing = SavedScenario(baseVersion: store.wallet?.version ?? 0)
+                    editing = Editing(draft: SavedScenario(baseVersion: store.wallet?.version ?? 0), original: nil)
                 }
                 Toggle("Show archived", isOn: $archived)
                 if store.wallet?.plans.scenarios == nil {
@@ -39,8 +37,7 @@ struct MultiverseView: View {
                 ForEach(scenarios) { scenario in
                     HStack {
                         Button {
-                            original = scenario
-                            editing = scenario
+                            editing = Editing(draft: scenario, original: scenario)
                         } label: {
                             VStack(alignment: .leading) {
                                 Text(scenario.name)
@@ -97,10 +94,10 @@ struct MultiverseView: View {
             await evaluate()
         }
         .sheet(isPresented: $showQueue) { QueueView(store: store) }
-        .sheet(item: $editing) { scenario in
+        .sheet(item: $editing) { item in
             if let wallet = store.wallet {
-                ScenarioEditor(draft: scenario, original: original, wallet: wallet) { updated in
-                    if let original, !store.local.effectiveScenarios.contains(original) {
+                ScenarioEditor(draft: item.draft, original: item.original, wallet: wallet, store: store, currency: currency) { updated in
+                    if let original = item.original, !store.local.effectiveScenarios.contains(original) {
                         return "This scenario changed while you were editing. Reopen it to review the current version."
                     }
                     guard store.enqueue(Mutation(kind: .scenario, scenario: updated)) else {
@@ -111,6 +108,13 @@ struct MultiverseView: View {
                 }
             }
         }
+    }
+
+    /// The draft and the saved version it started from, captured together so the sheet never sees one without the other.
+    private struct Editing: Identifiable {
+        let draft: SavedScenario
+        let original: SavedScenario?
+        var id: UUID { draft.id }
     }
 
     private struct Query: Equatable {
@@ -181,7 +185,10 @@ private struct ScenarioEditor: View {
     @State var draft: SavedScenario
     let original: SavedScenario?
     let wallet: Wallet
+    let store: WalletStore
+    let currency: Currency
     let save: (SavedScenario) -> String?
+    @State private var promoting = false
     @State private var problem: String?
     @State private var namingFork = false
     @State private var forkName = ""
@@ -223,6 +230,11 @@ private struct ScenarioEditor: View {
                         namingFork = true
                     }
                     Button("Duplicate scenario", systemImage: "plus.square.on.square") { commit(draft.duplicate()) }
+                    Button("Promote to plan", systemImage: "arrow.up.forward.circle") { promoting = true }
+                        .disabled(draft != original || draft.changes.isEmpty)
+                    if draft != original {
+                        Text("Save your edits before promoting.").font(.footnote).foregroundStyle(BaryaTokens.muted)
+                    }
                 }
                 if let problem { Text(problem).foregroundStyle(BaryaTokens.negative) }
             }
@@ -233,6 +245,9 @@ private struct ScenarioEditor: View {
                     .disabled(!isSafeLabel(forkName.trimmingCharacters(in: .whitespacesAndNewlines), limit: 80))
             } message: {
                 Text("The new branch inherits these assumptions and can be edited independently.")
+            }
+            .sheet(isPresented: $promoting) {
+                if let original { PromoteSheet(scenario: original, store: store, currency: currency) { dismiss() } }
             }
             .navigationTitle(original == nil ? "New scenario" : "Edit scenario")
             .toolbar {
