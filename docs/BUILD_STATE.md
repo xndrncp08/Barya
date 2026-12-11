@@ -26,6 +26,8 @@ Future → Multiverse now lets you name a fork and see its immediate parent. The
 
 The paired iPhone 18 Pro simulator and Chromium test passed. iOS forked a pinned scenario, the browser removed one purchase from the child, and iOS received the edit. The parent, ledger entries and account balances remained unchanged. All 65 native tests in the paired run passed, including an offline queue round trip for a fork of an archived child. Use a fresh local API port for each disposable database when reusing a simulator with a cached wallet.
 
+Re-verified on 2026-12-10 at `f177cc6` with no code changes: the paired run passed (65/65 native tests, browser edit received on iOS, parent and ledger unchanged). Chromium passed 23/23, including the Inbox test on its fixed September 2026 dates, and web check, unit tests and build passed. Native saved scenarios match the web. Promotion remains web-only.
+
 ## Saved scenarios on iOS (2026-12-06)
 
 - Future → Multiverse (`barya://future/multiverse`) lists, creates, edits, duplicates, archives and restores scenarios using the encrypted wallet cache and mutation queue. Older caches fetch one full snapshot to recover scenario definitions. A stale editor reports a conflict. Rejected queued edits use the existing review flow.
