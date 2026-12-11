@@ -732,15 +732,17 @@ struct PromotionTests {
 }
 
 struct PasswordPolicyTests {
-    /// The same cases as the web's auth tests and the API's policy.
+    /// The same cases as the web's auth tests and the API's NIST-aligned policy.
     @Test func matchesTheServerPolicy() {
         #expect(PasswordPolicy.problem("", email: "") == "Enter a password.")
-        #expect(PasswordPolicy.problem("Short1a", email: "") == "Your password needs: at least 12 characters.")
-        #expect(PasswordPolicy.problem("alllowercase123", email: "") == "Your password needs: upper- and lower-case letters.")
-        #expect(PasswordPolicy.problem("NoDigitsHereAtAll", email: "") == "Your password needs: at least one digit.")
-        #expect(PasswordPolicy.problem("Avery-Orbit-2026", email: "avery@barya.test") == "Your password needs: does not contain your email name.")
+        #expect(PasswordPolicy.problem("Short1a", email: "") == "Your password needs: at least 15 characters.")
+        #expect(PasswordPolicy.problem("plain lowercase passphrase", email: "") == nil)
+        #expect(PasswordPolicy.problem("aaaaaaaaaaaaaaaa", email: "") == "Your password needs: no repeated or sequential runs.")
+        #expect(PasswordPolicy.problem("horse-123456-battery", email: "") == "Your password needs: no repeated or sequential runs.")
+        #expect(PasswordPolicy.problem("avery-river-lantern-7", email: "avery@barya.test") == "Your password needs: leaves out your email name and barya.")
+        #expect(PasswordPolicy.problem("my barya wallet key", email: "") == "Your password needs: leaves out your email name and barya.")
         #expect(PasswordPolicy.problem("Orbit-check-2026", email: "avery@barya.test") == nil)
-        #expect(PasswordPolicy.problem("Aa1" + String(repeating: "x", count: 70), email: "") == "Use at most 72 bytes.")
+        #expect(PasswordPolicy.problem("lantern river " + String(repeating: "orbit ", count: 10), email: "") == "Use at most 72 bytes.")
         #expect(PasswordPolicy.emailProblem("first.last+tag@sub.example.ca") == nil)
         for bad in ["", "name", "name@", "name@example", "a b@example.com", "name@example.", "<x>@example.com"] {
             #expect(PasswordPolicy.emailProblem(bad) != nil, "\(bad)")

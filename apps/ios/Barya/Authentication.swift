@@ -1,15 +1,30 @@
 import SwiftUI
 
-/// The API's password policy as a checklist: 12 characters, upper- and lower-case letters, a digit, and not the email's name.
+/// The API's password policy (NIST SP 800-63B rev. 4): length rather than character classes, and no predictable runs
+/// or personal context. The API also rejects the most common long passwords.
 enum PasswordPolicy {
     static func checks(_ password: String, email: String) -> [(label: String, met: Bool)] {
         let name = email.lowercased().split(separator: "@").first.map(String.init) ?? ""
+        let lower = password.lowercased()
         return [
-            ("At least 12 characters", password.count >= 12),
-            ("Upper- and lower-case letters", password.contains(where: \.isASCIILowercaseLetter) && password.contains(where: \.isASCIIUppercaseLetter)),
-            ("At least one digit", password.contains { $0.isASCII && $0.isNumber }),
-            ("Does not contain your email name", !(name.count >= 4 && password.lowercased().contains(name))),
+            ("At least 15 characters", password.count >= 15),
+            ("No repeated or sequential runs", !password.isEmpty && !predictable(lower)),
+            ("Leaves out your email name and Barya", !password.isEmpty && !(name.count >= 4 && lower.contains(name)) && !lower.contains("barya")),
         ]
+    }
+
+    /// Fewer than five distinct characters, or a run of six repeated or consecutive characters, as the API checks.
+    static func predictable(_ password: String) -> Bool {
+        let scalars = password.unicodeScalars.map(\.value)
+        if Set(scalars).count < 5 { return true }
+        var same = 1, up = 1, down = 1
+        for (previous, current) in zip(scalars, scalars.dropFirst()) {
+            same = current == previous ? same + 1 : 1
+            up = current == previous &+ 1 ? up + 1 : 1
+            down = previous == current &+ 1 ? down + 1 : 1
+            if same >= 6 || up >= 6 || down >= 6 { return true }
+        }
+        return false
     }
 
     static func problem(_ password: String, email: String) -> String? {
@@ -27,11 +42,6 @@ enum PasswordPolicy {
     }
 }
 
-private extension Character {
-    var isASCIILowercaseLetter: Bool { isASCII && isLowercase }
-    var isASCIIUppercaseLetter: Bool { isASCII && isUppercase }
-}
-
 struct SignInView: View {
     let store: WalletStore
     @State private var mode = Mode.signIn
@@ -44,11 +54,12 @@ struct SignInView: View {
     @State private var sent: Sent?
     @State private var busy = false
     @State private var wait = 0
+    @State private var code = ""
     @FocusState private var focus: Field?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    enum Mode { case signIn, create, forgot, sent }
-    enum Field: Hashable { case email, password, confirm }
+    enum Mode { case signIn, create, forgot, sent, code }
+    enum Field: Hashable { case email, password, confirm, code }
     struct Sent: Equatable { let email: String; let recovery: Bool }
 
     private var address: String { email.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -58,6 +69,7 @@ struct SignInView: View {
         case .create: "Create your account"
         case .forgot: "Reset your password"
         case .sent: "Check your email"
+        case .code: "Enter your code"
         }
     }
     private var detail: String {
@@ -67,6 +79,7 @@ struct SignInView: View {
         case .create: return "Start with your email. You confirm it before your wallet opens."
         case .forgot: return "Enter your account's email and we'll send a link to choose a new password."
         case .sent: return ""
+        case .code: return "Open your authenticator app and enter the six-digit code for Barya."
         }
     }
 
@@ -79,6 +92,7 @@ struct SignInView: View {
                     case .create: create
                     case .forgot: forgot
                     case .sent: checkEmail
+                    case .code: codeStep
                     }
                     if let problem {
                         Label(problem, systemImage: "exclamationmark.triangle")
@@ -153,6 +167,43 @@ struct SignInView: View {
                 Button("Back to sign in") { switchTo(.signIn) }
             }
             .font(.subheadline)
+        }
+    }
+
+    @ViewBuilder private var codeStep: some View {
+        AuthField(title: "Verification code", error: errors[.code]) {
+            TextField("123456", text: $code)
+                .textContentType(.oneTimeCode)
+                .keyboardType(.numberPad)
+                .font(.title2.monospacedDigit())
+                .focused($focus, equals: .code)
+                .onChange(of: code) { _, value in
+                    code = String(value.filter(\.isNumber).prefix(6))
+                    // Clearing the field after a wrong code keeps its message; typing again dismisses it.
+                    if !code.isEmpty { errors[.code] = nil }
+                    if code.count == 6 { Task { await submitCode() } }
+                }
+                .accessibilityLabel("Verification code")
+        }
+        Button { Task { await submitCode() } } label: { Text(busy ? "Checking…" : "Continue") }
+            .buttonStyle(PrimaryAction()).disabled(busy)
+        Text("Lost your authenticator? Use another device where you set up Barya, or contact support to verify your identity. A password reset does not remove this step.")
+            .font(.footnote).foregroundStyle(BaryaTokens.muted)
+        Button("Use a different account", systemImage: "chevron.left") {
+            Task { await store.cancelPendingSignIn() }
+            switchTo(.signIn)
+        }
+        .font(.subheadline)
+    }
+
+    private func submitCode() async {
+        guard !busy else { return }
+        guard code.count == 6 else { errors[.code] = "Enter the six digits shown in your authenticator app."; focus = .code; return }
+        busy = true
+        defer { busy = false }
+        if case .message(let text)? = await store.completeSignIn(code: code) {
+            code = ""
+            if store.pendingSignIn == nil { problem = text; switchTo(.signIn) } else { errors[.code] = text; focus = .code }
         }
     }
 
@@ -238,6 +289,7 @@ struct SignInView: View {
         defer { busy = false }
         switch await store.signIn(email: address, password: secret) {
         case .unconfirmed(let email)?: unconfirmed = email
+        case .codeRequired?: code = ""; mode = .code; focus = .code
         case .message(let text)?: problem = text; focus = .password
         case nil: break
         }
@@ -306,7 +358,7 @@ struct SignInView: View {
 }
 
 /// A labelled field with room for an accessory and an inline error read after the label.
-private struct AuthField<Content: View, Accessory: View>: View {
+struct AuthField<Content: View, Accessory: View>: View {
     let title: String
     let error: String?
     let accessory: Accessory
@@ -347,7 +399,7 @@ extension AuthField where Accessory == EmptyView {
 }
 
 /// A password entry with a show and hide control that keeps the content type for AutoFill and strong passwords.
-private struct PasswordInput: View {
+struct PasswordInput: View {
     let title: String
     @Binding var text: String
     let content: UITextContentType

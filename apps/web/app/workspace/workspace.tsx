@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider, keepPreviousData, useQuery, useQueryC
 import { liveQuery } from "dexie";
 import {
   ArrowRight, BookOpen, BriefcaseBusiness, CalendarRange, CircleAlert, CircleUserRound, FlaskConical, GitBranch, Inbox as InboxIcon, LogOut, Newspaper,
-  Orbit, Plus, ReceiptText, Search, Sun, TrendingUp, Wallet as WalletIcon, Workflow,
+  Orbit, Plus, ReceiptText, Search, ShieldCheck, Sun, TrendingUp, Wallet as WalletIcon, Workflow,
 } from "lucide-react";
 import { ApiError, api, currencies, emptyPlans, type Account, type Currency, type Draft, type Entry, type Forecast, type Mutation, type User, type Wallet } from "@/lib/model";
 import { dateLabel, dayKey } from "@/lib/money";
@@ -22,6 +22,7 @@ import { Today } from "./today";
 import { InboxView, attention } from "./inbox";
 import { EntryInspector, Money } from "./money";
 import { SignIn } from "./signin";
+import { Security } from "./security";
 import { recordForecast, useForegroundAutopilot, useInbox } from "./queries";
 
 // Larger instruments load when first opened, keeping Today's bundle small.
@@ -92,7 +93,8 @@ function SessionGate({ sampleAvailable }: { sampleAvailable: boolean }) {
       if (local && !local.user) return null;
       try {
         const user = await api<User>("me", { signal });
-        await setSession(user).catch(() => undefined);
+        // A session that still owes its authenticator code does not open the offline wallet.
+        if (user.mfa !== "required") await setSession(user).catch(() => undefined);
         return user;
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) return null;
@@ -114,6 +116,7 @@ function SessionGate({ sampleAvailable }: { sampleAvailable: boolean }) {
   }, [client]);
 
   async function signedIn(user: User) {
+    if (user.mfa === "required") { client.setQueryData(sessionKey, user); return; }
     await setSession(user);
     setLogoutNotice("");
     setExpired(false);
@@ -128,12 +131,14 @@ function SessionGate({ sampleAvailable }: { sampleAvailable: boolean }) {
   }
 
   if (session.isPending) return <main className="launch"><OrbitMark size={56} reveal /><p role="status" className="inst">Opening Barya…</p></main>;
-  if (!session.data) return <SignIn sampleAvailable={sampleAvailable} signedIn={signedIn} expired={expired} logoutNotice={logoutNotice} />;
+  if (!session.data || session.data.mfa === "required") return <SignIn sampleAvailable={sampleAvailable} signedIn={signedIn} expired={expired} logoutNotice={logoutNotice}
+    codeRequired={session.data?.mfa === "required"} />;
   const current = session.data;
-  return <Desk key={current.id} user={current} signOut={signOut} signInAgain={() => { setExpired(true); client.setQueryData(sessionKey, null); }} />;
+  return <Desk key={current.id} user={current} signOut={signOut} signInAgain={() => { setExpired(true); client.setQueryData(sessionKey, null); }}
+    signedOutWith={async (notice) => { await setSession(); setLogoutNotice(notice); client.setQueryData(sessionKey, null); }} />;
 }
 
-function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promise<void>; signInAgain: () => void }) {
+function Desk({ user, signOut, signInAgain, signedOutWith }: { user: User; signOut: () => Promise<void>; signInAgain: () => void; signedOutWith: (notice: string) => Promise<void> }) {
   const client = useQueryClient();
   const walletKey = useMemo(() => ["wallet", user.id], [user.id]);
   const [record, setRecord] = useState<Awaited<ReturnType<typeof getRecord>>>();
@@ -290,6 +295,7 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
   const addLabel = accounts.length ? "Add transaction" : "Add account";
   const inboxCount = inbox.data ? attention(inbox.data, queue) : undefined;
   const openCommand = () => { setCommandFilter(""); setModal("command"); };
+  const [securityOpen, setSecurityOpen] = useState(false);
   const accountTrigger = <button type="button" className="icon-button account-trigger" popoverTarget="account-menu" aria-label="Account"><CircleUserRound size={20} strokeWidth={1.5} aria-hidden="true" /></button>;
 
   return <div className="desk">
@@ -307,9 +313,14 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
     <div id="account-menu" popover="auto" className="popover account-menu">
       <p className="inst">Signed in{user.demo ? " to the sample workspace" : ""}</p>
       {user.email && <p className="account-email">{user.email}</p>}
+      {!user.demo && <button type="button" className="text-button" onClick={() => { document.getElementById("account-menu")?.hidePopover(); setSecurityOpen(true); }}>
+        <ShieldCheck size={16} strokeWidth={1.5} aria-hidden="true" /> Security</button>}
       <button type="button" className="text-button" onClick={() => void signOut()}><LogOut size={16} strokeWidth={1.5} aria-hidden="true" /> Sign out</button>
     </div>
 
+    {securityOpen && <Dialog title="Security" close={() => setSecurityOpen(false)} className="dialog-wide">
+      <Security user={user} signedOut={async (notice) => { setSecurityOpen(false); await signedOutWith(notice); }} />
+    </Dialog>}
     <div className="stage">
       <header className="topbar">
         <div className="topbar-row">

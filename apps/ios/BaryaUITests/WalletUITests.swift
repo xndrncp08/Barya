@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 
 final class WalletUITests: XCTestCase {
@@ -344,7 +345,7 @@ final class WalletUITests: XCTestCase {
         } else {
             app.secureTextFields["Password"].typeText(password)
         }
-        XCTAssertTrue(app.staticTexts["At least 12 characters, done"].exists && app.staticTexts["At least one digit, done"].exists, app.debugDescription)
+        XCTAssertTrue(app.staticTexts["At least 15 characters, done"].exists && app.staticTexts["No repeated or sequential runs, done"].exists, app.debugDescription)
         let confirm = app.secureTextFields["Confirm password"]
         if (confirm.value as? String)?.contains("•") != true {
             confirm.tap()
@@ -394,6 +395,87 @@ final class WalletUITests: XCTestCase {
         shot.name = "signed-in-new-account"
         shot.lifetime = .keepAlways
         add(shot)
+    }
+
+    /// Signs in with a password, then the authenticator code; Security then shows two-step verification on.
+    @MainActor func testTwoStepSignInAndSecurity() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an API in Supabase mode.")
+        let mailpit = try XCTUnwrapOrSkip(env["BARYA_TEST_MAILPIT"], "Provide the local Mailpit address.")
+        let email = "ios-mfa-\(Int(Date().timeIntervalSince1970))@barya.test"
+        let password = "orbit lantern river 2026"
+        func post(_ path: String, _ token: String?, _ body: [String: String]) async throws -> [String: Any] {
+            var request = URLRequest(url: URL(string: address)!.appending(path: path))
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            let (data, _) = try await URLSession.shared.data(for: request)
+            return (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+        }
+        _ = try await post("v1/account", nil, ["email": email, "password": password])
+        _ = try await post("v1/account/verify", nil, ["tokenHash": try await Self.latestLink(mailpit: mailpit, email: email), "type": "signup"])
+        let session = try await post("v1/session", nil, ["email": email, "password": password])
+        let token = try XCTUnwrap(session["accessToken"] as? String)
+        let enrollment = try await post("v1/account/mfa/enroll", token, [:])
+        let secret = try XCTUnwrap(enrollment["secret"] as? String)
+        let stepped = try await post("v1/account/mfa/verify", token, ["factorId": try XCTUnwrap(enrollment["factorId"] as? String), "code": try await Self.code(secret)])
+        XCTAssertNotNil(stepped["accessToken"], "\(stepped)")
+
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = address
+        app.launch()
+        // A session left by an earlier test on this server signs out first.
+        if !app.textFields["Email"].waitForExistence(timeout: 5) {
+            app.tabBars.buttons["Home"].tap()
+            app.buttons["Settings"].tap()
+            app.buttons["Sign out on this device"].tap()
+            app.buttons["Sign out"].tap()
+        }
+        XCTAssertTrue(app.textFields["Email"].waitForExistence(timeout: 15), app.debugDescription)
+        app.textFields["Email"].tap()
+        app.textFields["Email"].typeText(email)
+        app.secureTextFields["Password"].tap()
+        app.secureTextFields["Password"].typeText(password)
+        app.buttons["Sign in"].tap()
+        XCTAssertTrue(app.staticTexts["Enter your code"].waitForExistence(timeout: 15), app.debugDescription)
+        let field = app.textFields["Verification code"]
+        field.tap()
+        field.typeText("000000")
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'That code didn'")).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        keepScreenshot(of: app, named: "two-step-sign-in")
+        field.tap()
+        field.typeText(try await Self.code(secret))
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 20), app.debugDescription)
+
+        app.buttons["Settings"].tap()
+        app.buttons["Security"].tap()
+        XCTAssertTrue(app.staticTexts["Status, On"].waitForExistence(timeout: 15), app.debugDescription)
+        keepScreenshot(of: app, named: "security-settings")
+        app.buttons["Sign out other devices"].tap()
+        XCTAssertTrue(app.staticTexts["Other devices are signed out."].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    @MainActor private static var lastWindow = 0
+
+    /// An RFC 6238 code from a base32 key, waiting for a window not used before.
+    @MainActor private static func code(_ secret: String) async throws -> String {
+        while Int(Date().timeIntervalSince1970) / 30 == lastWindow { try await Task.sleep(for: .milliseconds(500)) }
+        lastWindow = Int(Date().timeIntervalSince1970) / 30
+        let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")
+        var bits = 0, value = 0, key: [UInt8] = []
+        for character in secret.uppercased() where character != "=" {
+            guard let index = alphabet.firstIndex(of: character) else { continue }
+            value = (value << 5) | index
+            bits += 5
+            if bits >= 8 { key.append(UInt8((value >> (bits - 8)) & 0xff)); bits -= 8 }
+        }
+        var counter = UInt64(lastWindow).bigEndian
+        let mac = HMAC<Insecure.SHA1>.authenticationCode(for: Data(bytes: &counter, count: 8), using: SymmetricKey(data: key))
+        let sum = Array(mac)
+        let offset = Int(sum[sum.count - 1] & 0x0f)
+        let number = (UInt32(sum[offset] & 0x7f) << 24) | (UInt32(sum[offset + 1]) << 16) | (UInt32(sum[offset + 2]) << 8) | UInt32(sum[offset + 3])
+        return String(format: "%06d", number % 1_000_000)
     }
 
     private static func latestLink(mailpit: String, email: String) async throws -> String {

@@ -78,7 +78,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Creates an account and emails a one-time confirmation link. The response is the same whether or not the address already has an account. Passwords need at least 12 characters with upper- and lower-case letters and a digit, at most 72 bytes, and must not contain the email's name. */
+        /** @description Creates an account and emails a one-time confirmation link. The response is the same whether or not the address already has an account. Passwords follow NIST SP 800-63B: 15 to 72 bytes, no character-class rules, and no repeated or sequential runs, common passwords, the email's name or the service name. */
         post: operations["signUp"];
         delete?: never;
         options?: never;
@@ -146,8 +146,110 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Sets a new password for the signed-in or recovering user and ends every session of the account, including the caller's. */
+        /** @description Sets a new password for the recovering user, or for a signed-in user after a recent sign-in (403 reauthentication_required otherwise), and ends every session of the account, including the caller's. Accounts with an authenticator need assurance level 2, including during recovery. */
         post: operations["changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/account/security": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Authenticator factors, the session's assurance level and how long its sign-in counts as recent. Available before the second factor is used. */
+        get: operations["accountSecurity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/account/reauthenticate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Confirms the current password, and the authenticator code when the account has one, and returns a fresh session for sensitive changes. The previous session ends. Wrong passwords answer 401 wrong_password; a missing or wrong code answers 400 code_required or invalid_code. */
+        post: operations["reauthenticate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/account/mfa/enroll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Starts a TOTP enrollment. Needs a recent sign-in (403 reauthentication_required otherwise); the factor is active only after a code is verified. */
+        post: operations["enrollAuthenticator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/account/mfa/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Verifies a six-digit code, completing an enrollment or stepping a session up to assurance level 2. Without factorId the account's first authenticator is used. */
+        post: operations["verifyAuthenticator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/account/mfa/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Removes an authenticator. Needs assurance level 2 and a recent sign-in. */
+        post: operations["removeAuthenticator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/account/sessions/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Signs out the account's other sessions, or every session including this one. */
+        post: operations["revokeSessions"];
         delete?: never;
         options?: never;
         head?: never;
@@ -400,6 +502,11 @@ export interface components {
             /** Format: email */
             email?: string;
             demo?: boolean;
+            /**
+             * @description Present when the account has a verified authenticator this session has not used
+             * @enum {string}
+             */
+            mfa?: "required";
         };
         Session: {
             accessToken: string;
@@ -1491,6 +1598,191 @@ export interface operations {
                     "application/json": {
                         /** @constant */
                         changed: true;
+                    };
+                };
+            };
+            default: components["responses"]["ApiError"];
+        };
+    };
+    accountSecurity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Security summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        email: string;
+                        mfa?: string;
+                        /** @enum {string} */
+                        assurance?: "aal1" | "aal2";
+                        /** @description Unix time when the latest sign-in stops counting as recent */
+                        recentUntil: number;
+                        factors: {
+                            /** Format: uuid */
+                            id: string;
+                            friendlyName: string;
+                            createdAt?: string;
+                        }[];
+                    };
+                };
+            };
+            default: components["responses"]["ApiError"];
+        };
+    };
+    reauthenticate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: password */
+                    password: string;
+                    code?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Fresh session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            default: components["responses"]["ApiError"];
+        };
+    };
+    enrollAuthenticator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Enrollment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        factorId: string;
+                        /** @description Base32 key for manual entry */
+                        secret: string;
+                        /** @description otpauth provisioning URI */
+                        uri: string;
+                        /** @description SVG data URI of the provisioning QR code */
+                        qrCode: string;
+                    };
+                };
+            };
+            default: components["responses"]["ApiError"];
+        };
+    };
+    verifyAuthenticator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    factorId?: string;
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Session at assurance level 2 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            default: components["responses"]["ApiError"];
+        };
+    };
+    removeAuthenticator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    factorId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        removed: true;
+                    };
+                };
+            };
+            default: components["responses"]["ApiError"];
+        };
+    };
+    revokeSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    scope: "others" | "global";
+                };
+            };
+        };
+        responses: {
+            /** @description Sessions ended */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        signedOut: true;
+                        scope: string;
                     };
                 };
             };

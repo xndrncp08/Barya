@@ -102,6 +102,8 @@ func TestRevokedSessionsAreRejected(t *testing.T) {
 		}
 		return userID == testID(5) && !revoked[sessionID], nil
 	}
+	auth.factorCheck = func(context.Context, string) (bool, error) { return false, nil }
+
 	token := func(session string) string {
 		return "Bearer " + signES256(t, key, "k", map[string]any{"sub": testID(5), "iss": remote.URL + "/auth/v1", "aud": "authenticated",
 			"role": "authenticated", "exp": time.Now().Unix() + 600, "session_id": session})

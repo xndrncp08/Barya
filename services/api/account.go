@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/mail"
 	"strings"
+	"unicode/utf8"
 )
 
 // Account lifecycle through Supabase Auth: sign-up with email confirmation, resending the confirmation,
@@ -39,6 +40,8 @@ func (e *upstreamError) Is(target error) bool {
 		return target == errWeakPassword
 	case e.code == "same_password":
 		return target == errSamePassword
+	case e.code == "mfa_verification_failed" || e.code == "mfa_challenge_expired" || e.code == "mfa_verification_rejected":
+		return target == errInvalidCode
 	}
 	return target == errUnauthorized
 }
@@ -71,28 +74,70 @@ func validEmail(address string) bool {
 	return at > 0 && strings.Contains(domain, ".") && !strings.HasPrefix(domain, ".") && !strings.HasSuffix(domain, ".")
 }
 
-// passwordProblem enforces the configured Supabase policy (12 characters with lower- and upper-case
-// letters and digits), bcrypt's 72-byte limit, and keeps the email's name out of the password.
+// passwordProblem follows NIST SP 800-63B revision 4: at least 15 characters (a password may be the only factor),
+// up to 72 bytes (bcrypt's limit, above NIST's 64-character floor), no character-class rules, and screening against
+// predictable values: repeated or sequential runs, the most common long passwords, the email's name and the service
+// name. Hosted Supabase adds its leaked-password check (see DEPLOYMENT).
 func passwordProblem(password, email string) string {
-	if len(password) < 12 {
-		return "Use at least 12 characters."
+	if utf8.RuneCountInString(password) < 15 {
+		return "Use at least 15 characters. A few unrelated words make a strong, memorable passphrase."
 	}
 	if len(password) > 72 {
 		return "Use at most 72 bytes."
 	}
-	var lower, upper, digit bool
-	for _, r := range password {
-		lower = lower || r >= 'a' && r <= 'z'
-		upper = upper || r >= 'A' && r <= 'Z'
-		digit = digit || r >= '0' && r <= '9'
-	}
-	if !lower || !upper || !digit {
-		return "Mix upper- and lower-case letters with at least one digit."
-	}
-	if name, _, ok := strings.Cut(strings.ToLower(email), "@"); ok && len(name) >= 4 && strings.Contains(strings.ToLower(password), name) {
+	lower := strings.ToLower(password)
+	if name, _, ok := strings.Cut(strings.ToLower(email), "@"); ok && len(name) >= 4 && strings.Contains(lower, name) {
 		return "Keep your email address out of the password."
 	}
+	if strings.Contains(lower, "barya") {
+		return "Leave the word Barya out of the password."
+	}
+	if predictable(lower) {
+		return "Avoid repeated or sequential characters, such as aaaa or 1234."
+	}
+	if commonPasswords[lower] {
+		return "That password is too common. Choose something less predictable."
+	}
 	return ""
+}
+
+// predictable reports passwords built from very few distinct characters or containing a run of six repeated or
+// consecutive characters.
+func predictable(password string) bool {
+	runes := []rune(password)
+	distinct := map[rune]bool{}
+	for _, r := range runes {
+		distinct[r] = true
+	}
+	if len(distinct) < 5 {
+		return true
+	}
+	same, up, down := 1, 1, 1
+	for i := 1; i < len(runes); i++ {
+		same, up, down = step(same, runes[i] == runes[i-1]), step(up, runes[i] == runes[i-1]+1), step(down, runes[i] == runes[i-1]-1)
+		if same >= 6 || up >= 6 || down >= 6 {
+			return true
+		}
+	}
+	return false
+}
+
+func step(run int, continues bool) int {
+	if continues {
+		return run + 1
+	}
+	return 1
+}
+
+// commonPasswords lists frequently breached passwords long enough to pass the length rule.
+var commonPasswords = map[string]bool{
+	"passwordpassword": true, "password1234567": true, "password12345678": true, "passwordpassword1": true,
+	"iloveyouiloveyou": true, "letmeinletmein1": true, "welcome12345678": true, "trustno1trustno1": true,
+	"qwertyqwertyqwerty": true, "qwertyuiopasdfgh": true, "qwertyuiop123456": true, "1q2w3e4r5t6y7u8i": true,
+	"1qaz2wsx3edc4rfv": true, "zaq12wsxcde34rfv": true, "correcthorsebatterystaple": true, "monkeymonkey1234": true,
+	"dragondragon1234": true, "football12345678": true, "baseball12345678": true, "sunshinesunshine": true,
+	"princessprincess": true, "superman12345678": true, "michael123456789": true, "changemechangeme": true,
+	"administrator123": true, "p@ssw0rdp@ssw0rd": true, "letmein123456789": true, "whatever12345678": true,
 }
 
 // limitEmail spends one email budget per address and one per email address, so neither a single
@@ -258,6 +303,11 @@ func (s server) changePassword(w http.ResponseWriter, r *http.Request, identity 
 	if !readJSON(w, r, &input, 4<<10) {
 		return
 	}
+	// A recovery link counts as a fresh sign-in; a signed-in change needs the password confirmed again first.
+	if !s.auth.recent(identity) {
+		writeAccountError(w, errStale)
+		return
+	}
 	if problem := passwordProblem(input.Password, identity.Email); problem != "" {
 		writeProblem(w, http.StatusBadRequest, "weak_password", problem)
 		return
@@ -279,6 +329,12 @@ func writeAccountError(w http.ResponseWriter, err error) {
 		writeProblem(w, http.StatusBadRequest, "weak_password", "Choose a stronger password: at least 12 characters with upper- and lower-case letters and a digit.")
 	case errors.Is(err, errSamePassword):
 		writeProblem(w, http.StatusBadRequest, "same_password", "Choose a password you have not used for this account.")
+	case errors.Is(err, errInvalidCode):
+		writeProblem(w, http.StatusBadRequest, "invalid_code", "That code didn't work. Enter the current six-digit code from your authenticator app.")
+	case errors.Is(err, errCodeRequired):
+		writeProblem(w, http.StatusBadRequest, "code_required", "Enter the six-digit code from your authenticator app.")
+	case errors.Is(err, errStale):
+		writeProblem(w, http.StatusForbidden, "reauthentication_required", "Confirm your password to make this change.")
 	default:
 		writeAuthError(w, err)
 	}

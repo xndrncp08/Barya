@@ -57,6 +57,8 @@ func TestLocalTokenVerification(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Hosted deployments read factors from the database, so verification makes no provider call.
+	auth.factorCheck = func(context.Context, string) (bool, error) { return false, nil }
 	now := time.Now().Unix()
 	claims := func(change func(map[string]any)) map[string]any {
 		c := map[string]any{"sub": testID(5), "iss": remote.URL + "/auth/v1", "aud": "authenticated", "role": "authenticated",
@@ -364,6 +366,7 @@ func TestLogoutInvalidatesOnlyCurrentSessionAcrossInstances(t *testing.T) {
 		auth.sessions = func(_ context.Context, userID, sessionID string) (bool, error) {
 			return userID == testID(5) && (sessionID == testID(61) || (sessionID == testID(60) && !revoked.Load())), nil
 		}
+		auth.factorCheck = func(context.Context, string) (bool, error) { return false, nil }
 		instances[i] = server{auth: auth}.handler()
 		if r := perform(instances[i], http.MethodGet, "/v1/me", current, ""); r.Code != 200 {
 			t.Fatalf("active session on instance %d: %d", i, r.Code)

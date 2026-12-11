@@ -55,7 +55,13 @@ func (s server) handler() http.Handler {
 	mux.HandleFunc("POST /v1/account/recover", s.emailOnly(s.auth.recover))
 	mux.HandleFunc("POST /v1/account/verify", s.verifyLink)
 	mux.HandleFunc("POST /v1/account/password", s.authorized(s.changePassword))
-	mux.HandleFunc("GET /v1/me", s.authorized(func(w http.ResponseWriter, _ *http.Request, identity user) {
+	mux.HandleFunc("GET /v1/account/security", s.stepUp(s.security))
+	mux.HandleFunc("POST /v1/account/reauthenticate", s.stepUp(s.reauthenticate))
+	mux.HandleFunc("POST /v1/account/mfa/verify", s.stepUp(s.verifyFactor))
+	mux.HandleFunc("POST /v1/account/mfa/enroll", s.authorized(s.enrollFactor))
+	mux.HandleFunc("POST /v1/account/mfa/remove", s.authorized(s.removeFactor))
+	mux.HandleFunc("POST /v1/account/sessions/revoke", s.stepUp(s.revokeSessions))
+	mux.HandleFunc("GET /v1/me", s.stepUp(func(w http.ResponseWriter, _ *http.Request, identity user) {
 		writeJSON(w, http.StatusOK, identity)
 	}))
 	mux.HandleFunc("GET /v1/wallet", s.authorized(s.snapshot))
@@ -160,11 +166,25 @@ func (s server) health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
+// authorized admits a verified session. An account with a verified second factor must have used it in this
+// session; stepUp routes are the exceptions that let a session reach that level or sign out.
 func (s server) authorized(next func(http.ResponseWriter, *http.Request, user)) http.HandlerFunc {
+	return s.admit(next, true)
+}
+
+func (s server) stepUp(next func(http.ResponseWriter, *http.Request, user)) http.HandlerFunc {
+	return s.admit(next, false)
+}
+
+func (s server) admit(next func(http.ResponseWriter, *http.Request, user), enforce bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		identity, err := s.auth.authenticate(r.Context(), r.Header.Get("Authorization"))
 		if err != nil {
 			writeAuthError(w, err)
+			return
+		}
+		if enforce && identity.MFA == "required" {
+			writeProblem(w, http.StatusForbidden, "mfa_required", "Enter the code from your authenticator app to continue.")
 			return
 		}
 		next(w, r, identity)

@@ -7,13 +7,14 @@ import { ApiError, api, type User } from "@/lib/model";
 import { emailProblem, passwordChecks, passwordProblem, passwordRules } from "@/lib/auth";
 import { OrbitMark, Wordmark } from "../ui/orbit";
 
-type Mode = "signin" | "signup" | "forgot" | "sent";
+type Mode = "signin" | "signup" | "forgot" | "sent" | "code";
 type Sent = { email: string; kind: "signup" | "recovery" };
 const titles: Record<Mode, [string, string]> = {
   signin: ["Sign in to Barya", "Your accounts, work and forecast, in one workspace."],
   signup: ["Create your account", "Start with your email. You confirm it before your workspace opens."],
   forgot: ["Reset your password", "Enter your account's email and we'll send a link to choose a new password."],
   sent: ["Check your email", ""],
+  code: ["Enter your verification code", "Open your authenticator app and enter the six-digit code for Barya."],
 };
 
 /** Turns an API failure into a sentence the person can act on. */
@@ -26,8 +27,10 @@ function explain(error: unknown, fallback: string) {
   return fallback;
 }
 
-export function SignIn({ sampleAvailable, signedIn, expired, logoutNotice }: { sampleAvailable: boolean; signedIn: (user: User) => Promise<void>; expired: boolean; logoutNotice: string }) {
-  const [mode, setMode] = useState<Mode>(() => typeof window !== "undefined" && window.location.hash === "#create-account" ? "signup" : "signin");
+export function SignIn({ sampleAvailable, signedIn, expired, logoutNotice, codeRequired = false }: {
+  sampleAvailable: boolean; signedIn: (user: User) => Promise<void>; expired: boolean; logoutNotice: string; codeRequired?: boolean;
+}) {
+  const [mode, setMode] = useState<Mode>(() => codeRequired ? "code" : typeof window !== "undefined" && window.location.hash === "#create-account" ? "signup" : "signin");
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState<Sent>();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -55,7 +58,8 @@ export function SignIn({ sampleAvailable, signedIn, expired, logoutNotice }: { s
         <h1 id="signin-heading" ref={heading} tabIndex={-1}>{title}</h1>
         {lede && <p className="signin-lede">{lede}</p>}
         {mode === "signin" && <SignInForm email={email} setEmail={setEmail} signedIn={signedIn} expired={expired} logoutNotice={logoutNotice}
-          forgot={() => go("forgot")} confirmLater={(address) => { setSent({ email: address, kind: "signup" }); go("sent"); }} />}
+          forgot={() => go("forgot")} confirmLater={(address) => { setSent({ email: address, kind: "signup" }); go("sent"); }} needsCode={() => go("code")} />}
+        {mode === "code" && <CodeForm signedIn={signedIn} leave={async () => { await api("session/logout", { body: {} }).catch(() => undefined); go("signin"); }} />}
         {mode === "signup" && <SignUpForm email={email} setEmail={setEmail} done={(address) => { setSent({ email: address, kind: "signup" }); go("sent"); }} />}
         {mode === "forgot" && <ForgotForm email={email} setEmail={setEmail} done={(address) => { setSent({ email: address, kind: "recovery" }); go("sent"); }} />}
         {mode === "sent" && sent && <CheckEmail sent={sent} back={() => go(sent.kind === "signup" ? "signup" : "forgot")} signIn={() => go("signin")} />}
@@ -71,9 +75,9 @@ export function SignIn({ sampleAvailable, signedIn, expired, logoutNotice }: { s
   </main>;
 }
 
-function SignInForm({ email, setEmail, signedIn, expired, logoutNotice, forgot, confirmLater }: {
+function SignInForm({ email, setEmail, signedIn, expired, logoutNotice, forgot, confirmLater, needsCode }: {
   email: string; setEmail: (value: string) => void; signedIn: (user: User) => Promise<void>; expired: boolean; logoutNotice: string;
-  forgot: () => void; confirmLater: (email: string) => void;
+  forgot: () => void; confirmLater: (email: string) => void; needsCode: () => void;
 }) {
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
@@ -92,7 +96,10 @@ function SignInForm({ email, setEmail, signedIn, expired, logoutNotice, forgot, 
     setBusy(true);
     setNote("");
     setUnconfirmed("");
-    try { await signedIn(await api<User>("session", { body: { email: address, password } })); }
+    try {
+      const user = await api<User>("session", { body: { email: address, password } });
+      if (user.mfa === "required") needsCode(); else await signedIn(user);
+    }
     catch (error) {
       if (error instanceof ApiError && error.code === "email_not_confirmed") setUnconfirmed(address);
       else setNote(error instanceof ApiError && error.status === 401 ? "The email or password is not correct." : explain(error, "Barya could not sign you in."));
@@ -121,6 +128,42 @@ function SignInForm({ email, setEmail, signedIn, expired, logoutNotice, forgot, 
       <button type="button" className="text-link" onClick={() => void resend()} disabled={busy}>Send it again</button>
     </div>}
     {note && <p role="alert" className="field-error signin-error">{note}</p>}
+  </>;
+}
+
+/** The second step for an account with an authenticator: the six-digit code, with one-time-code autofill. */
+export function CodeForm({ signedIn, leave }: { signedIn: (user: User) => Promise<void>; leave: () => Promise<void> }) {
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const id = useId();
+  async function submit() {
+    const digits = code.replace(/\s/g, "");
+    if (!/^[0-9]{6}$/.test(digits)) { setError("Enter the six digits shown in your authenticator app."); return input.current?.focus(); }
+    setBusy(true);
+    setError(undefined);
+    try { await signedIn(await api<User>("account/mfa/verify", { body: { code: digits } })); }
+    catch (failure) {
+      setCode("");
+      setError(explain(failure, "Barya could not check the code."));
+      input.current?.focus();
+    } finally { setBusy(false); }
+  }
+  return <>
+    <form className="signin-form" noValidate aria-busy={busy} onSubmit={(event) => { event.preventDefault(); if (!busy) void submit(); }}>
+      <div className="field">
+        <label className="field-label" htmlFor={id}>Verification code</label>
+        <input ref={input} id={id} name="code" className="code-input" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" maxLength={7}
+          autoFocus value={code} onChange={(event) => { setCode(event.target.value.replace(/[^0-9 ]/g, "")); setError(undefined); }}
+          aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : `${id}-hint`} />
+        {error ? <small id={`${id}-error`} className="field-error" role="alert">{error}</small>
+          : <small id={`${id}-hint`} className="form-note">Codes change every 30 seconds.</small>}
+      </div>
+      <button className="button button-primary button-wide" disabled={busy}>{busy ? "Checking…" : "Continue"} <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" /></button>
+    </form>
+    <p className="form-note">Lost your authenticator? Use another device where you set up Barya, or contact support to verify your identity. A password reset does not remove the code step.</p>
+    <p className="signin-switch"><button type="button" className="text-link" onClick={() => void leave()}><ArrowLeft size={14} strokeWidth={1.5} aria-hidden="true" /> Use a different account</button></p>
   </>;
 }
 

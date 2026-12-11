@@ -255,10 +255,15 @@ struct AutopilotView: View {
     var body: some View {
         List {
             Section {
-                Label("Autopilot never moves money and never creates ledger entries. Its actions are virtual: envelope allocations, categories and inbox messages. Enabled rules run after each sync while Barya is open, and each event runs a rule only once.",
-                      systemImage: "lock.shield")
-                    .font(.footnote).foregroundStyle(BaryaTokens.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+                // Icon and text laid out explicitly so the note always wraps in full at every text size.
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Image(systemName: "lock.shield").accessibilityHidden(true)
+                    Text("Autopilot never moves money and never creates ledger entries. Its actions are virtual: envelope allocations, categories and inbox messages. Enabled rules run after each sync while Barya is open, and each event runs a rule only once.")
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .font(.footnote).foregroundStyle(BaryaTokens.muted)
             }
             .listRowBackground(Color.clear)
 
@@ -352,10 +357,19 @@ struct AutopilotView: View {
             Text("A rule pairs a trigger with optional conditions and virtual actions: envelope allocations, categories and inbox messages. You preview every rule before it is enabled.")
             VStack(alignment: .leading, spacing: 8) {
                 InstrumentLabel("Example rule")
-                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
-                    GridRow { InstrumentLabel("When"); Text("a paycheque is confirmed") }
-                    GridRow { InstrumentLabel("If"); Text("always") }
-                    GridRow { InstrumentLabel("Then"); Text("set aside 10% in Savings") }
+                // Rows rather than a grid, so each clause wraps instead of truncating at large text sizes.
+                ForEach([("When", "a paycheque is confirmed"), ("If", "always"), ("Then", "set aside 10% in Savings")], id: \.0) { step, clause in
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            InstrumentLabel(step).frame(minWidth: 40, alignment: .leading)
+                            Text(clause).fixedSize(horizontal: false, vertical: true)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            InstrumentLabel(step)
+                            Text(clause).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
                 }
             }
             .padding(.vertical, 4)

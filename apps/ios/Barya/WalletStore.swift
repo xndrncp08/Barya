@@ -83,8 +83,12 @@ final class WalletStore {
 
     enum SignInProblem: Equatable {
         case unconfirmed(String)
+        case codeRequired
         case message(String)
     }
+
+    /// A password sign-in waiting for its authenticator code; it never opens the wallet or reaches the keychain.
+    private(set) var pendingSignIn: Session?
 
     /// Signs in and reports problems for the form to show inline rather than as an alert.
     func signIn(email: String, password: String) async -> SignInProblem? {
@@ -95,6 +99,10 @@ final class WalletStore {
             let result = try await api.signIn(email: email, password: password)
             if let session, session.user.id != result.user.id {
                 return .message("Sign in with the account that owns this wallet, or sign out first.")
+            }
+            if result.user.mfa == "required" {
+                pendingSignIn = result
+                return .codeRequired
             }
             try activate(result, demo: false)
             return nil
@@ -107,12 +115,80 @@ final class WalletStore {
         }
     }
 
+    /// Finishes a sign-in with the authenticator code.
+    func completeSignIn(code: String) async -> SignInProblem? {
+        guard let api, let pending = pendingSignIn, !authenticating else { return .message("Sign in again to continue.") }
+        authenticating = true
+        defer { authenticating = false }
+        do {
+            let result = try await api.verifyCode(code, factorId: nil, token: pending.accessToken)
+            guard result.user.id == pending.user.id else { return .message("Sign in again to continue.") }
+            pendingSignIn = nil
+            try activate(result, demo: false)
+            return nil
+        } catch let error as APIError where error.status == 401 {
+            pendingSignIn = nil
+            return .message("This sign-in expired. Enter your password again.")
+        } catch {
+            return .message(SignInView.explain(error, fallback: "Barya could not check the code."))
+        }
+    }
+
+    func cancelPendingSignIn() async {
+        guard let api, let pending = pendingSignIn else { return }
+        pendingSignIn = nil
+        try? await api.revoke(pending)
+    }
+
+    // MARK: Account security
+
+    func securityInfo() async throws -> SecurityInfo {
+        try await authorizedPreview { api, token in try await api.security(token: token) }
+    }
+
+    /// Confirms the password (and code) and continues with the fresh session the server returns.
+    func reauthenticate(password: String, code: String?) async throws {
+        let fresh = try await authorizedPreview { api, token in try await api.reauthenticate(password: password, code: code, token: token) }
+        try adopt(fresh)
+    }
+
+    func enroll() async throws -> Enrollment {
+        try await authorizedPreview { api, token in try await api.enroll(token: token) }
+    }
+
+    func confirmEnrollment(code: String, factorId: String) async throws {
+        let stepped = try await authorizedPreview { api, token in try await api.verifyCode(code, factorId: factorId, token: token) }
+        try adopt(stepped)
+    }
+
+    func removeFactor(_ id: String) async throws {
+        try await authorizedPreview { api, token in try await api.removeFactor(id, token: token) }
+    }
+
+    func revokeSessions(everywhere: Bool) async throws {
+        try await authorizedPreview { api, token in try await api.revokeSessions(scope: everywhere ? "global" : "others", token: token) }
+        if everywhere { await signOut(revoke: false) }
+    }
+
+    /// Changing the password ends every session, this device's included.
+    func changePassword(_ password: String) async throws {
+        try await authorizedPreview { api, token in try await api.changePassword(password, token: token) }
+        await signOut(revoke: false)
+    }
+
+    private func adopt(_ fresh: Session) throws {
+        guard let session, fresh.user.id == session.user.id else { throw APIError(code: "account_changed", message: "Sign in again to continue.") }
+        try saveCredential(fresh)
+        self.session = fresh
+    }
+
     func account(_ path: String, email: String, password: String? = nil) async throws {
         guard let api else { throw APIError(code: "unavailable", message: "This build needs a Barya server address.") }
         try await api.account(path, email: email, password: password)
     }
 
-    func signOut() async {
+    /// Signs out on this device. Without `revoke` the server already ended the session (a password change or signing out everywhere).
+    func signOut(revoke: Bool = true) async {
         guard !syncing, !authenticating else { return }
         let closingSession = session
         authenticating = true
@@ -127,7 +203,7 @@ final class WalletStore {
             // Cached widget figures and a running session belong to the account that signed out.
             LiveSessionController.shared.discard()
             Self.clearWidgets()
-            if let api, let closingSession {
+            if revoke, let api, let closingSession {
                 do { try await api.revoke(closingSession) }
                 catch { message = "This workspace is closed. Barya could not confirm server sign-out." }
             }

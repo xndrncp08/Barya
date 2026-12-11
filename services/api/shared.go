@@ -68,6 +68,15 @@ func supabaseSessions(pool *pgxpool.Pool) sessionChecker {
 	}
 }
 
+// supabaseFactors reads verified factors from auth.mfa_factors with the runtime login's grant (see supabase/README.md).
+func supabaseFactors(pool *pgxpool.Pool) func(ctx context.Context, userID string) (bool, error) {
+	return func(ctx context.Context, userID string) (bool, error) {
+		var found bool
+		err := pool.QueryRow(ctx, `select exists (select 1 from auth.mfa_factors where user_id = $1::uuid and status = 'verified')`, userID).Scan(&found)
+		return found, err
+	}
+}
+
 // shared replaces the in-memory limiters with PostgreSQL-backed ones and, when enabled, checks
 // sessions on every request.
 func (a authenticator) shared(pool *pgxpool.Pool, checkSessions bool) authenticator {
@@ -83,6 +92,8 @@ func (a authenticator) shared(pool *pgxpool.Pool, checkSessions bool) authentica
 	a.verifications = newSharedLimiter(pool, "email-link", 20, 5*time.Minute)
 	if checkSessions {
 		a.sessions = supabaseSessions(pool)
+		a.factorCheck = supabaseFactors(pool)
 	}
+	a.codes = newSharedLimiter(pool, "mfa-code", 10, 5*time.Minute)
 	return a
 }

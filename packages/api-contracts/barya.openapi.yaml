@@ -64,8 +64,8 @@ paths:
       security: []
       description: >-
         Creates an account and emails a one-time confirmation link. The response is the same whether or not
-        the address already has an account. Passwords need at least 12 characters with upper- and lower-case
-        letters and a digit, at most 72 bytes, and must not contain the email's name.
+        the address already has an account. Passwords follow NIST SP 800-63B: 15 to 72 bytes, no character-class
+        rules, and no repeated or sequential runs, common passwords, the email's name or the service name.
       requestBody:
         required: true
         content:
@@ -75,7 +75,7 @@ paths:
               required: [email, password]
               properties:
                 email: {type: string, format: email, maxLength: 254}
-                password: {type: string, format: password, minLength: 12}
+                password: {type: string, format: password, minLength: 15}
       responses:
         '202': {$ref: '#/components/responses/CheckEmail'}
         default: {$ref: '#/components/responses/ApiError'}
@@ -130,7 +130,10 @@ paths:
   /v1/account/password:
     post:
       operationId: changePassword
-      description: Sets a new password for the signed-in or recovering user and ends every session of the account, including the caller's.
+      description: >-
+        Sets a new password for the recovering user, or for a signed-in user after a recent sign-in (403
+        reauthentication_required otherwise), and ends every session of the account, including the caller's.
+        Accounts with an authenticator need assurance level 2, including during recovery.
       requestBody:
         required: true
         content:
@@ -139,7 +142,7 @@ paths:
               type: object
               required: [password]
               properties:
-                password: {type: string, format: password, minLength: 12}
+                password: {type: string, format: password, minLength: 15}
       responses:
         '200':
           description: Password changed
@@ -150,6 +153,145 @@ paths:
                 required: [changed]
                 properties:
                   changed: {type: boolean, const: true}
+        default: {$ref: '#/components/responses/ApiError'}
+  /v1/account/security:
+    get:
+      operationId: accountSecurity
+      description: Authenticator factors, the session's assurance level and how long its sign-in counts as recent. Available before the second factor is used.
+      responses:
+        '200':
+          description: Security summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [email, factors, recentUntil]
+                properties:
+                  email: {type: string}
+                  mfa: {type: string}
+                  assurance: {type: string, enum: [aal1, aal2]}
+                  recentUntil: {type: integer, description: Unix time when the latest sign-in stops counting as recent}
+                  factors:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, friendlyName]
+                      properties:
+                        id: {type: string, format: uuid}
+                        friendlyName: {type: string}
+                        createdAt: {type: string}
+        default: {$ref: '#/components/responses/ApiError'}
+  /v1/account/reauthenticate:
+    post:
+      operationId: reauthenticate
+      description: >-
+        Confirms the current password, and the authenticator code when the account has one, and returns a fresh
+        session for sensitive changes. The previous session ends. Wrong passwords answer 401 wrong_password;
+        a missing or wrong code answers 400 code_required or invalid_code.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: {type: string, format: password}
+                code: {type: string, pattern: '^[0-9]{6}$'}
+      responses:
+        '200':
+          description: Fresh session
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Session'}
+        default: {$ref: '#/components/responses/ApiError'}
+  /v1/account/mfa/enroll:
+    post:
+      operationId: enrollAuthenticator
+      description: Starts a TOTP enrollment. Needs a recent sign-in (403 reauthentication_required otherwise); the factor is active only after a code is verified.
+      responses:
+        '200':
+          description: Enrollment
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [factorId, secret, uri, qrCode]
+                properties:
+                  factorId: {type: string, format: uuid}
+                  secret: {type: string, description: Base32 key for manual entry}
+                  uri: {type: string, description: otpauth provisioning URI}
+                  qrCode: {type: string, description: SVG data URI of the provisioning QR code}
+        default: {$ref: '#/components/responses/ApiError'}
+  /v1/account/mfa/verify:
+    post:
+      operationId: verifyAuthenticator
+      description: Verifies a six-digit code, completing an enrollment or stepping a session up to assurance level 2. Without factorId the account's first authenticator is used.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                factorId: {type: string, format: uuid}
+                code: {type: string, pattern: '^[0-9]{6}$'}
+      responses:
+        '200':
+          description: Session at assurance level 2
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Session'}
+        default: {$ref: '#/components/responses/ApiError'}
+  /v1/account/mfa/remove:
+    post:
+      operationId: removeAuthenticator
+      description: Removes an authenticator. Needs assurance level 2 and a recent sign-in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [factorId]
+              properties:
+                factorId: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Removed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [removed]
+                properties:
+                  removed: {type: boolean, const: true}
+        default: {$ref: '#/components/responses/ApiError'}
+  /v1/account/sessions/revoke:
+    post:
+      operationId: revokeSessions
+      description: Signs out the account's other sessions, or every session including this one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scope]
+              properties:
+                scope: {type: string, enum: [others, global]}
+      responses:
+        '200':
+          description: Sessions ended
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [signedOut, scope]
+                properties:
+                  signedOut: {type: boolean, const: true}
+                  scope: {type: string}
         default: {$ref: '#/components/responses/ApiError'}
   /v1/session/logout:
     post:
@@ -475,6 +617,7 @@ components:
         id: {type: string, format: uuid}
         email: {type: string, format: email}
         demo: {type: boolean}
+        mfa: {type: string, enum: [required], description: Present when the account has a verified authenticator this session has not used}
     Session:
       type: object
       required: [accessToken, refreshToken, expiresIn, user]

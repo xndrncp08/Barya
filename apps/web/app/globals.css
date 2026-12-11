@@ -110,6 +110,8 @@ small { font-size: max(12px, .8em); }
 .button-primary:not(:disabled):hover { filter: brightness(1.08); }
 .button-outline { border-color: var(--rule); background: var(--barya-surface); color: var(--barya-text); }
 .button-outline:not(:disabled):hover, .icon-button:not(:disabled):hover, .text-button:not(:disabled):hover { background: var(--barya-surface-raised); }
+.button-danger { border-color: var(--barya-negative); background: var(--barya-surface); color: var(--barya-negative); }
+.button-danger:not(:disabled):hover { background: var(--barya-surface-raised); }
 .button-wide { width: 100%; }
 .button-large { height: 44px; padding: 0 20px; font-size: 15px; }
 .text-button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border: 0; border-radius: 4px; background: transparent; font: 500 14px/1 var(--sans); color: var(--barya-text); text-decoration: none; white-space: nowrap; }
@@ -1089,3 +1091,18 @@ input.time-price { height: 48px; font: 500 22px/1 var(--sans); font-variant-nume
 .setup-index { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--rule); font: 500 13px var(--mono); color: var(--barya-instrument); }
 .setup-steps li.done .setup-index { border-color: var(--barya-positive); color: var(--barya-positive); }
 @media (max-width: 560px) { .setup-steps li { grid-template-columns: 28px minmax(0, 1fr); } .setup-steps li .button { grid-column: 2; justify-self: start; } }
+
+.code-input { font: 500 22px/1 var(--mono) !important; letter-spacing: .3em; }
+
+/* Security: three plain sections, each with its own confirmation step */
+.security { display: grid; gap: 28px; }
+.security section { display: grid; gap: 10px; justify-items: start; }
+.security h3 { display: flex; align-items: center; gap: 8px; font: 600 16px/22px var(--sans); }
+.security h3 .rule-state { margin-left: 4px; }
+.security .record-list { width: 100%; }
+.security-confirm, .security-scan { width: 100%; max-width: 420px; }
+.security-help summary { cursor: pointer; font-size: 14px; color: var(--barya-muted); }
+.security-help p { margin-top: 8px; max-width: 60ch; font-size: 14px; line-height: 21px; color: var(--barya-muted); }
+.scan-steps { display: grid; gap: 4px; padding-left: 18px; font-size: 14px; }
+.scan-qr { width: 176px; height: 176px; padding: 8px; background: #FFFFFF; border: 1px solid var(--rule); }
+.setup-key { font: 500 13px/1.4 var(--mono); letter-spacing: .04em; overflow-wrap: anywhere; }

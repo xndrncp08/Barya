@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { axe, capture } from "./support";
 
@@ -41,9 +42,9 @@ test("creating an account validates inline, confirms by email and signs in", asy
   await expect(page.getByText("Enter an email address like name@example.com.")).toBeVisible();
   await page.getByRole("textbox", { name: "Email" }).fill(email);
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByText("Your password needs: at least 12 characters.")).toBeVisible();
+  await expect(page.getByText("Your password needs: at least 15 characters.")).toBeVisible();
   await page.getByLabel("Password", { exact: true }).fill(password);
-  await expect(page.getByRole("list", { name: "Password requirements" }).locator("li.met")).toHaveCount(4);
+  await expect(page.getByRole("list", { name: "Password requirements" }).locator("li.met")).toHaveCount(3);
   await page.getByLabel("Confirm password", { exact: true }).fill("Orbit-check-2027");
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText("The passwords do not match.")).toBeVisible();
@@ -114,7 +115,7 @@ test("a reset link sets a new password and retires the old one", async ({ page, 
   expect(await axe(page)).toEqual([]);
   await page.getByLabel("New password", { exact: true }).fill("weak");
   await page.getByRole("button", { name: "Update password" }).click();
-  await expect(page.getByText("Your password needs: at least 12 characters.")).toBeVisible();
+  await expect(page.getByText("Your password needs: at least 15 characters.")).toBeVisible();
   await page.getByLabel("New password", { exact: true }).fill(next);
   await page.getByLabel("Confirm new password", { exact: true }).fill(next);
   await page.getByRole("button", { name: "Update password" }).click();
@@ -124,4 +125,96 @@ test("a reset link sets a new password and retires the old one", async ({ page, 
   await expect(page.getByText("The email or password is not correct.")).toBeVisible();
   await signIn(page, email, next);
   await expect(page.getByRole("heading", { name: "Sign in to Barya" })).toHaveCount(0);
+});
+
+/** RFC 6238 code from a base32 key, as an authenticator app computes it; each call waits for an unused window. */
+let lastWindow = 0;
+async function totp(key: string) {
+  while (Math.floor(Date.now() / 30000) === lastWindow) await new Promise((resolve) => setTimeout(resolve, 500));
+  lastWindow = Math.floor(Date.now() / 30000);
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = "";
+  for (const char of key.replace(/\s|=/g, "").toUpperCase()) bits += alphabet.indexOf(char).toString(2).padStart(5, "0");
+  const bytes = Buffer.from(bits.match(/.{8}/g)!.map((byte) => parseInt(byte, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(lastWindow));
+  const sum = createHmac("sha1", bytes).update(counter).digest();
+  const offset = sum[sum.length - 1] & 15;
+  return String((sum.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+async function openSecurity(page: Page) {
+  await page.getByRole("button", { name: "Account" }).first().click();
+  await page.getByRole("button", { name: "Security" }).click();
+  await expect(page.getByRole("dialog", { name: "Security" })).toBeVisible();
+}
+
+test("two-step verification guards sign-in and its own removal", async ({ page }, info) => {
+  test.setTimeout(240_000);
+  const email = `twostep-${Date.now()}@barya.test`;
+  const password = "orbit lantern river 2026";
+  await page.goto("/workspace");
+  await page.getByRole("button", { name: "Create an account" }).click();
+  await page.getByRole("textbox", { name: "Email" }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel("Confirm password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Create account" }).click();
+  const confirm = await latestLink(email, "signup");
+  await page.goto(confirm.path);
+  await page.getByRole("button", { name: "Confirm email address" }).click();
+  await page.waitForURL("**/workspace");
+
+  await openSecurity(page);
+  const dialog = page.getByRole("dialog", { name: "Security" });
+  await expect(dialog.getByText("Off", { exact: true })).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+  await dialog.getByRole("button", { name: "Set up authenticator app" }).click();
+  await dialog.getByLabel("Current password", { exact: true }).fill(password);
+  await dialog.getByRole("button", { name: "Continue" }).click();
+  const key = (await dialog.getByTestId("setup-key").textContent())!.replace(/\s/g, "");
+  const qr = dialog.getByRole("img", { name: /QR code/ });
+  await expect(qr).toBeVisible();
+  await expect.poll(() => qr.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
+  expect(await axe(page)).toEqual([]);
+  await capture(page, info.outputPath("security-setup"), dialog);
+  await dialog.getByLabel("Authenticator code").fill("000000");
+  await dialog.getByRole("button", { name: "Turn on two-step verification" }).click();
+  await expect(dialog.getByText(/That code didn't work/)).toBeVisible();
+  await dialog.getByLabel("Authenticator code").fill(await totp(key));
+  await dialog.getByRole("button", { name: "Turn on two-step verification" }).click();
+  await expect(dialog.getByText("Two-step verification is on.", { exact: false })).toBeVisible();
+  await expect(dialog.getByText("On", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // A new sign-in stops at the code step, and protected data stays closed until the code is right.
+  await page.getByRole("button", { name: "Account" }).first().click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await signIn(page, email, password);
+  await expect(page.getByRole("heading", { name: "Enter your verification code" })).toBeVisible();
+  expect((await page.request.get("/api/wallet")).status()).not.toBe(200);
+  await page.getByLabel("Verification code", { exact: true }).fill("123456");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText(/That code didn't work/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Enter your verification code" })).toBeVisible();
+  await page.getByLabel("Verification code", { exact: true }).fill(await totp(key));
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Set up your wallet" })).toBeVisible();
+
+  // Removing the authenticator asks for the password and a current code.
+  await openSecurity(page);
+  await dialog.getByRole("button", { name: "Remove" }).click();
+  await dialog.getByLabel("Current password", { exact: true }).fill(password);
+  await dialog.getByLabel("Authenticator code").fill("111111");
+  await dialog.getByRole("button", { name: "Remove authenticator" }).click();
+  await expect(dialog.getByText(/That code didn't work/)).toBeVisible();
+  await dialog.getByLabel("Current password", { exact: true }).fill(password);
+  await dialog.getByLabel("Authenticator code").fill(await totp(key));
+  await dialog.getByRole("button", { name: "Remove authenticator" }).click();
+  await expect(dialog.getByText("Two-step verification is off.")).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Sign out everywhere" }).click();
+  await dialog.getByRole("button", { name: "Confirm: sign out everywhere" }).click();
+  await expect(page.getByText("Signed out on every device.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to Barya" })).toBeVisible();
 });

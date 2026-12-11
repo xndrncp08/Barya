@@ -26,19 +26,25 @@ type user struct {
 	ID    string `json:"id"`
 	Email string `json:"email,omitempty"`
 	Demo  bool   `json:"demo,omitempty"`
+	// MFA is "required" when the account has a verified factor that this session has not used.
+	MFA      string `json:"mfa,omitempty"`
+	aal      string
+	lastAuth time.Time
+	factors  bool
 }
 
 type upstreamUser struct {
-	ID          string `json:"id"`
-	Email       string `json:"email"`
-	IsAnonymous bool   `json:"is_anonymous"`
+	ID          string           `json:"id"`
+	Email       string           `json:"email"`
+	IsAnonymous bool             `json:"is_anonymous"`
+	Factors     []upstreamFactor `json:"factors"`
 }
 
 func (u upstreamUser) identity() (user, error) {
 	if u.IsAnonymous || !uuidPattern.MatchString(u.ID) || strings.EqualFold(u.ID, demoID) {
 		return user{}, errUnauthorized
 	}
-	return user{ID: strings.ToLower(u.ID), Email: u.Email}, nil
+	return user{ID: strings.ToLower(u.ID), Email: u.Email, factors: len(u.verifiedFactors()) > 0}, nil
 }
 
 type session struct {
@@ -72,7 +78,11 @@ type authenticator struct {
 	senders       rateLimiter
 	emails        rateLimiter
 	verifications rateLimiter
+	codes         rateLimiter
 	sessions      sessionChecker
+	factorCheck   func(ctx context.Context, userID string) (bool, error)
+	// recentWindow bounds how long a sign-in counts as recent for sensitive changes; zero means the default.
+	recentWindow time.Duration
 }
 
 // hosting configures the production authentication path. A secret key is used only for token
@@ -104,6 +114,9 @@ func (a authenticator) hosting(secretKey, proxySecret string, trustedHops int, v
 	a.senders = newLimiter(20, 15*time.Minute, time.Now)
 	a.emails = newLimiter(5, 15*time.Minute, time.Now)
 	a.verifications = newLimiter(20, 5*time.Minute, time.Now)
+	// Ten code attempts per user in five minutes: room for enrolling, signing in and confirming a change,
+	// while bounding guesses at a six-digit code (NIST SP 800-63B caps consecutive failures at 100).
+	a.codes = newLimiter(10, 5*time.Minute, time.Now)
 	return a, nil
 }
 
@@ -160,8 +173,11 @@ func (a authenticator) authenticate(ctx context.Context, header string) (user, e
 	if a.keys != nil {
 		identity, sessionID, err := a.keys.verify(ctx, token)
 		if !errors.Is(err, errNoSigningKeys) {
-			if err != nil || a.sessions == nil {
+			if err != nil {
 				return identity, err
+			}
+			if a.sessions == nil {
+				return identity, a.strengthen(ctx, &identity, token, false)
 			}
 			// Fail closed: a session that cannot be confirmed active is not accepted.
 			if sessionID == "" {
@@ -174,7 +190,7 @@ func (a authenticator) authenticate(ctx context.Context, header string) (user, e
 			if !active {
 				return user{}, errUnauthorized
 			}
-			return identity, nil
+			return identity, a.strengthen(ctx, &identity, token, false)
 		}
 	}
 	if a.sessions != nil {
@@ -184,7 +200,11 @@ func (a authenticator) authenticate(ctx context.Context, header string) (user, e
 	if err := a.call(ctx, http.MethodGet, "/user", token, "", nil, &upstream); err != nil {
 		return user{}, err
 	}
-	return upstream.identity()
+	identity, err := upstream.identity()
+	if err != nil {
+		return user{}, err
+	}
+	return identity, a.strengthen(ctx, &identity, token, true)
 }
 
 func (a authenticator) exchange(ctx context.Context, input sessionRequest, clientIP string) (session, error) {
@@ -238,6 +258,10 @@ func (g tokenGrant) session() (session, error) {
 	}
 	if g.AccessToken == "" || g.RefreshToken == "" || g.ExpiresIn < 1 {
 		return session{}, errAuthUnavailable
+	}
+	identity.aal, identity.lastAuth = sessionStrength(g.AccessToken)
+	if identity.factors && identity.aal != "aal2" {
+		identity.MFA = "required"
 	}
 	return session{AccessToken: g.AccessToken, RefreshToken: g.RefreshToken, ExpiresIn: g.ExpiresIn, User: identity}, nil
 }

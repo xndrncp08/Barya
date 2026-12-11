@@ -155,6 +155,9 @@ struct SettingsView: View {
                 if store.connection == .expired && !store.demo {
                     Button("Sign in again") { showReauth = true }
                 }
+                if !store.demo {
+                    NavigationLink { SecurityView(store: store) } label: { Label("Security", systemImage: "lock.shield") }
+                }
                 Button("Sign out on this device", role: .destructive) { showSignOut = true }
                     .disabled(store.syncing || store.authenticating)
             }

@@ -27,6 +27,13 @@ Staging and production never share a database, Supabase project, secret key or p
    - Install the confirmation and recovery templates from `supabase/templates/`. They link to `/auth/confirm` with a token hash, so verification runs through the API and never in the email client.
    - Use a custom SMTP provider, because the built-in sender is for testing only.
    - Review the hosted email and verification rate limits alongside the API's own per-address and per-recipient limits.
+7. Configure account security to match `supabase/config.toml` and NIST SP 800-63B:
+   - Enable TOTP multi-factor enrollment and verification.
+   - Set the minimum password length to 15 with no character-class requirements.
+   - Turn on leaked-password protection, which screens new passwords against known breaches.
+   - Keep secure password change on.
+   - Grant the runtime login read access to `auth.mfa_factors` (see `supabase/README.md`), so two-step enforcement reads factors from the database alongside the session check.
+   - Decide who handles authenticator-loss requests: support verifies the account email and identity, then removes the factor with the Auth admin API.
 
 ## API (Render)
 

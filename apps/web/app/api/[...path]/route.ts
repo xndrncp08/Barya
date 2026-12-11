@@ -154,8 +154,8 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
       if (!upstream.ok) return await translate(upstream);
       const verified = await upstream.json() as Session & { recovery: boolean };
       if (verified.recovery) {
-        const response = result({ recovery: true, email: verified.user.email });
-        response.cookies.set(resetCookie, verified.accessToken, { ...options, path: "/api/account/password", secure, maxAge: Math.min(verified.expiresIn, 900) });
+        const response = result({ recovery: true, email: verified.user.email, mfa: verified.user.mfa });
+        response.cookies.set(resetCookie, verified.accessToken, { ...options, path: "/api/account", secure, maxAge: Math.min(verified.expiresIn, 900) });
         return response;
       }
       const response = result({ recovery: false, user: verified.user });
@@ -163,14 +163,45 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
       return response;
     }
     if (path === "account/password" && write) {
-      const token = request.cookies.get(resetCookie)?.value;
+      const reset = request.cookies.get(resetCookie)?.value;
+      const token = reset ?? request.cookies.get(accessCookie)?.value;
       if (!token) return error("link_expired", "This reset link has expired. Request a new one.", 410);
       const body = await requestBody(request);
       if (body === null) return error("invalid_request", "Enter a new password.", 400);
       const upstream = await endpoint("/v1/account/password", token, body);
-      if (upstream.status === 401) return error("link_expired", "This reset link has expired. Request a new one.", 410);
+      if (upstream.status === 401) return reset ? error("link_expired", "This reset link has expired. Request a new one.", 410) : error("unauthorized", "Sign in again to continue.", 401);
       const response = await translate(upstream);
-      if (upstream.ok) response.cookies.set(resetCookie, "", { ...options, path: "/api/account/password", secure, maxAge: 0 });
+      // A new password ends every session, this browser's included.
+      if (upstream.ok) for (const name of [resetCookie, accessCookie, refreshCookie, ownerCookie]) {
+        response.cookies.set(name, "", { ...options, ...(name === resetCookie ? { path: "/api/account" } : {}), secure, maxAge: 0 });
+      }
+      return response;
+    }
+    if ((path === "account/reauthenticate" || path === "account/mfa/verify") && write) {
+      // During recovery the step-up stays on the reset cookie, so the workspace still opens only after a new password.
+      const reset = path === "account/mfa/verify" && !request.cookies.get(accessCookie) ? request.cookies.get(resetCookie)?.value : undefined;
+      const token = reset ?? request.cookies.get(accessCookie)?.value;
+      if (!token) return error("unauthorized", "Sign in again to continue.", 401);
+      const body = await requestBody(request);
+      if (body === null) return error("invalid_request", "Enter the code from your authenticator app.", 400);
+      const upstream = await endpoint(`/v1/${path}`, token, body, clientProof(request));
+      if (!upstream.ok) return await translate(upstream);
+      const stepped = await upstream.json() as Session;
+      const response = result(stepped.user);
+      if (reset) response.cookies.set(resetCookie, stepped.accessToken, { ...options, path: "/api/account", secure, maxAge: Math.min(stepped.expiresIn, 900) });
+      else cookies(response, stepped, secure);
+      return response;
+    }
+    if (path === "account/sessions/revoke" && write) {
+      const token = request.cookies.get(accessCookie)?.value;
+      if (!token) return error("unauthorized", "Sign in again to continue.", 401);
+      const body = await requestBody(request);
+      if (body === null) return error("invalid_request", "Choose other devices or every device.", 400);
+      const upstream = await endpoint("/v1/account/sessions/revoke", token, body);
+      const response = await translate(upstream);
+      if (upstream.ok && JSON.parse(body).scope === "global") {
+        for (const name of [accessCookie, refreshCookie, ownerCookie]) response.cookies.set(name, "", { ...options, secure, maxAge: 0 });
+      }
       return response;
     }
     if (path === "session/sample" && write) {
@@ -189,7 +220,8 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
       return response;
     }
 
-    if (!((path === "me" || path === "wallet" || path === "wallet/changes" || path === "wallet/feed") && !write) &&
+    if (!((path === "me" || path === "wallet" || path === "wallet/changes" || path === "wallet/feed" || path === "account/security") && !write) &&
+        !((path === "account/mfa/enroll" || path === "account/mfa/remove") && write) &&
         !((path === "wallet/mutations" || path === "scenarios/preview" || path === "wallet/reconciliation/preview" || path === "forecast" ||
           path === "paycheques/review" || path === "statements/parse" ||
           path === "multiverse/evaluate" || path === "decisions/evaluate" || path === "inbox" || path === "autopilot/run") && write)) {

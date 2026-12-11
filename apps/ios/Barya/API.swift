@@ -3,6 +3,30 @@ import Foundation
 struct User: Codable, Equatable, Identifiable {
     let id: UUID
     let email: String?
+    /// "required" while the account's authenticator code has not been entered in this session.
+    var mfa: String?
+}
+
+struct SecurityInfo: Decodable, Equatable {
+    let email: String
+    var mfa: String?
+    var assurance: String?
+    let recentUntil: Int
+    let factors: [Factor]
+
+    struct Factor: Decodable, Equatable, Identifiable {
+        let id: String
+        let friendlyName: String
+        var createdAt: String?
+    }
+}
+
+struct Enrollment: Decodable, Equatable, Identifiable {
+    var id: String { factorId }
+    let factorId: String
+    let secret: String
+    let uri: String
+    let qrCode: String
 }
 
 struct Session: Codable, Equatable {
@@ -92,6 +116,37 @@ struct API {
         struct Body: Encodable { let email: String; let password: String? }
         struct Reply: Decodable { let status: String }
         let _: Reply = try await call(path, body: Body(email: email, password: password))
+    }
+
+    func security(token: String) async throws -> SecurityInfo {
+        try await call("v1/account/security", token: token)
+    }
+
+    func reauthenticate(password: String, code: String?, token: String) async throws -> Session {
+        try await call("v1/account/reauthenticate", token: token, body: ["password": password, "code": code].compactMapValues { $0 })
+    }
+
+    func verifyCode(_ code: String, factorId: String?, token: String) async throws -> Session {
+        try await call("v1/account/mfa/verify", token: token, body: ["code": code, "factorId": factorId].compactMapValues { $0 })
+    }
+
+    func enroll(token: String) async throws -> Enrollment {
+        try await call("v1/account/mfa/enroll", token: token, body: [String: String]())
+    }
+
+    func removeFactor(_ id: String, token: String) async throws {
+        struct Reply: Decodable { let removed: Bool }
+        let _: Reply = try await call("v1/account/mfa/remove", token: token, body: ["factorId": id])
+    }
+
+    func revokeSessions(scope: String, token: String) async throws {
+        struct Reply: Decodable { let signedOut: Bool }
+        let _: Reply = try await call("v1/account/sessions/revoke", token: token, body: ["scope": scope])
+    }
+
+    func changePassword(_ password: String, token: String) async throws {
+        struct Reply: Decodable { let changed: Bool }
+        let _: Reply = try await call("v1/account/password", token: token, body: ["password": password])
     }
 
     func refresh(token: String) async throws -> Session {

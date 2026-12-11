@@ -21,6 +21,7 @@ export function ConfirmLink() {
   const type = params.get("type") === "recovery" ? "recovery" : params.get("type") === "signup" ? "signup" : undefined;
   const [state, setState] = useState<State>(tokenHash && type ? "ready" : "invalid");
   const [email, setEmail] = useState("");
+  const [codeRequired, setCodeRequired] = useState(false);
   const started = useRef(false);
 
   function verify() {
@@ -29,10 +30,10 @@ export function ConfirmLink() {
     setState("checking");
     // Once the token is spent or refused, keep it out of history and bookmarks; a network failure keeps it for a reload.
     const forget = () => window.history.replaceState(null, "", "/auth/confirm");
-    api<{ recovery: boolean; email?: string }>("account/verify", { body: { tokenHash, type } })
+    api<{ recovery: boolean; email?: string; mfa?: string }>("account/verify", { body: { tokenHash, type } })
       .then((result) => {
         forget();
-        if (result.recovery) { setEmail(result.email ?? ""); setState("recovery"); }
+        if (result.recovery) { setEmail(result.email ?? ""); setCodeRequired(result.mfa === "required"); setState("recovery"); }
         else window.location.replace("/workspace");
       })
       .catch((error) => {
@@ -66,7 +67,7 @@ export function ConfirmLink() {
         <p className="signin-lede" role="status">{lede}</p>
         {(state === "ready" || state === "failed") && <button className="button button-primary button-wide" onClick={verify}>
           {type === "recovery" ? "Continue" : "Confirm email address"} <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" /></button>}
-        {state === "recovery" && <NewPassword email={email} done={() => setState("changed")} expired={() => setState("expired")} />}
+        {state === "recovery" && <NewPassword email={email} codeRequired={codeRequired} done={() => setState("changed")} expired={() => setState("expired")} />}
         {state === "changed" && <Link className="button button-primary button-wide" href="/workspace"><Check size={16} strokeWidth={1.5} aria-hidden="true" /> Sign in</Link>}
         {(state === "expired" || state === "invalid") && <Renew kind={type ?? "recovery"} />}
         {state !== "changed" && state !== "checking" && <p className="signin-switch"><Link className="text-link" href="/workspace">Back to sign in</Link></p>}
@@ -75,7 +76,9 @@ export function ConfirmLink() {
   </main>;
 }
 
-function NewPassword({ email, done, expired }: { email: string; done: () => void; expired: () => void }) {
+function NewPassword({ email, codeRequired, done, expired }: { email: string; codeRequired: boolean; done: () => void; expired: () => void }) {
+  const [needCode, setNeedCode] = useState(codeRequired);
+  const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [errors, setErrors] = useState<{ password?: string; confirm?: string }>({});
@@ -88,11 +91,19 @@ function NewPassword({ email, done, expired }: { email: string; done: () => void
     setErrors(found);
     if (found.password) return first.current?.focus();
     if (found.confirm) return second.current?.focus();
+    if (needCode && !/^[0-9]{6}$/.test(code)) { setNote("Enter the six-digit code from your authenticator app."); return; }
     setBusy(true);
     setNote("");
-    try { await api("account/password", { body: { password } }); done(); }
+    try {
+      // A reset link proves the email, not the authenticator, so an account with one confirms the code first.
+      if (needCode) await api("account/mfa/verify", { body: { code } });
+      await api("account/password", { body: { password } });
+      done();
+    }
     catch (error) {
-      if (error instanceof ApiError && error.code === "link_expired") expired();
+      if (error instanceof ApiError && error.code === "mfa_required") { setNeedCode(true); setNote("Enter the code from your authenticator app to finish the reset."); }
+      else if (error instanceof ApiError && error.code === "invalid_code") { setCode(""); setNote(error.message); }
+      else if (error instanceof ApiError && error.code === "link_expired") expired();
       else if (error instanceof ApiError && (error.code === "weak_password" || error.code === "same_password")) { setErrors({ password: error.message }); first.current?.focus(); }
       else setNote(error instanceof ApiError && error.status === 429 ? "Too many attempts. Wait a few minutes, then try again." : "Barya could not update your password. Try again.");
     } finally { setBusy(false); }
@@ -104,6 +115,9 @@ function NewPassword({ email, done, expired }: { email: string; done: () => void
       <PasswordField inputRef={first} label="New password" value={password} change={(value) => { setPassword(value); setErrors({ ...errors, password: undefined }); }}
         error={errors.password} autoComplete="new-password" rules describedBy="reset-checks" />
       <Checklist id="reset-checks" password={password} email={email} />
+      {needCode && <label className="field"><span className="field-label">Authenticator code</span>
+        <input className="code-input" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" maxLength={6} value={code}
+          onChange={(event) => setCode(event.target.value.replace(/[^0-9]/g, ""))} /></label>}
       <PasswordField inputRef={second} label="Confirm new password" value={confirm} change={(value) => { setConfirm(value); setErrors({ ...errors, confirm: undefined }); }}
         error={errors.confirm} autoComplete="new-password" />
       <button className="button button-primary button-wide" disabled={busy}>{busy ? "Updating password…" : "Update password"} <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" /></button>

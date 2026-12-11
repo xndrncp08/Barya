@@ -20,6 +20,25 @@ Barya connects work, pay, cash, plans and decisions in one versioned model. Shif
 
 [Feature parity](FEATURE_PARITY.md) maps each capability to its clients and checks.
 
+## Account security (2026-12-11)
+
+Two-step verification uses Supabase Auth TOTP factors on both clients.
+- **Enforcement:** once an account has a verified authenticator, the API admits it only at assurance level 2. Wallet data, enrollment, removal and password changes are refused below that level with 403 `mfa_required`. Sign-in, `/me`, the security summary, code verification, re-authentication and signing out stay open so a session can step up.
+- **Where factors are read:** hosted deployments read factors from `auth.mfa_factors` next to the session check, so local token verification makes no provider call. Without the database check, the API asks Supabase.
+- **Sign-in and recovery:** after a correct password, sign-in asks for the code. A page reload keeps the web on that step, and the offline wallet stays closed until the code is entered. A password reset also requires the code, because a reset link proves the email but not the authenticator.
+- **Recent sign-in:** adding or removing an authenticator, and changing a password while signed in, need a sign-in within 10 minutes. Re-authentication confirms the password (and code), returns a fresh session and ends the previous one. A password change ends every session.
+- **Security screens:** web (account menu → Security) and iOS (Settings → Security) cover password change, authenticator setup, backup authenticators, removal, recovery guidance, signing out other devices and signing out everywhere. Setup shows a QR code, a grouped setup key with copy, and an `otpauth` link; iOS draws the QR on the device and opens the link in Passwords. Code fields use one-time-code autofill.
+- **Limits:** code attempts are limited to 10 per user in five minutes.
+- **Password policy (NIST SP 800-63B rev. 4):** 15–72 characters with no character-class rules. The API rejects repeated or sequential runs, the most common long passwords, the email's name and "Barya", and the clients show the same checklist. Password managers and generated passwords work; iOS strong passwords pass. Hosted leaked-password screening is a DEPLOYMENT step.
+- **Autopilot:** the privacy note and the example rule wrap at every text size. The iOS audit no longer reports clipped text on Autopilot in light, dark or accessibility sizes. Two contrast findings remain at the largest size, both on elements under the floating tab bar when the snapshot is taken; other screens show the same pattern.
+
+Verification against a real local Supabase stack:
+- **Go:** a two-factor test covers enrollment with wrong and malformed codes, refusal of first-level sessions, a sign-in code step, expiry of a recent sign-in, re-authentication (wrong password, missing code, success) with the old session ended, removal, signing out others and everywhere, and a reset that still requires the code. The account lifecycle test and the race suite pass.
+- **Chromium:** the sign-up, reset and two-step journeys pass. The two-step journey covers a wrong code, a reload at the code step, refused wallet access before the code, removal with a wrong and then a right code, and signing out everywhere, with axe and a check that the QR image decodes.
+- **iOS:** the account-creation and two-step journeys pass, including a wrong code with its inline message and the Security status. Swift unit tests (74) pass.
+
+Limitations: no backup codes, because Supabase TOTP has none; the guidance recommends a second authenticator, and support handles lost authenticators. No WebAuthn or passkeys. Hosted settings, SMTP, leaked-password protection and the `auth.mfa_factors` grant are not configured, and nothing has been checked on a physical device.
+
 ## Design review (2026-12-11)
 
 Both clients were reviewed from rendered screens with repeatable tours. The web tour (`BARYA_TOUR=<dir>`, `tests/tour.spec.ts`) covers every workspace view at desktop and phone widths, in light and dark, with axe. The iOS tour (`testDesignTour` with `BARYA_TOUR`) covers 11 primary screens in light, dark and accessibility-extra-large text, with Xcode's accessibility audit on each.
