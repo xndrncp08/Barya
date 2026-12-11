@@ -68,12 +68,17 @@ test("creating an account validates inline, confirms by email and signs in", asy
   await expect(page.getByText(/Confirm your email address to finish signing in/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Send it again" })).toBeVisible();
 
+  // Opening the link alone spends nothing, as when a mail scanner fetches it; the person confirms with a press.
   await page.goto(confirm.path);
+  await expect(page.getByRole("heading", { name: "Confirm your email" })).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Confirm email address" }).click();
   await page.waitForURL("**/workspace");
   await expect(page.getByRole("heading", { name: "Set up your wallet" })).toBeVisible();
   expect(await axe(page)).toEqual([]);
   await shoot("first-run");
   await page.goto(confirm.path);
+  await page.getByRole("button", { name: "Confirm email address" }).click();
   await expect(page.getByRole("heading", { name: "This link has expired" })).toBeVisible();
   expect(page.url()).not.toContain("token_hash");
   expect(await axe(page)).toEqual([]);
@@ -91,6 +96,7 @@ test("a reset link sets a new password and retires the old one", async ({ page, 
   await page.getByRole("button", { name: "Create account" }).click();
   const confirm = await latestLink(email, "signup");
   await page.goto(confirm.path);
+  await page.getByRole("button", { name: "Confirm email address" }).click();
   await page.waitForURL("**/workspace");
   await context.clearCookies();
 
@@ -103,6 +109,7 @@ test("a reset link sets a new password and retires the old one", async ({ page, 
   const reset = await latestLink(email, "recovery", confirm.count);
 
   await page.goto(reset.path);
+  await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible();
   expect(await axe(page)).toEqual([]);
   await page.getByLabel("New password", { exact: true }).fill("weak");

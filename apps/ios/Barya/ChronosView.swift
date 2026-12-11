@@ -23,16 +23,18 @@ struct FutureWorkspace: View {
                 }
             }
         }
-        .navigationTitle(mode == .forecast ? "Future" : mode == .decisions ? "Decision Lab" : mode.rawValue)
+        .navigationTitle("Future")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Picker("Future view", selection: $mode) {
-                    ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .fixedSize()
+        // The four views share one full-width control under the bar, leaving the bar free for each view's actions.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Picker("Future view", selection: $mode) {
+                ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
             }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(.bar)
+            .sensoryFeedback(.selection, trigger: mode)
         }
     }
 }

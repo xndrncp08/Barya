@@ -412,6 +412,54 @@ final class WalletUITests: XCTestCase {
         throw URLError(.timedOut)
     }
 
+    /// A design review tour of every primary screen on the sample wallet. Run with BARYA_TOUR set; it keeps a screenshot
+    /// of each screen and records every accessibility audit issue instead of failing on the first.
+    @MainActor func testDesignTour() throws {
+        let env = ProcessInfo.processInfo.environment
+        let tag = try XCTUnwrapOrSkip(env["BARYA_TOUR"], "Set BARYA_TOUR to capture the design tour.")
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = try XCTUnwrap(env["BARYA_TEST_API_URL"])
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 20))
+        var issues: [String] = []
+        func visit(_ name: String) {
+            sleep(1)
+            keepScreenshot(of: app, named: "\(tag)-\(name)")
+            try? app.performAccessibilityAudit { issue in
+                let element = issue.element
+                issues.append("\(name): \(issue.auditType) · \(issue.compactDescription) · \(element?.label ?? "-") · \(element.map { "\($0.elementType.rawValue) \(Int($0.frame.minX)),\(Int($0.frame.minY)) \(Int($0.frame.width))x\(Int($0.frame.height)) \($0.identifier) \(String(describing: $0.value ?? ""))" } ?? "")")
+                return true
+            }
+        }
+        visit("today")
+        app.swipeUp()
+        visit("today-scrolled")
+        app.swipeDown()
+        app.buttons["inbox-row"].tap()
+        visit("inbox")
+        goBack(app)
+        app.buttons["Settings"].tap()
+        visit("settings")
+        goBack(app)
+        app.tabBars.buttons["Money"].tap()
+        visit("money")
+        app.navigationBars.buttons["Autopilot"].tap()
+        visit("autopilot")
+        goBack(app)
+        app.tabBars.buttons["Work"].tap()
+        visit("work")
+        app.tabBars.buttons["Future"].tap()
+        for mode in ["Forecast", "History", "Multiverse", "Decisions"] {
+            app.buttons[mode].tap()
+            visit(mode.lowercased())
+        }
+        let report = XCTAttachment(string: issues.joined(separator: "\n"))
+        report.name = "\(tag)-accessibility-audit"
+        report.lifetime = .keepAlways
+        add(report)
+    }
+
     @MainActor func testChronosAndReadOnlyComparisons() throws {
         let env = ProcessInfo.processInfo.environment
         let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API to run this test.")

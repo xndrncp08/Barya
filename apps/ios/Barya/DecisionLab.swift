@@ -174,6 +174,7 @@ struct DecisionLabView: View {
     @State private var savedCount = 0
     @State private var showQueue = false
     @State private var selectedDay: String?
+    @ScaledMetric(relativeTo: .subheadline) private var cardWidth: CGFloat = 150
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var today: String { ledgerDay(.now) }
@@ -255,10 +256,11 @@ struct DecisionLabView: View {
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Image(systemName: template.symbol).font(.title3).symbolEffect(.bounce, value: selected)
-                Text(template.title).font(.subheadline.weight(.semibold)).lineLimit(2, reservesSpace: true)
-                Text(template.blurb).font(.caption).foregroundStyle(BaryaTokens.muted).lineLimit(2, reservesSpace: true)
+                Text(template.title).font(.subheadline.weight(.semibold)).lineLimit(3, reservesSpace: true)
+                Text(template.blurb).font(.caption).foregroundStyle(BaryaTokens.muted).lineLimit(3, reservesSpace: true)
             }
-            .frame(width: 150, alignment: .leading)
+            // Cards widen with the text size so titles wrap instead of truncating.
+            .frame(width: min(cardWidth, 300), alignment: .leading)
             .padding(12)
             .background(BaryaTokens.surfaceRaised, in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(selected ? BaryaTokens.focus : BaryaTokens.border, lineWidth: selected ? 2 : 1))
@@ -400,7 +402,7 @@ struct DecisionLabView: View {
             let day = selectedDay ?? base.points.last?.date
             VStack(alignment: .leading, spacing: 6) {
                 if let day {
-                    Text(day).font(.caption.monospacedDigit()).foregroundStyle(BaryaTokens.muted)
+                    Text(displayDay(day)).font(.caption.monospacedDigit()).foregroundStyle(BaryaTokens.muted)
                     ForEach(Array(branches.enumerated()), id: \.offset) { index, branch in
                         if let point = branch.points.last(where: { $0.date <= day }) {
                             LabeledContent(names[index], value: Money.label(point.balance, currency: currency))

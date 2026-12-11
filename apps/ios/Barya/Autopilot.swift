@@ -258,6 +258,7 @@ struct AutopilotView: View {
                 Label("Autopilot never moves money and never creates ledger entries. Its actions are virtual: envelope allocations, categories and inbox messages. Enabled rules run after each sync while Barya is open, and each event runs a rule only once.",
                       systemImage: "lock.shield")
                     .font(.footnote).foregroundStyle(BaryaTokens.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .listRowBackground(Color.clear)
 

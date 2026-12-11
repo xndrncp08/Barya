@@ -130,7 +130,7 @@ paths:
   /v1/account/password:
     post:
       operationId: changePassword
-      description: Sets a new password for the signed-in or recovering user and signs out the account's other sessions.
+      description: Sets a new password for the signed-in or recovering user and ends every session of the account, including the caller's.
       requestBody:
         required: true
         content:

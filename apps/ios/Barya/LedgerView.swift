@@ -23,7 +23,7 @@ struct LedgerView: View {
         .navigationTitle("Money")
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Button("Autopilot", systemImage: "gearshape.2") { showAutopilot = true }.disabled(store.wallet == nil)
+                Button("Autopilot", systemImage: "flowchart") { showAutopilot = true }.disabled(store.wallet == nil)
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu {

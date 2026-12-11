@@ -131,6 +131,10 @@ func TestAccountLifecycleAgainstSupabase(t *testing.T) {
 	if status, _ := post("/v1/session", "", map[string]string{"email": email, "password": password}); status != http.StatusUnauthorized {
 		t.Fatalf("old password still works: %d", status)
 	}
+	// The recovery session itself ends with the reset.
+	if status, _ := post("/v1/account/password", resetToken, map[string]string{"password": "Another-orbit-2028"}); status != http.StatusUnauthorized {
+		t.Fatalf("the recovery session outlived the reset: %d", status)
+	}
 	if status, _ := post("/v1/session", "", map[string]string{"email": email, "password": next}); status != http.StatusOK {
 		t.Fatalf("new password: %d", status)
 	}

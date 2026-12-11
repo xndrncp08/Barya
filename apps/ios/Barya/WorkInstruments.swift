@@ -233,9 +233,8 @@ struct WorkSessionPanel: View {
                 // Bordered styles keep each button's tap its own inside a list row.
                 Button { starting = true } label: {
                     Label(scheduled == nil ? "Start work session" : "Start a different session", systemImage: "clock")
-                        .font(.headline).frame(maxWidth: .infinity, minHeight: 36)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(SecondaryAction())
                 .accessibilityIdentifier("start-session")
                 Text("Times paid minutes on this iPhone and shows them on the Lock Screen and in the Dynamic Island.")
                     .font(.caption).foregroundStyle(BaryaTokens.muted)

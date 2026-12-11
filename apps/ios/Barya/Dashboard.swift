@@ -26,10 +26,17 @@ struct Dashboard: View {
                     Pane { instrument(wallet, forecast) }
                     Pane { inboxRow }
                     Pane(spacing: 8) {
-                        HStack {
-                            InstrumentLabel("Trajectory").accessibilityAddTraits(.isHeader)
-                            Spacer()
-                            TrajectoryLegend()
+                        // The legend drops below the label when larger text leaves no room beside it.
+                        ViewThatFits(in: .horizontal) {
+                            HStack {
+                                InstrumentLabel("Trajectory").accessibilityAddTraits(.isHeader).fixedSize()
+                                Spacer()
+                                TrajectoryLegend().fixedSize()
+                            }
+                            VStack(alignment: .leading, spacing: 6) {
+                                InstrumentLabel("Trajectory").accessibilityAddTraits(.isHeader)
+                                TrajectoryLegend().fixedSize()
+                            }
                         }
                         TrajectoryChart(trajectory: Trajectory(history: wallet.cashHistory(in: selectedCurrency, days: 30),
                                                                forecast: forecast, code: selectedCurrency.rawValue))
@@ -212,12 +219,8 @@ struct Dashboard: View {
                 change(available, forecast)
                 Label(available.basisLabel, systemImage: "function")
                     .font(.footnote).foregroundStyle(BaryaTokens.muted)
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 6) { provenance(forecast) }
-                    VStack(alignment: .leading, spacing: 4) { provenance(forecast) }
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Ledger version \(forecast.walletVersion), calculation \(forecast.calculationVersion)")
+                provenance(forecast)
+                    .accessibilityLabel("Ledger version \(forecast.walletVersion), calculation \(forecast.calculationVersion)")
             }
         } else if let problem {
             Label(problem, systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(BaryaTokens.negative)
@@ -261,9 +264,10 @@ struct Dashboard: View {
         }
     }
 
+    /// Reproducibility metadata, kept to one quiet line so it never competes with the figure.
     @ViewBuilder private func provenance(_ forecast: Forecast) -> some View {
-        UnitTag("Ledger v\(forecast.walletVersion)")
-        UnitTag(forecast.calculationVersion)
+        Text("Ledger v\(forecast.walletVersion) · \(forecast.calculationVersion)")
+            .font(.caption.monospaced()).foregroundStyle(BaryaTokens.instrument)
     }
 
     @ViewBuilder private var currencyPicker: some View {

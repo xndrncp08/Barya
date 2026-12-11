@@ -130,7 +130,10 @@ struct SyncStatus: View {
         Button(action: action) {
             Label(label.text, systemImage: label.icon).font(.subheadline.weight(.semibold))
                 .foregroundStyle(label.color)
-                .padding(.vertical, 10).frame(minHeight: 44)
+                .fixedSize()
+                .padding(.vertical, 10).frame(minWidth: 44, minHeight: 44)
+                // A plain button only hits drawn pixels; the shape makes the whole 44-point frame tappable.
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityHint("Open synchronization details")

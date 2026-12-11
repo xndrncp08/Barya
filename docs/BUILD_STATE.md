@@ -20,6 +20,35 @@ Barya connects work, pay, cash, plans and decisions in one versioned model. Shif
 
 [Feature parity](FEATURE_PARITY.md) maps each capability to its clients and checks.
 
+## Design review (2026-12-11)
+
+Both clients were reviewed from rendered screens with repeatable tours. The web tour (`BARYA_TOUR=<dir>`, `tests/tour.spec.ts`) covers every workspace view at desktop and phone widths, in light and dark, with axe. The iOS tour (`testDesignTour` with `BARYA_TOUR`) covers 11 primary screens in light, dark and accessibility-extra-large text, with Xcode's accessibility audit on each.
+
+- **Web:**
+  - Chart lines are clipped to the plot, so projections no longer spill past the panel at phone width (Multiverse, Decision Lab).
+  - "Data table" under every chart is now a recognizable disclosure with a caret, hover and focus states.
+  - Every view stays axe-clean with no horizontal overflow at 390 px.
+- **iOS:**
+  - Future uses a plain title with a full-width segmented control under the bar on bar material. The four views no longer crowd the navigation bar or collide with its actions.
+  - Today's hero replaces the two bordered engineering tags with one quiet provenance line.
+  - "Start work session" uses the outlined secondary style with full-contrast text.
+  - Money's Autopilot button uses the workflow symbol instead of a second gear.
+  - The shared sync status has a real 44-point target and no longer clips.
+  - The trajectory legend stacks under its label at large sizes, and Decision Lab's template cards widen with text size instead of truncating.
+  - The Decision Lab chart reads its date in the person's format.
+- **Authentication hardening:**
+  - Email links are now spent only when the person presses **Confirm email address** or **Continue**, because some mail scanners run page scripts.
+  - A password reset ends every session of the account, including the recovery session.
+  - The Supabase lifecycle test and both browser journeys cover these.
+
+Verification: the full Chromium suite passed 23/23, with the auth journeys run separately against local Supabase. Go race tests and the Supabase lifecycle test passed. 74 Swift unit tests passed, along with the Home, Chronos, Work, work-session and privacy UI tests and all three iOS tours.
+
+Remaining audit findings:
+- Most iOS "contrast failed" items sit under the floating tab bar, where the audit reads text through the glass material. Token colours themselves are verified at 4.5:1.
+- The audit still predicts Dynamic Type truncation on Work's pay-period track and stats at default size; those layouts reflow at accessibility sizes.
+- The Autopilot note is still flagged as clipped, and the system segmented control stays compact at the largest sizes.
+- Not done yet: a manual VoiceOver pass and checks on a physical device.
+
 ## Self-service authentication (2026-12-11)
 
 People can now create an account, confirm their email, sign in and reset a forgotten password on web and iOS. Every check runs again on the server.

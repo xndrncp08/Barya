@@ -146,7 +146,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Sets a new password for the signed-in or recovering user and signs out the account's other sessions. */
+        /** @description Sets a new password for the signed-in or recovering user and ends every session of the account, including the caller's. */
         post: operations["changePassword"];
         delete?: never;
         options?: never;

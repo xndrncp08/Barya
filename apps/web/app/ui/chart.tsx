@@ -67,6 +67,7 @@ export function ChartFrame({ label, dates, series, markers = [], currency, index
 }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const pattern = useId();
+  const plot = useId();
   const [tableOpen, setTableOpen] = useState(false);
   const narrow = width < 600;
   const h = narrow ? compactHeight : height;
@@ -119,18 +120,20 @@ export function ChartFrame({ label, dates, series, markers = [], currency, index
       onPointerDown={(event: PointerEvent) => { event.currentTarget.setPointerCapture(event.pointerId); at(event.clientX); }}
       onPointerMove={(event: PointerEvent) => { if (event.buttons) at(event.clientX); }}>
       <svg viewBox={`0 0 ${width} ${h}`} style={{ width: "100%", height: h }} aria-hidden="true">
-        <defs><pattern id={pattern} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0,0V6" className="hatch" /></pattern></defs>
+        <defs><pattern id={pattern} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0,0V6" className="hatch" /></pattern>
+          {/* Lines stay inside the plot even when a series runs past the date axis. */}
+          <clipPath id={plot}><rect x={inset} y={0} width={Math.max(0, width - inset)} height={h} /></clipPath></defs>
         {min < 0n && <rect className="shortfall" x={inset} y={zero} width={width - inset} height={Math.max(0, bottom - zero)} fill={`url(#${pattern})`} />}
         {ticks.map((tick) => <g key={String(tick)} className={tick === 0n ? "grid zero" : "grid"}>
           <path d={`M${inset},${y(tick).toFixed(1)}H${width}`} />
           <text x={inset - 8} y={y(tick) + 4} textAnchor="end">{compactMoney(tick, currency)}</text>
         </g>)}
         {today !== undefined && <g className="today-rule"><path d={`M${x(today)},${top - 6}V${bottom}`} />{annotation?.index !== today && <text x={x(today) + 5} y={top - 8}>Today</text>}</g>}
-        {series.map((item) => {
+        <g clipPath={`url(#${plot})`}>{series.map((item) => {
           const d = linePath(item.values, x, y);
           return d && <path key={item.id} className={`ln ln-${item.line} tone-${item.tone ?? "text"}`} d={d}
             style={{ d: `path("${d}")`, ...(item.dash ? { strokeDasharray: item.dash } : {}) } as React.CSSProperties} />;
-        })}
+        })}</g>
         {lane > 0 && <path className="lane" d={`M${inset},${bottom + 0.5}H${width}`} />}
         {shown.map((marker) => <g key={marker.index}><Marker mark={marker.mark} basis={marker.basis} cx={x(marker.index)} cy={bottom + 11} small={false} />
           {marker.count > 1 && <text className="mk-count" x={x(marker.index) + 6} y={bottom + 22}>{marker.count}</text>}</g>)}

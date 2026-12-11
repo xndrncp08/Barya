@@ -537,7 +537,7 @@ struct Mutation: Codable, Equatable, Identifiable {
             case .scenario: "point.3.connected.trianglepath.dotted"
             case .alert: "tray"
             case .preferences: "slider.horizontal.3"
-            case .automation: "gearshape.2"
+            case .automation: "flowchart"
             case .retire: "trash"
             }
         }

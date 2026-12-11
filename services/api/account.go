@@ -176,7 +176,8 @@ func (a authenticator) verify(ctx context.Context, input verifyRequest, clientIP
 	return verified{session: current, Recovery: input.Type == "recovery"}, err
 }
 
-// changePassword sets a new password for the token's user and signs out the account's other sessions.
+// changePassword sets a new password for the token's user and ends every session, the caller's included, so a
+// recovery session cannot outlive the reset and a stolen session cannot survive it.
 func (a authenticator) changePassword(ctx context.Context, header, password string) error {
 	if a.demoKey != "" {
 		return errAuthUnavailable
@@ -188,8 +189,8 @@ func (a authenticator) changePassword(ctx context.Context, header, password stri
 	if err := a.call(ctx, http.MethodPut, "/user", token, "", map[string]string{"password": password}, &struct{}{}); err != nil {
 		return err
 	}
-	// The password already changed; failing to end other sessions is reported but does not undo it.
-	if err := a.call(ctx, http.MethodPost, "/logout?scope=others", token, "", nil, nil); err != nil && !errors.Is(err, errUnauthorized) {
+	// The password already changed; failing to end sessions is reported but does not undo it.
+	if err := a.call(ctx, http.MethodPost, "/logout?scope=global", token, "", nil, nil); err != nil && !errors.Is(err, errUnauthorized) {
 		return errAuthUnavailable
 	}
 	return nil

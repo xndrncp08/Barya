@@ -2,30 +2,31 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowRight, Check } from "lucide-react";
 import { ApiError, api } from "@/lib/model";
 import { emailProblem, passwordProblem } from "@/lib/auth";
 import { OrbitMark, Wordmark } from "../../ui/orbit";
 import { CheckEmail, Checklist, EmailField, PasswordField } from "../../workspace/signin";
 
-type State = "checking" | "recovery" | "changed" | "expired" | "invalid" | "failed";
+type State = "ready" | "checking" | "recovery" | "changed" | "expired" | "invalid" | "failed";
 
 /**
- * Completes an email link. Verification runs only from this page's script after it loads, so link scanners
- * that merely fetch the URL cannot spend the one-time token.
+ * Completes an email link. The one-time token is spent only when the person presses the button: mail scanners
+ * fetch links and some run their scripts, but none press buttons, so a scan cannot use up the link.
  */
 export function ConfirmLink() {
   const params = useSearchParams();
   const tokenHash = params.get("token_hash") ?? "";
   const type = params.get("type") === "recovery" ? "recovery" : params.get("type") === "signup" ? "signup" : undefined;
-  const [state, setState] = useState<State>(tokenHash && type ? "checking" : "invalid");
+  const [state, setState] = useState<State>(tokenHash && type ? "ready" : "invalid");
   const [email, setEmail] = useState("");
   const started = useRef(false);
 
-  useEffect(() => {
+  function verify() {
     if (started.current || !tokenHash || !type) return;
     started.current = true;
+    setState("checking");
     // Once the token is spent or refused, keep it out of history and bookmarks; a network failure keeps it for a reload.
     const forget = () => window.history.replaceState(null, "", "/auth/confirm");
     api<{ recovery: boolean; email?: string }>("account/verify", { body: { tokenHash, type } })
@@ -37,17 +38,20 @@ export function ConfirmLink() {
       .catch((error) => {
         const expired = error instanceof ApiError && (error.code === "link_expired" || error.status === 410);
         if (expired) forget();
+        if (!expired) started.current = false;
         setState(expired ? "expired" : "failed");
       });
-  }, [tokenHash, type]);
+  }
 
   const copy: Record<State, [string, string]> = {
+    ready: type === "recovery" ? ["Reset your password", "Continue to choose a new password for your Barya account."]
+      : ["Confirm your email", "Confirm this address to finish creating your Barya account."],
     checking: [type === "recovery" ? "Checking your reset link" : "Confirming your email", "One moment."],
     recovery: ["Choose a new password", "This signs out your other devices. You then sign in with the new password."],
     changed: ["Password updated", "Sign in with your new password. Your other devices were signed out."],
     expired: ["This link has expired", "Links work once and for one hour. Request a new one below."],
     invalid: ["This link is incomplete", "Open the latest email from Barya, or request a new link."],
-    failed: ["We couldn't check this link", "Barya could not reach the sign-in service. Reload the page to try again."],
+    failed: ["We couldn't check this link", "Barya could not reach the sign-in service. Try again in a moment."],
   };
   const [title, lede] = copy[state];
 
@@ -60,6 +64,8 @@ export function ConfirmLink() {
         <OrbitMark size={56} reveal={state === "checking"} />
         <h1 id="confirm-heading">{title}</h1>
         <p className="signin-lede" role="status">{lede}</p>
+        {(state === "ready" || state === "failed") && <button className="button button-primary button-wide" onClick={verify}>
+          {type === "recovery" ? "Continue" : "Confirm email address"} <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" /></button>}
         {state === "recovery" && <NewPassword email={email} done={() => setState("changed")} expired={() => setState("expired")} />}
         {state === "changed" && <Link className="button button-primary button-wide" href="/workspace"><Check size={16} strokeWidth={1.5} aria-hidden="true" /> Sign in</Link>}
         {(state === "expired" || state === "invalid") && <Renew kind={type ?? "recovery"} />}
