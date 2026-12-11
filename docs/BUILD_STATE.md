@@ -20,6 +20,20 @@ Barya connects work, pay, cash, plans and decisions in one versioned model. Shif
 
 [Feature parity](FEATURE_PARITY.md) maps each capability to its clients and checks.
 
+## Native Autopilot (2026-12-11)
+
+Money → Autopilot (`barya://money/autopilot`) creates and edits rules in the web's terms: a trigger (with days or a threshold), up to eight conditions, up to eight virtual actions, and whether to include events already in the ledger. Each rule reads as the same sentence the web shows. A rule must be previewed before it is enabled. The preview is a dry run of that rule and writes nothing. "Enable and run" holds foreground runs on the device, syncs the change and runs the rule once. Rules can also be turned off, run with "Run now", and checked against envelopes and history. Like the web, iOS runs enabled rules shortly after each synced revision while it is active.
+
+Rule changes are `automation` mutations on the encrypted offline queue, and queued edits show before they sync. The last dry run is kept in the encrypted wallet cache. Previews and runs need a connection, and rejected changes use the queue review. There is no delete, because the web has none; turning a rule off is the equivalent.
+
+The paired run (`scripts/verify-cross-device.sh <simulator-udid> autopilot` inside `scripts/with-local-wallet.sh`) passed 73/73 native tests.
+- iOS built a rule for an income of $1,234.55, previewed one run, and enabled and ran it.
+- The browser recomputed the allocation from the ledger entry: 10%, rounded half up, is $123.46. It matched the run record and the Savings envelope.
+- Three more real runs, two for all rules and one for the rule alone, added no runs and left the envelope unchanged. Ledger entries and balances never changed.
+- The browser then renamed the rule and turned it off, and iOS showed both. The browser's open copy had not yet caught up to the server-authored run revision, so its first save went through the existing conflict review before applying. The server version did not move in between.
+
+The Money ledger UI test also passed with the new toolbar button.
+
 ## Native Financial Inbox (2026-12-10)
 
 Today shows an Inbox row with Sentinel's count and summary. It opens the Inbox, which also has a deep link (`barya://today/inbox`). The Inbox groups open findings by severity, and each finding expands to show why it matters, its impact, confidence, limitations and evidence records. Server actions route to Work, Future or Money. Swipe to dismiss or snooze, and to resolve where the finding offers it. Dismissed and snoozed findings can be reopened. Filters select severity, paycheques or bills. Paycheques with candidate deposits reuse the Review paycheques confirm, reject and undo controls. Bills due this week, Autopilot messages and Sentinel settings (rules and the low-cash threshold) complete the screen.
@@ -83,7 +97,7 @@ Method: a Node client on loopback, 20 warm-ups, then 120 sequential requests, wi
 ## Next implementation
 
 1. Verify on a physical iPhone: Live Activities and the Dynamic Island, widget refresh, App Intents through Siri and Shortcuts, EventKit permissions and the Share Extension.
-2. iOS parity for scenario promotion and Autopilot.
+2. iOS parity for scenario promotion.
 3. Hosted staging: a Supabase project with IP forwarding enabled, Render and Vercel with `BARYA_PROXY_SECRET`, and measured hosted latency.
 4. Savings goals (Sentinel's goal rule and scenario goal dates depend on them), transaction categories in the ledger views, and Replay or Wrapped built on verified history.
 

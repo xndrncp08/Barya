@@ -13,6 +13,9 @@ final class WalletStore {
 
     private(set) var local = LocalWallet()
     private(set) var inboxProblem: String?
+    private(set) var autopilotProblem: String?
+    /// A rule being enabled on this device; foreground runs wait so its first run is the one the person asked for.
+    var autopilotHold: UUID?
     private(set) var session: Session?
     private(set) var connection = Connection.connecting
     private(set) var syncing = false
@@ -195,6 +198,34 @@ final class WalletStore {
 
     func decide(_ request: DecisionRequest) async throws -> DecisionResult {
         try await authorizedPreview { api, token in try await api.decide(request, token: token) }
+    }
+
+    /// Evaluates Autopilot. A dry run writes nothing; a real run records virtual allocations and never touches the ledger.
+    func autopilot(dryRun: Bool, only: UUID? = nil) async throws -> AutopilotResult {
+        try await authorizedPreview { api, token in
+            try await api.autopilot(AutopilotRequest(anchorDate: ledgerDay(.now), dryRun: dryRun, automationId: only), token: token)
+        }
+    }
+
+    /// Reads rules, history and envelopes once per wallet version and keeps them in the encrypted cache.
+    func refreshAutopilot(force: Bool = false) async {
+        guard let version = wallet?.version, connection == .current else { return }
+        if !force, let cached = local.autopilot, cached.walletVersion >= version { return }
+        do {
+            let result = try await autopilot(dryRun: true)
+            var next = local
+            next.autopilot = result
+            try persist(next)
+            autopilotProblem = nil
+        } catch {
+            if !Task.isCancelled { autopilotProblem = error.localizedDescription }
+        }
+    }
+
+    /// Runs enabled rules after a synced revision while Barya is open, as the web does. Each (rule, event) pair runs once on the server.
+    func runAutopilotInForeground() async {
+        guard wallet != nil, connection == .current, local.queue.isEmpty, autopilotHold == nil else { return }
+        _ = try? await autopilot(dryRun: false)
     }
 
     /// Reads Sentinel's inbox once per wallet version and day, and keeps it in the encrypted cache for offline reading.

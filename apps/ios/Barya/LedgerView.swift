@@ -6,6 +6,7 @@ struct LedgerView: View {
     let store: WalletStore
     let showQueue: () -> Void
     let edit: (Mutation.Kind) -> Void
+    @Binding var showAutopilot: Bool
     @State private var search = ""
     @State private var reversing: Entry?
     @State private var feedback = 0
@@ -21,6 +22,9 @@ struct LedgerView: View {
         }
         .navigationTitle("Money")
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Autopilot", systemImage: "gearshape.2") { showAutopilot = true }.disabled(store.wallet == nil)
+            }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     IfWalletActions(wallet: store.wallet, edit: edit)
@@ -32,6 +36,7 @@ struct LedgerView: View {
             }
         }
         .refreshable { await store.sync() }
+        .navigationDestination(isPresented: $showAutopilot) { AutopilotView(store: store) }
         .confirmationDialog("Reverse this entry?", isPresented: Binding(get: { reversing != nil }, set: { if !$0 { reversing = nil } }),
                             titleVisibility: .visible, presenting: reversing) { entry in
             Button("Queue reversal", role: .destructive) { reverse(entry) }

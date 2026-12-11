@@ -499,7 +499,7 @@ enum Money {
 
 struct Mutation: Codable, Equatable, Identifiable {
     enum Kind: String, Codable, CaseIterable, Identifiable {
-        case account, expense, income, transfer, reverse, employment, shift, obligation, earning, reconciliation, statement, scenario, alert, preferences, retire
+        case account, expense, income, transfer, reverse, employment, shift, obligation, earning, reconciliation, statement, scenario, alert, preferences, automation, retire
         var id: Self { self }
         var title: String {
             switch self {
@@ -517,6 +517,7 @@ struct Mutation: Codable, Equatable, Identifiable {
             case .scenario: "Save scenario"
             case .alert: "Inbox decision"
             case .preferences: "Sentinel settings"
+            case .automation: "Autopilot rule"
             case .retire: "Remove plan"
             }
         }
@@ -536,6 +537,7 @@ struct Mutation: Codable, Equatable, Identifiable {
             case .scenario: "point.3.connected.trianglepath.dotted"
             case .alert: "tray"
             case .preferences: "slider.horizontal.3"
+            case .automation: "gearshape.2"
             case .retire: "trash"
             }
         }
@@ -563,8 +565,9 @@ struct Mutation: Codable, Equatable, Identifiable {
     var retire: Retirement?
     var alert: AlertDecision?
     var preferences: SentinelPreferences?
+    var automation: Automation?
 
-    var title: String { scenario?.name ?? name ?? description ?? employment?.name ?? obligation?.name ?? kind.title }
+    var title: String { scenario?.name ?? automation?.name ?? name ?? description ?? employment?.name ?? obligation?.name ?? kind.title }
 
     struct Retirement: Codable, Equatable {
         enum Kind: String, Codable { case employment, shift, obligation, earning, reconciliation, statement }
@@ -597,6 +600,8 @@ struct LocalWallet: Codable, Equatable {
     var queue: [QueueItem] = []
     /// The last Sentinel inbox read, so findings stay readable offline.
     var inbox: Inbox?
+    /// The last Autopilot dry run: rules, history and envelopes, readable offline.
+    var autopilot: AutopilotResult?
 
     mutating func enqueue(_ mutation: Mutation) -> Bool {
         guard let wallet else { return false }
@@ -646,6 +651,7 @@ extension LocalWallet {
     var effectiveShifts: [Shift] { effective(wallet?.plans.shifts ?? [], .shift) { $0.shifts ?? [] } }
     var effectiveEarnings: [Earning] { effective(wallet?.plans.earnings ?? [], .earning) { $0.earning.map { [$0] } ?? [] } }
     var effectiveLinks: [PaychequeLink] { effective(wallet?.plans.links ?? [], .reconciliation) { $0.reconciliation.map { [$0] } ?? [] } }
+    var effectiveRules: [Automation] { effective(autopilot?.rules ?? [], nil) { $0.automation.map { [$0] } ?? [] } }
     var effectiveStatements: [PayStatement] { effective(wallet?.plans.statements ?? [], .statement) { $0.statement.map { [$0] } ?? [] } }
 
     /// Records with a draft still waiting to sync.

@@ -140,6 +140,10 @@ struct API {
         try await call("v1/decisions/evaluate", token: token, body: request)
     }
 
+    func autopilot(_ request: AutopilotRequest, token: String) async throws -> AutopilotResult {
+        try await call("v1/autopilot/run", token: token, body: request)
+    }
+
     func inbox(_ request: ReviewRequest, token: String) async throws -> Inbox {
         try await call("v1/inbox", token: token, body: request)
     }

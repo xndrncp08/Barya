@@ -11,6 +11,7 @@ struct WalletTabs: View {
     @State private var futureMode = FutureWorkspace.Mode.forecast
     @State private var workRoute: WorkRoute?
     @State private var showInbox = false
+    @State private var showAutopilot = false
     @Environment(\.scenePhase) private var phase
 
     enum Tab: String { case home, money, work, future }
@@ -32,7 +33,7 @@ struct WalletTabs: View {
             }
             .tabItem { Label("Home", systemImage: "house") }.tag(Tab.home)
             NavigationStack {
-                LedgerView(store: store, showQueue: { showQueue = true }, edit: open)
+                LedgerView(store: store, showQueue: { showQueue = true }, edit: open, showAutopilot: $showAutopilot)
             }
             .tabItem { Label("Money", systemImage: "list.bullet.rectangle") }.tag(Tab.money)
             NavigationStack { WorkView(store: store, route: $workRoute) }
@@ -40,11 +41,20 @@ struct WalletTabs: View {
             NavigationStack { FutureWorkspace(store: store, mode: $futureMode) }
                 .tabItem { Label("Future", systemImage: "chart.line.uptrend.xyaxis") }.tag(Tab.future)
         }
+        // Enabled Autopilot rules run shortly after each synced revision while Barya is active, as on the web.
+        .task(id: AutopilotTick(version: store.wallet?.version, active: phase == .active)) {
+            guard phase == .active else { return }
+            try? await Task.sleep(for: .milliseconds(2500))
+            if !Task.isCancelled { await store.runAutopilotInForeground() }
+        }
         .onOpenURL { url in
             guard url.scheme == "barya" else { return }
             if url.host == "today", url.path == "/inbox" {
                 showInbox = true
                 selection = .home
+            } else if url.host == "money", url.path == "/autopilot" {
+                showAutopilot = true
+                selection = .money
             } else if url.host == "future", let mode = ["/multiverse": FutureWorkspace.Mode.multiverse, "/decisions": .decisions][url.path] {
                 futureMode = mode
                 selection = .future
@@ -77,6 +87,8 @@ struct WalletTabs: View {
         selection = .work
         workRoute = .statement(file)
     }
+
+    private struct AutopilotTick: Equatable { let version: Int?; let active: Bool }
 
     /// Follows an Inbox action into the workspace that can act on it.
     private func go(_ destination: InboxDestination) {

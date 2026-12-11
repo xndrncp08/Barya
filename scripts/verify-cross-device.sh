@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 
-if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || { [ "${2:-scenarios}" != scenarios ] && [ "$2" != decisions ] && [ "$2" != inbox ]; }; then
-    echo "Usage: scripts/with-local-wallet.sh $0 simulator-udid [scenarios|decisions|inbox]" >&2
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || { [ "${2:-scenarios}" != scenarios ] && [ "$2" != decisions ] && [ "$2" != inbox ] && [ "$2" != autopilot ]; }; then
+    echo "Usage: scripts/with-local-wallet.sh $0 simulator-udid [scenarios|decisions|inbox|autopilot]" >&2
     exit 2
 fi
 : "${BARYA_API_URL:?Use scripts/with-local-wallet.sh}"
@@ -101,6 +101,8 @@ elif [ "$BARYA_PAIR_MODE" = decisions ]; then
     set -- -only-testing:BaryaTests -only-testing:BaryaUITests/WalletUITests/testDecisionLabRoundTrip
 elif [ "$BARYA_PAIR_MODE" = inbox ]; then
     set -- -only-testing:BaryaTests -only-testing:BaryaUITests/WalletUITests/testInboxRoundTrip
+elif [ "$BARYA_PAIR_MODE" = autopilot ]; then
+    set -- -only-testing:BaryaTests -only-testing:BaryaUITests/WalletUITests/testAutopilotRoundTrip
 fi
 xcodebuild "$@" -xctestrun "$run_file" -destination "$destination" -parallel-testing-enabled NO \
     -resultBundlePath "$report/Simulator.xcresult" -quiet test-without-building

@@ -622,3 +622,64 @@ struct InboxTests {
         #expect(inboxSummary(LocalWallet(), offline: true) == "Reconnect to see Sentinel findings.")
     }
 }
+
+struct AutopilotTests {
+    private let body = """
+    {"walletVersion": 9, "calculationVersion": "autopilot-v1", "dryRun": true, "runs": null, "envelopes": [{"name": "Savings", "amount": "123.46"}],
+     "history": [{"id": "1d9a0b8e-0000-4000-8000-000000000001", "automationId": "5b1f7d10-6a4e-4f7a-9d0b-6c2d3e4f5a6b", "automation": "Payday savings",
+                  "triggerKey": "transaction_recorded:e1", "trigger": "Bonus", "status": "succeeded", "revision": 8,
+                  "records": [{"kind": "allocation", "envelope": "Savings", "amount": "123.46", "detail": "Set aside from Bonus"}]}],
+     "rules": [{"id": "5b1f7d10-6a4e-4f7a-9d0b-6c2d3e4f5a6b", "name": "Payday savings", "enabled": true, "since": 0,
+                "trigger": {"kind": "transaction_recorded"}, "conditions": null,
+                "actions": [{"kind": "allocate", "envelope": "Savings", "mode": "percent", "amount": "10"}, {"kind": "summary"}]}]}
+    """
+
+    @Test func describesRulesInTheWebWording() {
+        var rule = Automation(name: "Payday savings", actions: [.init(envelope: "Savings")])
+        #expect(rule.sentence == "When a paycheque is confirmed, set aside 10% in Savings.")
+        rule.trigger = .init(kind: .billUpcoming, days: 5)
+        rule.conditions = [.init(field: .description, op: .contains, value: "Rent")]
+        rule.actions.append(.blank(.reserveBills))
+        rule.actions.append(Automation.Action(kind: .notify, envelope: nil, mode: nil, amount: nil, title: "Bills soon"))
+        #expect(rule.sentence == "When a bill is coming up within 5 days, if description contains “Rent”, set aside 10% in Savings, then reserve bills due within 14 days, then notify: Bills soon.")
+    }
+
+    @Test func decodesResultsAndCachesThemWithQueuedRulesApplied() throws {
+        let result = try JSONDecoder().decode(AutopilotResult.self, from: Data(body.utf8))
+        #expect(result.runs.isEmpty && result.history.first?.records.first?.amount == "123.46")
+        let rule = try #require(result.rules.first)
+        #expect(rule.conditions.isEmpty && rule.since == 0 && rule.actions.map(\.kind) == [.allocate, .summary] && rule.actions[1].envelope == nil)
+        var local = LocalWallet(wallet: Wallet(version: 9, accounts: [], entries: []))
+        local.autopilot = result
+        var off = rule
+        off.enabled = false
+        let added = Automation(name: "Rent watch", since: 9)
+        #expect(local.enqueue(Mutation(kind: .automation, automation: off)) && local.enqueue(Mutation(kind: .automation, automation: added)))
+        let restored = try JSONDecoder().decode(LocalWallet.self, from: JSONEncoder().encode(local))
+        #expect(restored.autopilot == result)
+        #expect(restored.effectiveRules == [off, added] && restored.autopilot?.rules == [rule])
+        let wire = try JSONSerialization.jsonObject(with: JSONEncoder().encode(local.queue[0].mutation)) as! [String: Any]
+        let automation = try #require(wire["automation"] as? [String: Any])
+        #expect(wire["kind"] as? String == "automation" && automation["enabled"] as? Bool == false && automation["since"] as? Int == 0)
+        #expect((automation["trigger"] as? [String: Any])?["kind"] as? String == "transaction_recorded")
+        #expect((automation["actions"] as? [[String: Any]])?.last?.keys.sorted() == ["kind"])
+        let request = try JSONSerialization.jsonObject(with: JSONEncoder().encode(AutopilotRequest(anchorDate: "2026-12-10", dryRun: true))) as! [String: Any]
+        #expect(request.keys.sorted() == ["anchorDate", "dryRun"])
+    }
+
+    @Test func normalizesAmountsAndRejectsIncompleteRules() {
+        var rule = Automation(name: "  ", actions: [.init(envelope: " Savings ", amount: "12.50")])
+        #expect(rule.normalize() == "Enter a rule name of up to 80 characters.")
+        rule.name = "Split"
+        rule.trigger = .init(kind: .balanceBelow, threshold: "500.00")
+        rule.conditions = [.init(field: .amount, op: .gt, value: "100.00")]
+        #expect(rule.normalize() == nil)
+        #expect(rule.trigger.threshold == "500" && rule.conditions[0].value == "100" && rule.actions[0].envelope == "Savings" && rule.actions[0].amount == "12.5")
+        rule.actions[0].amount = "120"
+        #expect(rule.normalize() == "Each allocation needs an envelope and an amount, or a percent up to 100.")
+        rule.actions[0].mode = .fixed
+        #expect(rule.normalize() == nil)
+        rule.actions = [.blank(.categorize)]
+        #expect(rule.normalize() == "Enter a category of up to 40 characters.")
+    }
+}

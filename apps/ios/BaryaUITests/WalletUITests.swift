@@ -214,6 +214,55 @@ final class WalletUITests: XCTestCase {
         add(shot)
     }
 
+    @MainActor func testAutopilotRoundTrip() throws {
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(env["BARYA_PAIR_MODE"] == "autopilot", "Run the paired browser and simulator Autopilot test.")
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = try XCTUnwrap(env["BARYA_TEST_API_URL"])
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Money"].tap()
+        app.navigationBars.buttons["Autopilot"].tap()
+        let newRule = app.navigationBars.buttons["New rule"]
+        XCTAssertTrue(newRule.waitForExistence(timeout: 20), app.debugDescription)
+        newRule.tap()
+
+        app.textFields["Rule name"].tap()
+        app.textFields["Rule name"].typeText("Pair savings")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Trigger'")).firstMatch.tap()
+        app.buttons["A transaction is recorded"].tap()
+        app.switches["Include events already in my ledger"].coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        app.buttons["Add condition"].tap()
+        app.textFields["Value"].tap()
+        app.textFields["Value"].typeText("Pair bonus")
+        let envelope = app.textFields["Envelope"]
+        for _ in 0..<3 where !envelope.isHittable { app.swipeUp() }
+        envelope.tap()
+        envelope.typeText("Savings")
+        app.buttons["Save rule"].tap()
+
+        let preview = app.buttons["Preview"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 30), app.debugDescription)
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: preview)
+        waitForExpectations(timeout: 30)
+        preview.tap()
+        XCTAssertTrue(app.staticTexts["If you enable this rule, it runs 1 time now:"].waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Savings: ' AND label CONTAINS '123.46'")).firstMatch.exists, app.debugDescription)
+        app.buttons["Enable and run"].tap()
+        XCTAssertTrue(app.staticTexts["Autopilot ran 1 time at ledger version"].exists
+                      || app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Autopilot ran 1 time'")).firstMatch.waitForExistence(timeout: 30), app.debugDescription)
+
+        // The browser checks the allocation, reruns Autopilot, then renames the rule and turns it off.
+        let renamed = app.staticTexts["Pair savings web"]
+        XCTAssertTrue(renamed.waitForExistence(timeout: 180), app.debugDescription)
+        XCTAssertTrue(app.buttons["Preview"].waitForExistence(timeout: 30), app.debugDescription)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "autopilot-round-trip"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     @MainActor func testChronosAndReadOnlyComparisons() throws {
         let env = ProcessInfo.processInfo.environment
         let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API to run this test.")

@@ -9,20 +9,13 @@ struct Inbox: Codable, Equatable {
     let paycheques: [PaychequeReview.Item]
     let bills: [Bill]
     let preferences: SentinelPreferences
-    var automations: [Message]?
+    var automations: [AutopilotRecord]?
 
     struct Bill: Codable, Equatable {
         let id: UUID
         let date: String
         let description: String
         let amount: String
-    }
-
-    struct Message: Codable, Equatable {
-        let kind: String
-        var title: String?
-        var detail: String?
-        var notify: Bool?
     }
 }
 
