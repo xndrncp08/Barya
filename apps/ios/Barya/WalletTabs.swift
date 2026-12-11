@@ -10,6 +10,7 @@ struct WalletTabs: View {
     @State private var feedback = 0
     @State private var futureMode = FutureWorkspace.Mode.forecast
     @State private var workRoute: WorkRoute?
+    @State private var showInbox = false
     @Environment(\.scenePhase) private var phase
 
     enum Tab: String { case home, money, work, future }
@@ -26,7 +27,8 @@ struct WalletTabs: View {
         TabView(selection: $selection) {
             NavigationStack {
                 Dashboard(store: store, showWallet: { selection = .money }, showQueue: { showQueue = true }, edit: open,
-                          settings: SettingsView(store: store, deviceLockEnabled: $deviceLockEnabled, showQueue: { showQueue = true }))
+                          settings: SettingsView(store: store, deviceLockEnabled: $deviceLockEnabled, showQueue: { showQueue = true }),
+                          showInbox: $showInbox, go: go)
             }
             .tabItem { Label("Home", systemImage: "house") }.tag(Tab.home)
             NavigationStack {
@@ -39,10 +41,14 @@ struct WalletTabs: View {
                 .tabItem { Label("Future", systemImage: "chart.line.uptrend.xyaxis") }.tag(Tab.future)
         }
         .onOpenURL { url in
-            guard url.scheme == "barya", url.host == "future",
-                  let mode = ["/multiverse": FutureWorkspace.Mode.multiverse, "/decisions": .decisions][url.path] else { return }
-            futureMode = mode
-            selection = .future
+            guard url.scheme == "barya" else { return }
+            if url.host == "today", url.path == "/inbox" {
+                showInbox = true
+                selection = .home
+            } else if url.host == "future", let mode = ["/multiverse": FutureWorkspace.Mode.multiverse, "/decisions": .decisions][url.path] {
+                futureMode = mode
+                selection = .future
+            }
         }
         .sheet(item: $edit) { kind in
             MutationForm(kind: kind, wallet: store.wallet, currency: .CAD) { mutation in
@@ -70,6 +76,18 @@ struct WalletTabs: View {
         if case .statement(file) = workRoute { return }
         selection = .work
         workRoute = .statement(file)
+    }
+
+    /// Follows an Inbox action into the workspace that can act on it.
+    private func go(_ destination: InboxDestination) {
+        switch destination {
+        case .forecast: futureMode = .forecast; selection = .future
+        case .decisions: futureMode = .decisions; selection = .future
+        case .work: workRoute = nil; selection = .work
+        case .paycheques: workRoute = .review; selection = .work
+        case .statement: workRoute = .statement(nil); selection = .work
+        case .money: selection = .money
+        }
     }
 
     private func open(_ kind: Mutation.Kind) { edit = kind }

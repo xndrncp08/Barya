@@ -20,6 +20,14 @@ Barya connects work, pay, cash, plans and decisions in one versioned model. Shif
 
 [Feature parity](FEATURE_PARITY.md) maps each capability to its clients and checks.
 
+## Native Financial Inbox (2026-12-10)
+
+Today shows an Inbox row with Sentinel's count and summary. It opens the Inbox, which also has a deep link (`barya://today/inbox`). The Inbox groups open findings by severity, and each finding expands to show why it matters, its impact, confidence, limitations and evidence records. Server actions route to Work, Future or Money. Swipe to dismiss or snooze, and to resolve where the finding offers it. Dismissed and snoozed findings can be reopened. Filters select severity, paycheques or bills. Paycheques with candidate deposits reuse the Review paycheques confirm, reject and undo controls. Bills due this week, Autopilot messages and Sentinel settings (rules and the low-cash threshold) complete the screen.
+
+Decisions travel as `alert` and `preferences` mutations through the encrypted offline queue, and they apply on the device before they sync. The last inbox read is kept in the encrypted wallet cache, so findings stay readable offline. Rejected decisions use the existing queue review. On iPhone, findings start collapsed, and bulk dismissal is "Dismiss all" for notes rather than a per-item selection.
+
+The paired run (`scripts/verify-cross-device.sh <simulator-udid> inbox` inside `scripts/with-local-wallet.sh`) passed 70/70 native tests. The browser seeded a weekly employer with two overdue paycheques and a candidate deposit, dated relative to the run. iOS inspected a finding's evidence and dismissed it. The browser saw the dismissal in its own Inbox and snoozed the other finding, and iOS then showed both in "Dismissed and snoozed". Ledger entries and balances were unchanged. The scenarios mode passed again after the pair-script change (71/71). The paycheque review and Home UI tests also passed after the decision buttons were changed to stack instead of truncating.
+
 ## Native Decision Lab (2026-12-10)
 
 Future → Decisions (`barya://future/decisions`) runs the six web templates: purchase, job offer, move, vehicle (finance or cash), fewer hours and extra shift. Five call `/v1/decisions/evaluate`, so the server builds the options and measures them. A job offer evaluates as a Multiverse draft, and its difference uses the same measure as the web. Each option shows a chart of the current plan against the option, its impact figures and its assumptions. **Save as scenario** uses the offline scenario queue, so it can then be edited, forked or compared in Multiverse. Offline, queued, error and stale-result states match Multiverse, and nothing reaches the ledger.
@@ -75,7 +83,7 @@ Method: a Node client on loopback, 20 warm-ups, then 120 sequential requests, wi
 ## Next implementation
 
 1. Verify on a physical iPhone: Live Activities and the Dynamic Island, widget refresh, App Intents through Siri and Shortcuts, EventKit permissions and the Share Extension.
-2. iOS parity for scenario promotion, Inbox and Autopilot.
+2. iOS parity for scenario promotion and Autopilot.
 3. Hosted staging: a Supabase project with IP forwarding enabled, Render and Vercel with `BARYA_PROXY_SECRET`, and measured hosted latency.
 4. Savings goals (Sentinel's goal rule and scenario goal dates depend on them), transaction categories in the ledger views, and Replay or Wrapped built on verified history.
 

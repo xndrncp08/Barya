@@ -41,6 +41,7 @@
 		A4A0AE177C06ADAAD6AD11AB /* StatementImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 500E6BFCA1D7BE86FC455F94 /* StatementImportTests.swift */; };
 		A7849B9C6ACF1B5F146C9334 /* StatementImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53F45FD04966BC7AFBB25E43 /* StatementImportView.swift */; };
 		A90F43949691183F55EA6D25 /* SavedScenario.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49DF31CBB785C7637026B6CD /* SavedScenario.swift */; };
+		E4D2B1C2D3E4F5A6B7C8D9EA /* Inbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4D2B1C2D3E4F5A6B7C8D9EB /* Inbox.swift */; };
 		D3C1A0B1C2D3E4F5A6B7C8D9 /* DecisionLab.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3C1A0B1C2D3E4F5A6B7C8DA /* DecisionLab.swift */; };
 		A932CE4E41EC4E7C3DF6E5C8 /* Orbital.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D425AD5D0497A7C2DDD4FA2 /* Orbital.swift */; };
 		AD0AEFA241D59FC0EC6038B1 /* Wallet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8D8316A51873E0D92B7775B /* Wallet.swift */; };
@@ -129,6 +130,7 @@
 		387CB616A4A7828FA8A4D12A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		40A673ABF256744C923CB364 /* TodayBrief.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayBrief.swift; sourceTree = "<group>"; };
 		D3C1A0B1C2D3E4F5A6B7C8DA /* DecisionLab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DecisionLab.swift; sourceTree = "<group>"; };
+		E4D2B1C2D3E4F5A6B7C8D9EB /* Inbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Inbox.swift; sourceTree = "<group>"; };
 		49DF31CBB785C7637026B6CD /* SavedScenario.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedScenario.swift; sourceTree = "<group>"; };
 		4B7A30584EB8891DD32DBB61 /* Dashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dashboard.swift; sourceTree = "<group>"; };
 		4E5F35911FCC08923BA78AE6 /* UITestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestSupport.swift; sourceTree = "<group>"; };
@@ -322,6 +324,7 @@
 				A39B0148D8FAE7CE75B08BF9 /* QueueView.swift */,
 				9205F2692D2EFA4EF9F1DFA4 /* ReconciliationView.swift */,
 				49DF31CBB785C7637026B6CD /* SavedScenario.swift */,
+				E4D2B1C2D3E4F5A6B7C8D9EB /* Inbox.swift */,
 				D3C1A0B1C2D3E4F5A6B7C8DA /* DecisionLab.swift */,
 				D3CF9B2795CB64A0EF94F6C8 /* Scenarios.swift */,
 				ECAE1911472CADD7D63A5974 /* ScenarioView.swift */,
@@ -564,6 +567,7 @@
 				6FD090E9FFC53A62B7AFCC83 /* QueueView.swift in Sources */,
 				5614F2F4DED568B5C7544AA0 /* ReconciliationView.swift in Sources */,
 				A90F43949691183F55EA6D25 /* SavedScenario.swift in Sources */,
+				E4D2B1C2D3E4F5A6B7C8D9EA /* Inbox.swift in Sources */,
 				D3C1A0B1C2D3E4F5A6B7C8D9 /* DecisionLab.swift in Sources */,
 				E254E0DC0BE12FA6B1538E68 /* ScenarioView.swift in Sources */,
 				5457E9780FA0F2B9B074A6DF /* Scenarios.swift in Sources */,

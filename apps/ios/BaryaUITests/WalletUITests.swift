@@ -161,6 +161,59 @@ final class WalletUITests: XCTestCase {
         add(shot)
     }
 
+    @MainActor func testInboxRoundTrip() throws {
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(env["BARYA_PAIR_MODE"] == "inbox", "Run the paired browser and simulator inbox test.")
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = try XCTUnwrap(env["BARYA_TEST_API_URL"])
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 20))
+        let row = app.buttons["inbox-row"]
+        XCTAssertTrue(row.waitForExistence(timeout: 20), app.debugDescription)
+        let reviewing = NSPredicate(format: "label CONTAINS 'to review'")
+        expectation(for: reviewing, evaluatedWith: row)
+        waitForExpectations(timeout: 30)
+        row.tap()
+
+        // The list is lazy: drag in short steps from the row margin until an element is on screen.
+        func reveal(_ element: XCUIElement, attempts: Int = 20, up: Bool = false) {
+            for _ in 0..<attempts where !(element.waitForExistence(timeout: 1) && element.isHittable) {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: up ? 0.4 : 0.7))
+                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: up ? 0.7 : 0.4)))
+            }
+        }
+        let finding = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Pair fixture'")).firstMatch
+        reveal(finding)
+        finding.tap()
+        XCTAssertTrue(app.staticTexts["Why it matters"].waitForExistence(timeout: 5), app.debugDescription)
+        let evidence = app.staticTexts["Evidence"]
+        reveal(evidence, attempts: 6)
+        XCTAssertTrue(evidence.exists, app.debugDescription)
+        reveal(finding, attempts: 6, up: true)
+        finding.tap()
+        XCTAssertTrue(evidence.waitForNonExistence(timeout: 5))
+        finding.swipeLeft()
+        app.buttons["Dismiss"].tap()
+        // The browser snoozes the other overdue paycheque as soon as it sees the dismissal, so (1) may already read (2).
+        let closed = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Dismissed and snoozed ('")).firstMatch
+        reveal(closed, attempts: 25)
+        XCTAssertTrue(closed.waitForExistence(timeout: 30), app.debugDescription)
+        let both = app.buttons["Dismissed and snoozed (2)"]
+        XCTAssertTrue(both.waitForExistence(timeout: 150), app.debugDescription)
+        reveal(both, attempts: 5)
+        both.tap()
+        let reopen = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reopen'")).firstMatch
+        if !reopen.waitForExistence(timeout: 3) { both.tap() }
+        let snoozed = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Snoozed until'")).firstMatch
+        reveal(snoozed, attempts: 6)
+        XCTAssertTrue(snoozed.exists, app.debugDescription)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "inbox-round-trip"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     @MainActor func testChronosAndReadOnlyComparisons() throws {
         let env = ProcessInfo.processInfo.environment
         let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API to run this test.")

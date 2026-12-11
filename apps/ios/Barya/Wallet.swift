@@ -499,7 +499,7 @@ enum Money {
 
 struct Mutation: Codable, Equatable, Identifiable {
     enum Kind: String, Codable, CaseIterable, Identifiable {
-        case account, expense, income, transfer, reverse, employment, shift, obligation, earning, reconciliation, statement, scenario, retire
+        case account, expense, income, transfer, reverse, employment, shift, obligation, earning, reconciliation, statement, scenario, alert, preferences, retire
         var id: Self { self }
         var title: String {
             switch self {
@@ -515,6 +515,8 @@ struct Mutation: Codable, Equatable, Identifiable {
             case .reconciliation: "Paycheque decision"
             case .statement: "Import pay statement"
             case .scenario: "Save scenario"
+            case .alert: "Inbox decision"
+            case .preferences: "Sentinel settings"
             case .retire: "Remove plan"
             }
         }
@@ -532,6 +534,8 @@ struct Mutation: Codable, Equatable, Identifiable {
             case .reconciliation: "checkmark.circle"
             case .statement: "doc.text"
             case .scenario: "point.3.connected.trianglepath.dotted"
+            case .alert: "tray"
+            case .preferences: "slider.horizontal.3"
             case .retire: "trash"
             }
         }
@@ -557,6 +561,8 @@ struct Mutation: Codable, Equatable, Identifiable {
     var statement: PayStatement?
     var scenario: SavedScenario?
     var retire: Retirement?
+    var alert: AlertDecision?
+    var preferences: SentinelPreferences?
 
     var title: String { scenario?.name ?? name ?? description ?? employment?.name ?? obligation?.name ?? kind.title }
 
@@ -565,6 +571,13 @@ struct Mutation: Codable, Equatable, Identifiable {
         let kind: Kind
         let id: UUID
     }
+}
+
+/// The person's decision about a Sentinel finding; the server derives the record from the fingerprint.
+struct AlertDecision: Codable, Equatable {
+    let fingerprint: String
+    let status: Finding.Status
+    var until: String?
 }
 
 struct QueueItem: Codable, Equatable, Identifiable {
@@ -582,6 +595,8 @@ struct QueueItem: Codable, Equatable, Identifiable {
 struct LocalWallet: Codable, Equatable {
     var wallet: Wallet?
     var queue: [QueueItem] = []
+    /// The last Sentinel inbox read, so findings stay readable offline.
+    var inbox: Inbox?
 
     mutating func enqueue(_ mutation: Mutation) -> Bool {
         guard let wallet else { return false }

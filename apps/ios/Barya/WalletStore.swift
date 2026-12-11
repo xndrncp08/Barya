@@ -12,6 +12,7 @@ final class WalletStore {
     }
 
     private(set) var local = LocalWallet()
+    private(set) var inboxProblem: String?
     private(set) var session: Session?
     private(set) var connection = Connection.connecting
     private(set) var syncing = false
@@ -194,6 +195,22 @@ final class WalletStore {
 
     func decide(_ request: DecisionRequest) async throws -> DecisionResult {
         try await authorizedPreview { api, token in try await api.decide(request, token: token) }
+    }
+
+    /// Reads Sentinel's inbox once per wallet version and day, and keeps it in the encrypted cache for offline reading.
+    func refreshInbox(force: Bool = false) async {
+        let today = ledgerDay(.now)
+        guard let version = wallet?.version, connection == .current else { return }
+        if !force, let cached = local.inbox, cached.walletVersion >= version, cached.anchorDate == today { return }
+        do {
+            let inbox = try await authorizedPreview { api, token in try await api.inbox(ReviewRequest(anchorDate: today), token: token) }
+            var next = local
+            next.inbox = inbox
+            try persist(next)
+            inboxProblem = nil
+        } catch {
+            if !Task.isCancelled { inboxProblem = error.localizedDescription }
+        }
     }
 
     func forecast(_ request: ForecastRequest) async throws -> Forecast {

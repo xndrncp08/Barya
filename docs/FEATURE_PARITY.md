@@ -17,12 +17,12 @@ Both clients use the same Go API and contract. Every financial result is calcula
 | Multiverse saved scenarios | Create, edit, fork, duplicate, archive, compare | Create, edit, fork, duplicate, archive, restore, compare up to four against the current plan | Go integration, Swift cache/queue tests, paired browser and simulator |
 | Promote a scenario to planned records | Yes | — | Go integration, Playwright |
 | Decision Lab | Yes | Yes (all six templates; save as scenario) | Go integration; Playwright; Swift unit; paired browser and simulator |
-| Inbox and Sentinel findings | Yes | — | Go integration; Playwright |
+| Inbox and Sentinel findings | Yes | Yes (filters, evidence, dismiss, snooze, resolve, reopen, paycheque decisions, settings; readable offline) | Go integration; Playwright; Swift unit; paired browser and simulator |
 | Autopilot rules, dry run, history, envelopes | Yes | — | Go integration; Playwright |
 | Device lock (Face ID / passcode) | — | Yes | Swift unit (simulator) |
 | Work sessions, Live Activity (privacy setting), widgets, App Intents | — | Yes | Swift unit (earnings, recovery, snapshots) and UI (session, privacy); not verified on a physical device |
 
 ## Open parity gaps
 
-- **iOS:** scenario promotion, Inbox and Sentinel actions, and the Autopilot editor. All of them use existing endpoints, so no server work is needed.
+- **iOS:** scenario promotion and the Autopilot editor. All of them use existing endpoints, so no server work is needed.
 - **iOS on hardware:** the Dynamic Island, widget refresh and intents through Siri have not been verified on a physical iPhone.

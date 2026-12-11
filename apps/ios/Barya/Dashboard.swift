@@ -7,6 +7,8 @@ struct Dashboard: View {
     let showQueue: () -> Void
     let edit: (Mutation.Kind) -> Void
     let settings: SettingsView
+    @Binding var showInbox: Bool
+    let go: (InboxDestination) -> Void
     @State private var selectedCurrency = Currency.CAD
     @State private var forecasts: [Currency: Forecast] = [:]
     @State private var problem: String?
@@ -20,6 +22,7 @@ struct Dashboard: View {
                 if let wallet = store.wallet {
                     let forecast = forecasts[selectedCurrency]
                     Pane { instrument(wallet, forecast) }
+                    Pane { inboxRow }
                     Pane(spacing: 8) {
                         HStack {
                             InstrumentLabel("Trajectory").accessibilityAddTraits(.isHeader)
@@ -52,8 +55,11 @@ struct Dashboard: View {
         .refreshable {
             await store.sync()
             await loadForecasts()
+            await store.refreshInbox(force: true)
         }
         .task(id: ForecastKey(version: store.wallet?.version, currency: selectedCurrency)) { await loadForecasts() }
+        .task(id: store.wallet?.version) { await store.refreshInbox() }
+        .navigationDestination(isPresented: $showInbox) { InboxView(store: store, go: go) }
         .onChange(of: availableCurrencies, initial: true) { _, values in
             if !values.contains(selectedCurrency) { selectedCurrency = values[0] }
         }
@@ -105,6 +111,36 @@ struct Dashboard: View {
                     .font(.caption.monospaced()).foregroundStyle(BaryaTokens.instrument)
             }
         }
+    }
+
+    /// Sentinel's headline; the full Inbox opens from here or from `barya://today/inbox`.
+    private var inboxRow: some View {
+        let count = store.local.inboxAttention
+        return Button { showInbox = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: count > 0 ? "tray.full" : "tray")
+                    .font(.title3).foregroundStyle(count > 0 ? BaryaTokens.focus : BaryaTokens.instrument)
+                    .symbolEffect(.bounce, value: count)
+                VStack(alignment: .leading, spacing: 2) {
+                    InstrumentLabel("Inbox")
+                    Text(inboxSummary(store.local, offline: store.connection != .current || (store.local.inbox == nil && store.inboxProblem != nil)))
+                        .font(.subheadline).multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 8)
+                if count > 0 {
+                    Text("\(count)").font(.subheadline.weight(.semibold)).monospacedDigit()
+                        .padding(.horizontal, 8).frame(minWidth: 28, minHeight: 24)
+                        .foregroundStyle(BaryaTokens.onAccent).background(BaryaTokens.accent, in: Capsule())
+                        .contentTransition(.numericText())
+                }
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(BaryaTokens.muted)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Inbox, " + inboxSummary(store.local, offline: store.connection != .current))
+        .accessibilityIdentifier("inbox-row")
     }
 
     private var settingsLink: some View {

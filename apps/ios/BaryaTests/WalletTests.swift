@@ -573,3 +573,52 @@ struct DecisionLabTests {
         #expect(wireCents(-5) == "-0.05" && wireCents(123456) == "1234.56")
     }
 }
+
+struct InboxTests {
+    private let body = """
+    {"walletVersion": 12, "calculationVersion": "sentinel-v1", "anchorDate": "2026-12-10",
+     "findings": [
+      {"fingerprint": "missing:a", "rule": "missing_paycheque", "severity": "critical", "title": "No deposit for the 2026-11-26 paycheque",
+       "why": "Expected on 2026-11-26.", "impact": "-812.40", "confidence": "likely", "limitations": "Deposits can take two days.",
+       "records": [{"kind": "paycheque", "date": "2026-11-26", "description": "Estimated paycheque", "amount": "812.40"}],
+       "actions": [{"kind": "review_paycheques", "label": "Review paycheques"}, {"kind": "resolve", "label": "Mark resolved"}], "status": "open"},
+      {"fingerprint": "dup:b", "rule": "duplicate_charge", "severity": "info", "title": "Two equal charges", "why": "Same day.",
+       "confidence": "possible", "limitations": "", "records": [], "actions": [], "status": "snoozed", "snoozedUntil": "2026-12-17"}],
+     "paycheques": [], "bills": [{"id": "1b1e6a62-8f8f-4c55-8c39-4cf0f3f9a0c1", "date": "2026-12-12", "description": "Rent", "amount": "1450.00"}],
+     "preferences": {"disabled": null}, "automations": [{"kind": "inbox", "title": "Rent reserved", "notify": true}]}
+    """
+
+    @Test func decodesTheServerInboxAndSurvivesTheEncryptedCache() throws {
+        let inbox = try JSONDecoder().decode(Inbox.self, from: Data(body.utf8))
+        #expect(inbox.findings.map(\.status) == [.open, .snoozed] && inbox.findings[0].severity == .critical)
+        #expect(inbox.preferences.disabled.isEmpty && inbox.bills.first?.amount == "1450.00" && inbox.automations?.first?.notify == true)
+        var local = LocalWallet(wallet: Wallet(version: 12, accounts: [], entries: []))
+        local.inbox = inbox
+        let restored = try JSONDecoder().decode(LocalWallet.self, from: JSONEncoder().encode(local))
+        #expect(restored.inbox == inbox)
+        let legacy = try JSONDecoder().decode(LocalWallet.self, from: JSONEncoder().encode(LocalWallet(wallet: local.wallet)))
+        #expect(legacy.inbox == nil)
+        #expect(proseDates("No deposit for the 2026-11-26 paycheque") == "No deposit for the \(displayDay("2026-11-26")) paycheque")
+    }
+
+    @Test func queuedDecisionsApplyBeforeTheySyncAndCountTowardAttention() throws {
+        var local = LocalWallet(wallet: Wallet(version: 12, accounts: [], entries: []))
+        local.inbox = try JSONDecoder().decode(Inbox.self, from: Data(body.utf8))
+        #expect(local.inboxAttention == 1)
+        #expect(inboxSummary(local, offline: false) == "1 finding to review")
+        let snooze = Mutation(kind: .alert, alert: AlertDecision(fingerprint: "missing:a", status: .snoozed, until: "2026-12-17"))
+        let queued = local.enqueue(snooze)
+        #expect(queued)
+        #expect(local.decidedFindings[0].status == .snoozed && local.decidedFindings[0].snoozedUntil == "2026-12-17")
+        #expect(local.inboxAttention == 0 && inboxSummary(local, offline: false) == "Nothing needs a decision right now.")
+        local.queue[0].problem = .init(message: "Changed elsewhere", canReview: true)
+        #expect(local.inboxAttention == 1)
+        let wire = try JSONSerialization.jsonObject(with: JSONEncoder().encode(local.queue[0].mutation)) as! [String: Any]
+        #expect(wire["kind"] as? String == "alert" && wire["expectedVersion"] as? Int == 12)
+        #expect(wire["alert"] as? [String: String] == ["fingerprint": "missing:a", "status": "snoozed", "until": "2026-12-17"])
+        let settings = Mutation(kind: .preferences, preferences: SentinelPreferences(disabled: ["unusual_spending"], lowBalance: "250"))
+        let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(settings)) as! [String: Any]
+        #expect((encoded["preferences"] as? [String: Any])?["disabled"] as? [String] == ["unusual_spending"])
+        #expect(inboxSummary(LocalWallet(), offline: true) == "Reconnect to see Sentinel findings.")
+    }
+}

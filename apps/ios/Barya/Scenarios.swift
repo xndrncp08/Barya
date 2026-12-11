@@ -163,7 +163,7 @@ struct PaychequeReview: Decodable {
     let anchorDate: String
     let paycheques: [Item]
 
-    struct Item: Decodable, Identifiable {
+    struct Item: Codable, Equatable, Identifiable {
         var id: String { employmentId.uuidString + periodEnd }
         let employmentId: UUID
         let employer: String
@@ -196,7 +196,7 @@ struct PaychequeReview: Decodable {
         }
     }
 
-    enum Status: String, Decodable {
+    enum Status: String, Codable {
         case reconciled, candidates, upcoming, awaiting, missing
         var title: String {
             switch self {
@@ -218,18 +218,18 @@ struct PaychequeReview: Decodable {
         }
     }
 
-    struct Link: Decodable {
+    struct Link: Codable, Equatable {
         let id: UUID
         let entryIds: [UUID]
         let actual: String
         let difference: String
     }
 
-    struct Comparison: Decodable {
+    struct Comparison: Codable, Equatable {
         let statementId: UUID
         let lines: [Line]
 
-        struct Line: Decodable {
+        struct Line: Codable, Equatable {
             let name: String
             let expected: String
             let statement: String
@@ -237,7 +237,7 @@ struct PaychequeReview: Decodable {
         }
     }
 
-    struct Candidate: Decodable {
+    struct Candidate: Codable, Equatable {
         let entryIds: [UUID]
         let actual: String
         let difference: String
@@ -246,7 +246,7 @@ struct PaychequeReview: Decodable {
         let confidence: Confidence
         let reasons: [String]
 
-        enum Confidence: String, Decodable {
+        enum Confidence: String, Codable {
             case strong, possible
             var title: String { self == .strong ? "Strong match" : "Possible match" }
         }

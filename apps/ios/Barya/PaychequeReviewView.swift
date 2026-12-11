@@ -57,7 +57,7 @@ struct PaychequeReviewView: View {
     }
 }
 
-private struct PaychequeReviewSection: View {
+struct PaychequeReviewSection: View {
     let item: PaychequeReview.Item
     let store: WalletStore
     let decide: (Mutation) -> Void
@@ -153,11 +153,11 @@ private struct PaychequeReviewSection: View {
     @ViewBuilder private func decisionButtons(_ candidate: PaychequeReview.Candidate) -> some View {
         Button("Confirm match", systemImage: "checkmark") { decide(link(candidate, .matched)) }
             .buttonStyle(.borderedProminent)
-            .lineLimit(1)
+            .fixedSize()
             .accessibilityIdentifier("confirm-match")
         Button("Not this paycheque", systemImage: "xmark") { decide(link(candidate, .rejected)) }
             .buttonStyle(.bordered)
-            .lineLimit(1)
+            .fixedSize()
             .accessibilityIdentifier("reject-match")
     }
 
