@@ -730,3 +730,20 @@ struct PromotionTests {
 
     private func counter0(_ n: Int) -> UUID { UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", n))! }
 }
+
+struct PasswordPolicyTests {
+    /// The same cases as the web's auth tests and the API's policy.
+    @Test func matchesTheServerPolicy() {
+        #expect(PasswordPolicy.problem("", email: "") == "Enter a password.")
+        #expect(PasswordPolicy.problem("Short1a", email: "") == "Your password needs: at least 12 characters.")
+        #expect(PasswordPolicy.problem("alllowercase123", email: "") == "Your password needs: upper- and lower-case letters.")
+        #expect(PasswordPolicy.problem("NoDigitsHereAtAll", email: "") == "Your password needs: at least one digit.")
+        #expect(PasswordPolicy.problem("Avery-Orbit-2026", email: "avery@barya.test") == "Your password needs: does not contain your email name.")
+        #expect(PasswordPolicy.problem("Orbit-check-2026", email: "avery@barya.test") == nil)
+        #expect(PasswordPolicy.problem("Aa1" + String(repeating: "x", count: 70), email: "") == "Use at most 72 bytes.")
+        #expect(PasswordPolicy.emailProblem("first.last+tag@sub.example.ca") == nil)
+        for bad in ["", "name", "name@", "name@example", "a b@example.com", "name@example.", "<x>@example.com"] {
+            #expect(PasswordPolicy.emailProblem(bad) != nil, "\(bad)")
+        }
+    }
+}

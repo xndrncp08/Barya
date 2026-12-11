@@ -311,6 +311,107 @@ final class WalletUITests: XCTestCase {
         add(shot)
     }
 
+    /// Runs against an API in `BARYA_LOCAL_AUTH=supabase` mode with Mailpit; a fresh API port avoids a cached session.
+    @MainActor func testAccountCreationConfirmationAndSignIn() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an API in Supabase mode.")
+        let mailpit = try XCTUnwrapOrSkip(env["BARYA_TEST_MAILPIT"], "Provide the local Mailpit address.")
+        let email = "ios-\(Int(Date().timeIntervalSince1970))@barya.test"
+        var password = "Orbit-check-2026"
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = address
+        app.launch()
+        XCTAssertTrue(app.buttons["Create an account"].waitForExistence(timeout: 10))
+        let signinShot = XCTAttachment(screenshot: app.screenshot())
+        signinShot.name = "auth-signin"
+        signinShot.lifetime = .keepAlways
+        add(signinShot)
+        app.buttons["Create an account"].tap()
+        XCTAssertTrue(app.staticTexts["Create your account"].waitForExistence(timeout: 5))
+        let emailField = app.textFields["Email"]
+        emailField.tap()
+        emailField.typeText(email)
+        app.buttons["Create account"].tap()
+        XCTAssertTrue(app.staticTexts["Enter a password."].waitForExistence(timeout: 5), app.debugDescription)
+
+        // iOS offers a strong password for a new-password field; accept it as a person would and read it back.
+        app.secureTextFields["Password"].tap()
+        let fill = app.buttons["Fill Strong Password"]
+        if fill.waitForExistence(timeout: 6) {
+            fill.tap()
+            app.buttons["Show password"].tap()
+            password = try XCTUnwrap(app.textFields["Password"].value as? String)
+        } else {
+            app.secureTextFields["Password"].typeText(password)
+        }
+        XCTAssertTrue(app.staticTexts["At least 12 characters, done"].exists && app.staticTexts["At least one digit, done"].exists, app.debugDescription)
+        let confirm = app.secureTextFields["Confirm password"]
+        if (confirm.value as? String)?.contains("•") != true {
+            confirm.tap()
+            confirm.typeText(password)
+        }
+        let createShot = XCTAttachment(screenshot: app.screenshot())
+        createShot.name = "auth-create"
+        createShot.lifetime = .keepAlways
+        add(createShot)
+        app.buttons["Create account"].tap()
+        XCTAssertTrue(app.staticTexts["Check your email"].waitForExistence(timeout: 15), app.debugDescription)
+        let sentShot = XCTAttachment(screenshot: app.screenshot())
+        sentShot.name = "auth-sent"
+        sentShot.lifetime = .keepAlways
+        add(sentShot)
+
+        // Signing in before confirming asks for confirmation; a wrong password stays generic.
+        app.buttons["Back to sign in"].tap()
+        func signIn(_ secret: String) {
+            let field = app.textFields["Email"]
+            field.tap()
+            if (field.value as? String)?.contains("@") != true { field.typeText(email) }
+            app.secureTextFields["Password"].tap()
+            app.secureTextFields["Password"].typeText(secret)
+            app.buttons["Sign in"].tap()
+        }
+        signIn("Wrong-password-1")
+        XCTAssertTrue(app.staticTexts["The email or password is not correct."].waitForExistence(timeout: 10), app.debugDescription)
+        signIn(password)
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Confirm your email address'")).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Send it again"].exists)
+
+        // The link opens on any device; the test follows it through the API as the web page would.
+        let token = try await Self.latestLink(mailpit: mailpit, email: email)
+        var verify = URLRequest(url: URL(string: address)!.appending(path: "v1/account/verify"))
+        verify.httpMethod = "POST"
+        verify.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        verify.httpBody = try JSONSerialization.data(withJSONObject: ["tokenHash": token, "type": "signup"])
+        let (_, response) = try await URLSession.shared.data(for: verify)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+
+        signIn(password)
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Set up your wallet"].waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(app.buttons["Add account"].exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "signed-in-new-account"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    private static func latestLink(mailpit: String, email: String) async throws -> String {
+        for _ in 0..<60 {
+            var search = URLComponents(string: mailpit + "/api/v1/search")!
+            search.queryItems = [URLQueryItem(name: "query", value: "to:\"\(email)\"")]
+            let (data, _) = try await URLSession.shared.data(from: search.url!)
+            if let found = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let id = (found["messages"] as? [[String: Any]])?.first?["ID"] as? String {
+                let (message, _) = try await URLSession.shared.data(from: URL(string: mailpit + "/api/v1/message/" + id)!)
+                let html = (try JSONSerialization.jsonObject(with: message) as? [String: Any])?["HTML"] as? String ?? ""
+                if let match = html.firstMatch(of: /token_hash=([A-Za-z0-9_-]+)/) { return String(match.1) }
+            }
+            try await Task.sleep(for: .milliseconds(300))
+        }
+        throw URLError(.timedOut)
+    }
+
     @MainActor func testChronosAndReadOnlyComparisons() throws {
         let env = ProcessInfo.processInfo.environment
         let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API to run this test.")

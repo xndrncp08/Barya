@@ -19,6 +19,14 @@ Staging and production never share a database, Supabase project, secret key or p
 3. Apply migrations in filename order as the migration owner. Then record each applied file's SHA-256 in `supabase/migrations/applied.sha256` and commit it.
 4. Create the runtime login and grants as described in [supabase/README.md](../supabase/README.md), including the `auth.sessions` grant for session checks.
 5. Keep the `barya` and `barya_ops` schemas out of the Data API's exposed schemas.
+6. Configure self-service accounts to match `supabase/config.toml`:
+   - Allow email sign-ups with email confirmation required, and enable secure password change.
+   - Set a minimum password length of 12, requiring lower-case, upper-case letters and digits.
+   - Enable refresh-token rotation.
+   - Set the Site URL to the web origin, and add `<origin>/auth/confirm` to the redirect allow list.
+   - Install the confirmation and recovery templates from `supabase/templates/`. They link to `/auth/confirm` with a token hash, so verification runs through the API and never in the email client.
+   - Use a custom SMTP provider, because the built-in sender is for testing only.
+   - Review the hosted email and verification rate limits alongside the API's own per-address and per-recipient limits.
 
 ## API (Render)
 

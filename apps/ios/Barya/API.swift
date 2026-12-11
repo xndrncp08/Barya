@@ -87,6 +87,13 @@ struct API {
         try await call("v1/session", body: Credentials(email: email, password: password))
     }
 
+    /// Sign-up, resend and recovery; each answers alike whether or not the address has an account.
+    func account(_ path: String, email: String, password: String?) async throws {
+        struct Body: Encodable { let email: String; let password: String? }
+        struct Reply: Decodable { let status: String }
+        let _: Reply = try await call(path, body: Body(email: email, password: password))
+    }
+
     func refresh(token: String) async throws -> Session {
         try await call("v1/session", body: Credentials(refreshToken: token))
     }

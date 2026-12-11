@@ -69,7 +69,8 @@ test("sign-in validates accessibly and toggles password visibility", async ({ pa
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await toggle.click();
   await expect(password).toHaveAttribute("type", "password");
-  await expect(page.getByText("Accounts are created by the administrator.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create an account" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Forgot password?" })).toBeVisible();
 });
 
 test("the landing page and every workspace view pass axe", async ({ page }) => {

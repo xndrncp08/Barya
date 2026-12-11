@@ -9,6 +9,9 @@ type User = components["schemas"]["User"];
 const accessCookie = "barya-access";
 const refreshCookie = "barya-refresh";
 const ownerCookie = "barya-owner";
+// A recovery link's access token, readable only by the password route, so a recovered visitor must choose a
+// new password before the workspace opens.
+const resetCookie = "barya-reset";
 const options = { httpOnly: true, sameSite: "lax", path: "/" } as const;
 const login = z.object({ email: z.email().max(254), password: z.string().min(1).max(1024) });
 const tokenLifetime = 60 * 60 * 24 * 14;
@@ -137,6 +140,37 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
       const session = await upstream.json() as Session;
       const response = result(session.user);
       cookies(response, session, secure);
+      return response;
+    }
+    if ((path === "account" || path === "account/resend" || path === "account/recover") && write) {
+      const body = await requestBody(request);
+      if (body === null) return error("invalid_request", "The request must contain a small JSON body.", 400);
+      return await translate(await endpoint(`/v1/${path}`, undefined, body, clientProof(request)));
+    }
+    if (path === "account/verify" && write) {
+      const body = await requestBody(request);
+      if (body === null) return error("invalid_request", "This link is incomplete. Open the latest email from Barya.", 400);
+      const upstream = await endpoint("/v1/account/verify", undefined, body, clientProof(request));
+      if (!upstream.ok) return await translate(upstream);
+      const verified = await upstream.json() as Session & { recovery: boolean };
+      if (verified.recovery) {
+        const response = result({ recovery: true, email: verified.user.email });
+        response.cookies.set(resetCookie, verified.accessToken, { ...options, path: "/api/account/password", secure, maxAge: Math.min(verified.expiresIn, 900) });
+        return response;
+      }
+      const response = result({ recovery: false, user: verified.user });
+      cookies(response, verified, secure);
+      return response;
+    }
+    if (path === "account/password" && write) {
+      const token = request.cookies.get(resetCookie)?.value;
+      if (!token) return error("link_expired", "This reset link has expired. Request a new one.", 410);
+      const body = await requestBody(request);
+      if (body === null) return error("invalid_request", "Enter a new password.", 400);
+      const upstream = await endpoint("/v1/account/password", token, body);
+      if (upstream.status === 401) return error("link_expired", "This reset link has expired. Request a new one.", 410);
+      const response = await translate(upstream);
+      if (upstream.ok) response.cookies.set(resetCookie, "", { ...options, path: "/api/account/password", secure, maxAge: 0 });
       return response;
     }
     if (path === "session/sample" && write) {

@@ -1,0 +1,135 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { ArrowRight, Check } from "lucide-react";
+import { ApiError, api } from "@/lib/model";
+import { emailProblem, passwordProblem } from "@/lib/auth";
+import { OrbitMark, Wordmark } from "../../ui/orbit";
+import { CheckEmail, Checklist, EmailField, PasswordField } from "../../workspace/signin";
+
+type State = "checking" | "recovery" | "changed" | "expired" | "invalid" | "failed";
+
+/**
+ * Completes an email link. Verification runs only from this page's script after it loads, so link scanners
+ * that merely fetch the URL cannot spend the one-time token.
+ */
+export function ConfirmLink() {
+  const params = useSearchParams();
+  const tokenHash = params.get("token_hash") ?? "";
+  const type = params.get("type") === "recovery" ? "recovery" : params.get("type") === "signup" ? "signup" : undefined;
+  const [state, setState] = useState<State>(tokenHash && type ? "checking" : "invalid");
+  const [email, setEmail] = useState("");
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (started.current || !tokenHash || !type) return;
+    started.current = true;
+    // Once the token is spent or refused, keep it out of history and bookmarks; a network failure keeps it for a reload.
+    const forget = () => window.history.replaceState(null, "", "/auth/confirm");
+    api<{ recovery: boolean; email?: string }>("account/verify", { body: { tokenHash, type } })
+      .then((result) => {
+        forget();
+        if (result.recovery) { setEmail(result.email ?? ""); setState("recovery"); }
+        else window.location.replace("/workspace");
+      })
+      .catch((error) => {
+        const expired = error instanceof ApiError && (error.code === "link_expired" || error.status === 410);
+        if (expired) forget();
+        setState(expired ? "expired" : "failed");
+      });
+  }, [tokenHash, type]);
+
+  const copy: Record<State, [string, string]> = {
+    checking: [type === "recovery" ? "Checking your reset link" : "Confirming your email", "One moment."],
+    recovery: ["Choose a new password", "This signs out your other devices. You then sign in with the new password."],
+    changed: ["Password updated", "Sign in with your new password. Your other devices were signed out."],
+    expired: ["This link has expired", "Links work once and for one hour. Request a new one below."],
+    invalid: ["This link is incomplete", "Open the latest email from Barya, or request a new link."],
+    failed: ["We couldn't check this link", "Barya could not reach the sign-in service. Reload the page to try again."],
+  };
+  const [title, lede] = copy[state];
+
+  return <main className="signin signin-single">
+    <div className="signin-main">
+      <header className="signin-top">
+        <Link href="/" className="signin-home" aria-label="Barya home"><OrbitMark size={24} /><Wordmark height={16} /></Link>
+      </header>
+      <section className="signin-panel" aria-labelledby="confirm-heading" aria-busy={state === "checking"}>
+        <OrbitMark size={56} reveal={state === "checking"} />
+        <h1 id="confirm-heading">{title}</h1>
+        <p className="signin-lede" role="status">{lede}</p>
+        {state === "recovery" && <NewPassword email={email} done={() => setState("changed")} expired={() => setState("expired")} />}
+        {state === "changed" && <Link className="button button-primary button-wide" href="/workspace"><Check size={16} strokeWidth={1.5} aria-hidden="true" /> Sign in</Link>}
+        {(state === "expired" || state === "invalid") && <Renew kind={type ?? "recovery"} />}
+        {state !== "changed" && state !== "checking" && <p className="signin-switch"><Link className="text-link" href="/workspace">Back to sign in</Link></p>}
+      </section>
+    </div>
+  </main>;
+}
+
+function NewPassword({ email, done, expired }: { email: string; done: () => void; expired: () => void }) {
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [errors, setErrors] = useState<{ password?: string; confirm?: string }>({});
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const first = useRef<HTMLInputElement>(null);
+  const second = useRef<HTMLInputElement>(null);
+  async function submit() {
+    const found = { password: passwordProblem(password, email), confirm: !confirm ? "Enter the password again." : confirm !== password ? "The passwords do not match." : undefined };
+    setErrors(found);
+    if (found.password) return first.current?.focus();
+    if (found.confirm) return second.current?.focus();
+    setBusy(true);
+    setNote("");
+    try { await api("account/password", { body: { password } }); done(); }
+    catch (error) {
+      if (error instanceof ApiError && error.code === "link_expired") expired();
+      else if (error instanceof ApiError && (error.code === "weak_password" || error.code === "same_password")) { setErrors({ password: error.message }); first.current?.focus(); }
+      else setNote(error instanceof ApiError && error.status === 429 ? "Too many attempts. Wait a few minutes, then try again." : "Barya could not update your password. Try again.");
+    } finally { setBusy(false); }
+  }
+  return <>
+    <form className="signin-form" noValidate aria-busy={busy} onSubmit={(event) => { event.preventDefault(); if (!busy) void submit(); }}>
+      {/* Lets password managers file the new password under the right account. */}
+      <input type="email" name="email" autoComplete="username" value={email} readOnly hidden />
+      <PasswordField inputRef={first} label="New password" value={password} change={(value) => { setPassword(value); setErrors({ ...errors, password: undefined }); }}
+        error={errors.password} autoComplete="new-password" rules describedBy="reset-checks" />
+      <Checklist id="reset-checks" password={password} email={email} />
+      <PasswordField inputRef={second} label="Confirm new password" value={confirm} change={(value) => { setConfirm(value); setErrors({ ...errors, confirm: undefined }); }}
+        error={errors.confirm} autoComplete="new-password" />
+      <button className="button button-primary button-wide" disabled={busy}>{busy ? "Updating password…" : "Update password"} <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" /></button>
+    </form>
+    {note && <p role="alert" className="field-error signin-error">{note}</p>}
+  </>;
+}
+
+function Renew({ kind }: { kind: "signup" | "recovery" }) {
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [error, setError] = useState<string>();
+  const [sent, setSent] = useState(false);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  if (sent) return <CheckEmail sent={{ email: email.trim(), kind }} back={() => setSent(false)} signIn={() => router.push("/workspace")} />;
+  return <>
+    <form className="signin-form" noValidate aria-busy={busy} onSubmit={async (event) => {
+      event.preventDefault();
+      if (busy) return;
+      const problem = emailProblem(email.trim());
+      setError(problem);
+      if (problem) return input.current?.focus();
+      setBusy(true);
+      try { await api(kind === "signup" ? "account/resend" : "account/recover", { body: { email: email.trim() } }); setSent(true); }
+      catch (failure) { setNote(failure instanceof ApiError && failure.status === 429 ? "Too many attempts. Wait a few minutes, then try again." : "Barya could not send the link."); }
+      finally { setBusy(false); }
+    }}>
+      <EmailField inputRef={input} value={email} change={(value) => { setEmail(value); setError(undefined); }} error={error} autoComplete="username" />
+      <button className="button button-primary button-wide" disabled={busy}>{busy ? "Sending…" : kind === "signup" ? "Send a new confirmation link" : "Send a new reset link"}</button>
+    </form>
+    {note && <p role="alert" className="field-error signin-error">{note}</p>}
+  </>;
+}

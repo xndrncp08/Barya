@@ -68,7 +68,11 @@ type authenticator struct {
 	accounts  rateLimiter
 	targets   rateLimiter
 	refreshes rateLimiter
-	sessions  sessionChecker
+	// Account emails (sign-up, resend, recovery) per client address and per recipient, and link checks.
+	senders       rateLimiter
+	emails        rateLimiter
+	verifications rateLimiter
+	sessions      sessionChecker
 }
 
 // hosting configures the production authentication path. A secret key is used only for token
@@ -97,6 +101,9 @@ func (a authenticator) hosting(secretKey, proxySecret string, trustedHops int, v
 	a.accounts = newLimiter(5, 5*time.Minute, time.Now)
 	a.targets = newLimiter(30, 5*time.Minute, time.Now)
 	a.refreshes = newLimiter(30, 5*time.Minute, time.Now)
+	a.senders = newLimiter(20, 15*time.Minute, time.Now)
+	a.emails = newLimiter(5, 15*time.Minute, time.Now)
+	a.verifications = newLimiter(20, 5*time.Minute, time.Now)
 	return a, nil
 }
 
@@ -209,24 +216,30 @@ func (a authenticator) exchange(ctx context.Context, input sessionRequest, clien
 		path = "/token?grant_type=refresh_token"
 		payload = map[string]string{"refresh_token": input.RefreshToken}
 	}
-	var result struct {
-		AccessToken  string       `json:"access_token"`
-		RefreshToken string       `json:"refresh_token"`
-		ExpiresIn    int64        `json:"expires_in"`
-		User         upstreamUser `json:"user"`
-	}
+	var result tokenGrant
 	if err := a.call(ctx, http.MethodPost, path, "", clientIP, payload, &result); err != nil {
 		return session{}, err
 	}
-	identity, err := result.User.identity()
+	return result.session()
+}
+
+// tokenGrant is Supabase's session response for password, refresh and email-link grants.
+type tokenGrant struct {
+	AccessToken  string       `json:"access_token"`
+	RefreshToken string       `json:"refresh_token"`
+	ExpiresIn    int64        `json:"expires_in"`
+	User         upstreamUser `json:"user"`
+}
+
+func (g tokenGrant) session() (session, error) {
+	identity, err := g.User.identity()
 	if err != nil {
 		return session{}, err
 	}
-	if result.AccessToken == "" || result.RefreshToken == "" || result.ExpiresIn < 1 {
+	if g.AccessToken == "" || g.RefreshToken == "" || g.ExpiresIn < 1 {
 		return session{}, errAuthUnavailable
 	}
-	return session{AccessToken: result.AccessToken, RefreshToken: result.RefreshToken,
-		ExpiresIn: result.ExpiresIn, User: identity}, nil
+	return session{AccessToken: g.AccessToken, RefreshToken: g.RefreshToken, ExpiresIn: g.ExpiresIn, User: identity}, nil
 }
 
 const localLogout = "/logout?scope=local"
@@ -299,11 +312,18 @@ func (a authenticator) call(ctx context.Context, method, path, token, clientIP s
 		}
 	}
 	switch response.StatusCode {
-	case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusUnprocessableEntity:
-		return errUnauthorized
-	case http.StatusTooManyRequests:
-		return errAuthLimited
+	case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusTooManyRequests:
+		var problem struct {
+			Code string `json:"error_code"`
+		}
+		_ = json.NewDecoder(io.LimitReader(response.Body, 4096)).Decode(&problem)
+		return &upstreamError{status: response.StatusCode, code: problem.Code}
+	case http.StatusNoContent:
+		return nil
 	case http.StatusOK:
+		if result == nil {
+			return nil
+		}
 		if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(result); err != nil {
 			return errAuthUnavailable
 		}

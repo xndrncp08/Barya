@@ -20,7 +20,35 @@ type Go = (destination: "inbox" | "future" | "work" | "wallet") => void;
 type Drill = { kind: "payday" | "cash" | "changes" | "bills" | "in" | "out" | "net" } | { kind: "event"; event: ForecastEvent };
 const hoursLabel = (minutes: number) => `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}m` : ""}`;
 
-export function Today({ wallet, currency, forecast, forecastNote, inbox, queue, go, chooseEntry, acknowledge, reconcile }: {
+export function Today({ wallet, currency, forecast, forecastNote, inbox, queue, go, chooseEntry, acknowledge, reconcile, addAccount }: {
+  wallet: Wallet; currency: Currency; forecast?: Forecast; forecastNote: string; inbox?: Inbox; queue: Pending[]; go: Go;
+  chooseEntry: (entry: Entry) => void; acknowledge: () => void; reconcile: (account: Account) => void; addAccount: () => void;
+}) {
+  if (!wallet.accounts.length) return <div className="today"><Setup wallet={wallet} go={go} addAccount={addAccount} /></div>;
+  return <Overview wallet={wallet} currency={currency} forecast={forecast} forecastNote={forecastNote} inbox={inbox} queue={queue} go={go}
+    chooseEntry={chooseEntry} acknowledge={acknowledge} reconcile={reconcile} />;
+}
+
+/** A new wallet's first steps; Today's instrument means little until an account holds a balance. */
+function Setup({ wallet, go, addAccount }: { wallet: Wallet; go: Go; addAccount: () => void }) {
+  const steps = [
+    { title: "Add an account and its balance", detail: "Chequing, savings, cash or a credit card. The opening balance starts your ledger.", done: wallet.accounts.length > 0, action: "Add account", run: addAccount },
+    { title: "Add your work", detail: "Your employer, pay rate and pay schedule, so Barya can estimate each paycheque.", done: wallet.plans.employments.length > 0, action: "Open Work", run: () => go("work") },
+    { title: "See where your cash is heading", detail: "The forecast combines your balance, paycheques and bills for the weeks ahead.", done: false, action: "Open Future", run: () => go("future") },
+  ];
+  return <section className="pane setup" aria-labelledby="setup-heading">
+    <p className="eyebrow">Welcome to Barya</p>
+    <h2 id="setup-heading">Set up your wallet</h2>
+    <p className="setup-lede">Three steps connect your money, your work and the time ahead. Nothing is shared with a bank; you enter what Barya needs.</p>
+    <ol className="setup-steps">{steps.map((step, index) => <li key={step.title} className={step.done ? "done" : undefined}>
+      <span className="setup-index" aria-hidden="true">{step.done ? "✓" : index + 1}</span>
+      <div><strong>{step.title}</strong><small>{step.detail}</small></div>
+      <button className={index === 0 ? "button button-primary" : "button button-outline"} onClick={step.run}>{step.action}</button>
+    </li>)}</ol>
+  </section>;
+}
+
+function Overview({ wallet, currency, forecast, forecastNote, inbox, queue, go, chooseEntry, acknowledge, reconcile }: {
   wallet: Wallet; currency: Currency; forecast?: Forecast; forecastNote: string; inbox?: Inbox; queue: Pending[]; go: Go;
   chooseEntry: (entry: Entry) => void; acknowledge: () => void; reconcile: (account: Account) => void;
 }) {

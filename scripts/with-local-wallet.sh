@@ -39,9 +39,17 @@ case "$BARYA_LISTEN_HOST" in
     *) echo "BARYA_LISTEN_HOST must be loopback or a private network address." >&2; exit 1 ;;
 esac
 export BARYA_API_URL="http://$BARYA_LISTEN_HOST:$PORT"
-export BARYA_DEMO_TOKEN="${BARYA_DEMO_TOKEN:-$(openssl rand -hex 32)}"
-export BARYA_ENABLE_DEMO=1
-unset SUPABASE_URL SUPABASE_PUBLISHABLE_KEY
+# BARYA_LOCAL_AUTH=supabase signs in through a local Supabase stack (`supabase start`) instead of the demo token.
+if [ "${BARYA_LOCAL_AUTH:-demo}" = supabase ]; then
+    : "${SUPABASE_URL:?Export SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY and SUPABASE_SECRET_KEY from supabase status}"
+    : "${SUPABASE_PUBLISHABLE_KEY:?Export SUPABASE_PUBLISHABLE_KEY from supabase status}"
+    export BARYA_AUTH_VERIFY="${BARYA_AUTH_VERIFY:-user}"
+    unset BARYA_DEMO_TOKEN BARYA_ENABLE_DEMO
+else
+    export BARYA_DEMO_TOKEN="${BARYA_DEMO_TOKEN:-$(openssl rand -hex 32)}"
+    export BARYA_ENABLE_DEMO=1
+    unset SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY
+fi
 initdb -D "$sandbox/db" -U postgres -A trust --no-locale --encoding=UTF8 >/dev/null
 pg_ctl -D "$sandbox/db" -l "$sandbox/postgres.log" -o "-k $sandbox -p 5432 -c listen_addresses=''" -w start >/dev/null
 admin="postgresql://postgres@/postgres?host=$sandbox"
@@ -58,5 +66,5 @@ for attempt in 1 2 3 4 5 6 7 8 9 10; do
     sleep 1
 done
 curl --max-time 2 -fsS "$BARYA_API_URL/healthz" >/dev/null
-node "$root/packages/test-fixtures/seed-wallet.mjs"
+[ "${BARYA_LOCAL_AUTH:-demo}" = supabase ] || node "$root/packages/test-fixtures/seed-wallet.mjs"
 "$@"

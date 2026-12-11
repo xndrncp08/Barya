@@ -5,9 +5,41 @@ enabled = true
 schemas = ["public", "graphql_public"]
 
 [db]
-major_version = 16
+# The local Supabase stack's database; the API's own tests run against stock PostgreSQL.
+major_version = 17
 
 [auth]
 enabled = true
+# Email links open the web app, which completes verification and recovery through the Go API.
 site_url = "http://127.0.0.1:3000"
-enable_signup = false
+additional_redirect_urls = ["http://127.0.0.1:3000/auth/confirm", "http://localhost:3000/auth/confirm"]
+enable_signup = true
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+minimum_password_length = 12
+password_requirements = "lower_upper_letters_digits"
+
+[auth.rate_limit]
+email_sent = 30
+sign_in_sign_ups = 30
+token_verifications = 30
+
+[auth.email]
+enabled = true
+enable_confirmations = true
+double_confirm_changes = true
+secure_password_change = true
+max_frequency = "1m0s"
+otp_expiry = 3600
+
+[auth.email.template.confirmation]
+subject = "Confirm your Barya account"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Reset your Barya password"
+content_path = "./supabase/templates/recovery.html"
+
+[local_smtp]
+enabled = true

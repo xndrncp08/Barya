@@ -131,7 +131,7 @@ struct AccountGate<Content: View>: View {
             VStack(alignment: .leading, spacing: 18) {
                 OrbitLockup().padding(.bottom, 26)
                 Text(title).font(.largeTitle.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                Text(detail).foregroundStyle(BaryaTokens.muted)
+                if !detail.isEmpty { Text(detail).foregroundStyle(BaryaTokens.muted) }
                 content.padding(.top, 18)
             }
             .padding(.horizontal, 28)
@@ -141,40 +141,6 @@ struct AccountGate<Content: View>: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .foregroundStyle(BaryaTokens.text)
-    }
-}
-
-struct SignInView: View {
-    let store: WalletStore
-    @State private var email = ""
-    @State private var password = ""
-
-    var body: some View {
-        AccountGate(title: "Money meets time.", detail: store.hasSetup
-                    ? "Sign in to see the same accounts and ledger on every device."
-                    : "This build needs a Barya server address before you can sign in.") {
-            if store.hasSetup {
-                VStack(alignment: .leading, spacing: 14) {
-                    TextField("Email address", text: $email)
-                        .textContentType(.emailAddress)
-                        .keyboardType(.emailAddress)
-                        .autocorrectionDisabled().textInputAutocapitalization(.never)
-                    SecureField("Password", text: $password).textContentType(.password)
-                }
-                .textFieldStyle(.roundedBorder)
-                if store.authenticating {
-                    ProgressView("Signing in")
-                } else {
-                    Button("Sign in") {
-                        let secret = password
-                        password = ""
-                        Task { await store.signIn(email: email.trimmingCharacters(in: .whitespacesAndNewlines), password: secret) }
-                    }
-                    .buttonStyle(PrimaryAction())
-                    .disabled(email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.isEmpty)
-                }
-            }
-        }
     }
 }
 

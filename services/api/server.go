@@ -50,6 +50,11 @@ func (s server) handler() http.Handler {
 		}
 		writeJSON(w, http.StatusOK, map[string]bool{"signedOut": true})
 	})
+	mux.HandleFunc("POST /v1/account", s.signUp)
+	mux.HandleFunc("POST /v1/account/resend", s.emailOnly(s.auth.resend))
+	mux.HandleFunc("POST /v1/account/recover", s.emailOnly(s.auth.recover))
+	mux.HandleFunc("POST /v1/account/verify", s.verifyLink)
+	mux.HandleFunc("POST /v1/account/password", s.authorized(s.changePassword))
 	mux.HandleFunc("GET /v1/me", s.authorized(func(w http.ResponseWriter, _ *http.Request, identity user) {
 		writeJSON(w, http.StatusOK, identity)
 	}))
@@ -168,6 +173,8 @@ func (s server) authorized(next func(http.ResponseWriter, *http.Request, user)) 
 
 func writeAuthError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, errUnconfirmed):
+		writeProblem(w, http.StatusForbidden, "email_not_confirmed", "Confirm your email address to finish signing in. We can send the link again.")
 	case errors.Is(err, errUnauthorized):
 		w.Header().Set("WWW-Authenticate", "Bearer")
 		writeProblem(w, http.StatusUnauthorized, "unauthorized", "sign in again to continue")

@@ -19,7 +19,9 @@ struct Dashboard: View {
             VStack(alignment: .leading, spacing: 0) {
                 header.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 12)
                 Rectangle().fill(BaryaTokens.border).frame(height: 1)
-                if let wallet = store.wallet {
+                if let wallet = store.wallet, wallet.accounts.isEmpty {
+                    Pane { setup(wallet) }
+                } else if let wallet = store.wallet {
                     let forecast = forecasts[selectedCurrency]
                     Pane { instrument(wallet, forecast) }
                     Pane { inboxRow }
@@ -141,6 +143,40 @@ struct Dashboard: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Inbox, " + inboxSummary(store.local, offline: store.connection != .current))
         .accessibilityIdentifier("inbox-row")
+    }
+
+    /// A new wallet's first steps; the instrument means little until an account holds a balance.
+    private func setup(_ wallet: Wallet) -> some View {
+        let steps: [(title: String, detail: String, done: Bool, action: String, run: () -> Void)] = [
+            ("Add an account and its balance", "Chequing, savings, cash or a credit card. The opening balance starts your ledger.", !wallet.accounts.isEmpty, "Add account", { edit(.account) }),
+            ("Add your work", "Your employer, pay rate and pay schedule, so Barya can estimate each paycheque.", !wallet.plans.employments.isEmpty, "Open Work", { go(.work) }),
+            ("See where your cash is heading", "The forecast combines your balance, paycheques and bills for the weeks ahead.", false, "Open Future", { go(.forecast) }),
+        ]
+        return VStack(alignment: .leading, spacing: 14) {
+            InstrumentLabel("Welcome to Barya")
+            Text("Set up your wallet").font(.title.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            Text("Three steps connect your money, your work and the time ahead. Nothing is shared with a bank; you enter what Barya needs.")
+                .foregroundStyle(BaryaTokens.muted)
+            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                HStack(alignment: .top, spacing: 14) {
+                    Image(systemName: step.done ? "checkmark.circle.fill" : "\(index + 1).circle")
+                        .font(.title2).foregroundStyle(step.done ? BaryaTokens.positive : BaryaTokens.instrument)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(step.title).font(.headline)
+                        Text(step.detail).font(.subheadline).foregroundStyle(BaryaTokens.muted)
+                        if index == 0 {
+                            Button(step.action, action: step.run).buttonStyle(PrimaryAction())
+                        } else {
+                            Button(step.action, action: step.run).buttonStyle(SecondaryAction())
+                        }
+                    }
+                }
+                .padding(.vertical, 6)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Step \(index + 1)\(step.done ? ", done" : ""): \(step.title)")
+            }
+        }
     }
 
     private var settingsLink: some View {

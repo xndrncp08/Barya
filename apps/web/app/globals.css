@@ -1050,3 +1050,35 @@ input.time-price { height: 48px; font: 500 22px/1 var(--sans); font-variant-nume
   *, ::before, ::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
   .inspector { animation: none; }
 }
+
+/* Account flows: one column, a live password checklist and quiet text links */
+.signin-single { grid-template-columns: minmax(0, 1fr); }
+.signin h1:focus { outline: none; }
+.field-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.text-link { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--barya-text); font: inherit; font-size: 14px;
+  text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; cursor: pointer; }
+.text-link:hover { text-decoration-color: currentColor; }
+.text-link:disabled { color: var(--barya-muted); cursor: default; }
+.signin-switch { margin-top: 4px; font-size: 14px; color: var(--barya-muted); }
+.password-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; margin: -6px 0 0; padding: 0; list-style: none;
+  font: 400 12px/16px var(--sans); color: var(--barya-muted); }
+.password-checks li { display: flex; align-items: center; gap: 6px; transition: color 160ms ease; }
+.password-checks li.met { color: var(--barya-positive); }
+.signin-callout { align-items: flex-start; flex-wrap: wrap; }
+.signin-callout > span { flex: 1 1 220px; }
+.check-email { display: grid; gap: 14px; }
+.check-email-icon { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--rule); color: var(--barya-positive); }
+@media (max-width: 480px) { .password-checks { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .password-checks li { transition: none; } }
+
+/* First run: three steps instead of an empty instrument */
+.setup { display: grid; gap: 12px; max-width: 760px; padding: clamp(20px, 4vw, 40px); }
+.setup h2 { font: 600 clamp(28px, 4vw, 40px)/1.1 var(--sans); letter-spacing: -.03em; }
+.setup-lede { max-width: 60ch; color: var(--barya-muted); }
+.setup-steps { display: grid; margin: 12px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
+.setup-steps li { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--rule); }
+.setup-steps strong { display: block; font-weight: 600; }
+.setup-steps small { display: block; margin-top: 2px; color: var(--barya-muted); font-size: 14px; line-height: 20px; }
+.setup-index { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--rule); font: 500 13px var(--mono); color: var(--barya-instrument); }
+.setup-steps li.done .setup-index { border-color: var(--barya-positive); color: var(--barya-positive); }
+@media (max-width: 560px) { .setup-steps li { grid-template-columns: 28px minmax(0, 1fr); } .setup-steps li .button { grid-column: 2; justify-self: start; } }

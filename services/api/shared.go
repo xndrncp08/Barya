@@ -78,6 +78,9 @@ func (a authenticator) shared(pool *pgxpool.Pool, checkSessions bool) authentica
 	a.accounts = newSharedLimiter(pool, "account", 5, 5*time.Minute)
 	a.targets = newSharedLimiter(pool, "email", 30, 5*time.Minute)
 	a.refreshes = newSharedLimiter(pool, "refresh", 30, 5*time.Minute)
+	a.senders = newSharedLimiter(pool, "email-sender", 20, 15*time.Minute)
+	a.emails = newSharedLimiter(pool, "email-recipient", 5, 15*time.Minute)
+	a.verifications = newSharedLimiter(pool, "email-link", 20, 5*time.Minute)
 	if checkSessions {
 		a.sessions = supabaseSessions(pool)
 	}

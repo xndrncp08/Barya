@@ -20,9 +20,11 @@ export function proxy(request: NextRequest) {
   headers.set("Content-Security-Policy", policy);
   const response = NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", policy);
+  // Email links carry a one-time token in the query; never pass it on in a Referer header.
+  if (request.nextUrl.pathname.startsWith("/auth/")) response.headers.set("Referrer-Policy", "no-referrer");
   return response;
 }
 
 export const config = {
-  matcher: ["/", "/workspace"],
+  matcher: ["/", "/workspace", "/auth/confirm"],
 };

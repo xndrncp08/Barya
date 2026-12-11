@@ -50,12 +50,106 @@ paths:
                   required: [refreshToken]
                   properties:
                     refreshToken: {type: string}
+      description: A correct password for an unconfirmed account answers 403 with code email_not_confirmed.
       responses:
         '200':
           description: Password or refresh grant
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Session'}
+        default: {$ref: '#/components/responses/ApiError'}
+  /v1/account:
+    post:
+      operationId: signUp
+      security: []
+      description: >-
+        Creates an account and emails a one-time confirmation link. The response is the same whether or not
+        the address already has an account. Passwords need at least 12 characters with upper- and lower-case
+        letters and a digit, at most 72 bytes, and must not contain the email's name.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+                password: {type: string, format: password, minLength: 12}
+      responses:
+        '202': {$ref: '#/components/responses/CheckEmail'}
+        default: {$ref: '#/components/responses/ApiError'}
+  /v1/account/resend:
+    post:
+      operationId: resendConfirmation
+      security: []
+      description: Sends the confirmation link again. The response does not reveal whether the address has an account.
+      requestBody: {$ref: '#/components/requestBodies/EmailOnly'}
+      responses:
+        '202': {$ref: '#/components/responses/CheckEmail'}
+        default: {$ref: '#/components/responses/ApiError'}
+  /v1/account/recover:
+    post:
+      operationId: recoverAccount
+      security: []
+      description: Emails a one-time password reset link. The response does not reveal whether the address has an account.
+      requestBody: {$ref: '#/components/requestBodies/EmailOnly'}
+      responses:
+        '202': {$ref: '#/components/responses/CheckEmail'}
+        default: {$ref: '#/components/responses/ApiError'}
+  /v1/account/verify:
+    post:
+      operationId: verifyEmailLink
+      security: []
+      description: >-
+        Exchanges a confirmation or recovery link for a session. A recovery session is used to set a new
+        password. An expired or reused link answers 410 with code link_expired.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tokenHash, type]
+              properties:
+                tokenHash: {type: string, maxLength: 256}
+                type: {type: string, enum: [signup, recovery]}
+      responses:
+        '200':
+          description: Session from the link
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Session'}
+                  - type: object
+                    required: [recovery]
+                    properties:
+                      recovery: {type: boolean}
+        default: {$ref: '#/components/responses/ApiError'}
+  /v1/account/password:
+    post:
+      operationId: changePassword
+      description: Sets a new password for the signed-in or recovering user and signs out the account's other sessions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: {type: string, format: password, minLength: 12}
+      responses:
+        '200':
+          description: Password changed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [changed]
+                properties:
+                  changed: {type: boolean, const: true}
         default: {$ref: '#/components/responses/ApiError'}
   /v1/session/logout:
     post:
@@ -337,7 +431,26 @@ paths:
 components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+  requestBodies:
+    EmailOnly:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [email]
+            properties:
+              email: {type: string, format: email, maxLength: 254}
   responses:
+    CheckEmail:
+      description: Accepted; an email is sent if the request applies to an account
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status: {type: string, const: check_email}
     Wallet:
       description: Authoritative wallet snapshot
       content:

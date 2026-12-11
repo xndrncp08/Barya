@@ -14,11 +14,41 @@ Barya connects work, pay, cash, plans and decisions in one versioned model. Shif
 | Multiverse and Decision Lab | Versioned scenarios: pinned or live, fork, archive, and promotion to planned records after confirmation. Comparison metrics: ending, lowest, shortfall days, runway, debt and net worth. Decision templates: purchase, job, move, vehicle (finance or cash), fewer hours and extra shift. |
 | Sentinel and Inbox | Eight explained rules with fingerprints, dismiss, snooze, resolve and preferences, and targeted reevaluation. The inbox combines findings, paycheques awaiting a decision, bills and Autopilot messages. |
 | Autopilot | Trigger, condition and action rules on virtual records only, with dry runs (including disabled rules), idempotent server-authored runs, retries and no self-triggering. |
-| Auth | Local JWKS verification, PostgreSQL-backed auth limits, signed proxy addresses or verified ingress networks, and active-session checks. Both clients revoke the current session at sign-out, refresh expired access tokens when possible, and disclose unconfirmed server sign-out. |
+| Auth | Self-service sign-up with email confirmation, password recovery and reset through Supabase Auth, with server-side validation and no account enumeration. Local JWKS verification, PostgreSQL-backed auth limits, signed proxy addresses or verified ingress networks, and active-session checks. Both clients revoke the current session at sign-out, refresh expired access tokens when possible, and disclose unconfirmed server sign-out. |
 | Web | The Orbital shell: a navigation rail, keys 1–4, ⌘K and phone tab bars. Today leads with the available-before-payday instrument and its payday band, briefing and Inbox. Money has a keyboard ledger with an inspector, plus Autopilot. Work has the pay-period track, cheque table, Cost in time, paycheques and statements. Future is a flight deck (30D, 90D and 1Y, What changed waterfall, Chronos, Multiverse, Decision Lab). The landing page demonstrates the shift → paycheque → forecast chain, and sign-in has its own states. |
 | iOS | Orbital on SwiftUI across Home, Money, Work and Future. Work: several employers, full terms, bonuses, paycheque review, EventKit and statement import (PDFKit, Vision, Share Extension), the pay-period track and Cost in time. Barya Live: work sessions with a Lock Screen and Dynamic Island Live Activity that can hide amounts, home and Lock Screen widgets from an App Group snapshot, and App Intents to log an expense, start or end a session, and show a summary. |
 
 [Feature parity](FEATURE_PARITY.md) maps each capability to its clients and checks.
+
+## Self-service authentication (2026-12-11)
+
+People can now create an account, confirm their email, sign in and reset a forgotten password on web and iOS. Every check runs again on the server.
+
+- **API:** `POST /v1/account`, `/account/resend`, `/account/recover`, `/account/verify` and `/account/password` broker Supabase Auth.
+  - Passwords need 12 characters with upper- and lower-case letters and a digit, at most 72 bytes, and must not contain the email's name. Email addresses are checked the same way on the server and both clients.
+  - Sign-up, resend and recovery answer "check your email" for any address. Supabase's per-address email limit is reported as accepted, because it would otherwise reveal recently emailed accounts.
+  - Signing in to an unconfirmed account with the correct password asks for confirmation; a wrong password stays generic.
+  - Email links are single-use; an expired or reused link answers 410.
+  - A password change ends the account's other sessions.
+  - Shared PostgreSQL limits cover email per client address and per recipient, and link checks.
+- **Web:**
+  - The sign-in screen also creates accounts, recovers passwords and shows a check-email step with a timed resend.
+  - Forms have inline validation, a live password checklist, show/hide controls, autofill hints and Safari password rules, and resist double submission.
+  - `/auth/confirm` verifies only from its script after load, so link scanners cannot spend the token, and it is rendered per request so it carries the CSP nonce.
+  - The page sends no Referer and removes the token from history once the link is checked. A recovery link sets only a reset cookie scoped to the password route, so the workspace opens only after a new password and sign-in.
+- **iOS:** the same steps in native SwiftUI.
+  - The username and new-password content types let iCloud Keychain fill sign-in and offer strong passwords; generated passwords satisfy the policy.
+  - Errors are shown inline instead of in an alert. Focus moves between fields on Return. Haptics and Dynamic Type are supported.
+  - A DEBUG demo token that the server refuses no longer raises an alert over sign-in.
+- **First run:** a new wallet's Today shows a three-step setup panel on both clients: add an account, add work, see the forecast. It replaces an empty $0.00 instrument.
+
+Local verification runs against a real Supabase stack (`supabase start` with `local_smtp` for Mailpit; `BARYA_LOCAL_AUTH=supabase scripts/with-local-wallet.sh …`):
+- The Go lifecycle test passed: validation, sign-up, unconfirmed and wrong-password sign-in, duplicate sign-up, link confirmation and reuse, unknown-address recovery, reset, retired old password and sessions, and the recipient limit.
+- Two Chromium journeys passed: sign-up through confirmation, and recovery through new password, with axe checks and desktop, phone and dark captures.
+- The native journey passed: it accepted the iOS strong password and ended on the first-run panel.
+- The full Chromium suite passed 23/23 in demo mode. Go race tests, 74 Swift unit tests, 35 web unit tests and the Home and Money UI tests passed.
+
+Hosted Supabase settings, SMTP and templates are not configured; see DEPLOYMENT step 6. MFA is not implemented.
 
 ## Scenario promotion on iOS (2026-12-11)
 
@@ -107,7 +137,7 @@ Method: a Node client on loopback, 20 warm-ups, then 120 sequential requests, wi
 ## Next implementation
 
 1. Verify on a physical iPhone: Live Activities and the Dynamic Island, widget refresh, App Intents through Siri and Shortcuts, EventKit permissions and the Share Extension.
-2. Self-service authentication on web and iOS: sign-up, email confirmation, recovery and password reset through Supabase Auth.
+2. Hosted staging for authentication: Supabase sign-up settings, templates, redirect URLs and SMTP (DEPLOYMENT step 6), then a hosted pass of the auth journeys.
 3. Hosted staging: a Supabase project with IP forwarding enabled, Render and Vercel with `BARYA_PROXY_SECRET`, and measured hosted latency.
 4. Savings goals (Sentinel's goal rule and scenario goal dates depend on them), transaction categories in the ledger views, and Replay or Wrapped built on verified history.
 

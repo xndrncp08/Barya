@@ -64,11 +64,14 @@ final class WalletStore {
                     try keychain.write(JSONEncoder().encode(verified), account: account)
                     try activate(verified, demo: true)
                 }
+                return
+            } catch let error as APIError where error.status == 401 {
+                // A server with real accounts refuses the demo token; continue to ordinary sign-in without an alert.
             } catch {
                 started = false
                 if !Task.isCancelled { message = error.localizedDescription }
+                return
             }
-            return
         }
         #endif
         do {
@@ -78,20 +81,35 @@ final class WalletStore {
         } catch { message = error.localizedDescription }
     }
 
-    func signIn(email: String, password: String) async {
-        guard let api, !authenticating, !syncing else { return }
+    enum SignInProblem: Equatable {
+        case unconfirmed(String)
+        case message(String)
+    }
+
+    /// Signs in and reports problems for the form to show inline rather than as an alert.
+    func signIn(email: String, password: String) async -> SignInProblem? {
+        guard let api, !authenticating, !syncing else { return .message("Barya is finishing a sync. Try again in a moment.") }
         authenticating = true
         defer { authenticating = false }
         do {
             let result = try await api.signIn(email: email, password: password)
             if let session, session.user.id != result.user.id {
-                message = "Sign in with the account that owns this wallet, or sign out first."
-                return
+                return .message("Sign in with the account that owns this wallet, or sign out first.")
             }
             try activate(result, demo: false)
+            return nil
+        } catch let error as APIError where error.code == "email_not_confirmed" {
+            return .unconfirmed(email)
+        } catch let error as APIError where error.status == 401 {
+            return .message("The email or password is not correct.")
         } catch {
-            if !Task.isCancelled { message = error.localizedDescription }
+            return Task.isCancelled ? nil : .message(SignInView.explain(error, fallback: "Barya could not sign you in."))
         }
+    }
+
+    func account(_ path: String, email: String, password: String? = nil) async throws {
+        guard let api else { throw APIError(code: "unavailable", message: "This build needs a Barya server address.") }
+        try await api.account(path, email: email, password: password)
     }
 
     func signOut() async {

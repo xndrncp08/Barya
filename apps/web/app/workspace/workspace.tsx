@@ -356,7 +356,7 @@ function Desk({ user, signOut, signInAgain }: { user: User; signOut: () => Promi
         </section> : <div className={`view view-${destination}`} key={destination}>
           {destination === "overview" && <Today wallet={wallet} currency={currency} forecast={currentForecast} inbox={inbox.data} queue={queue}
             forecastNote={offline || forecast.isError ? "Forecasts need a connection; your saved ledger is still here." : "Projecting your cash…"}
-            go={(next) => { if (next === "wallet") setFilter(""); go(next); }} chooseEntry={setModal} acknowledge={acknowledge} reconcile={(account) => setModal({ account })} />}
+            go={(next) => { if (next === "wallet") setFilter(""); go(next); }} chooseEntry={setModal} acknowledge={acknowledge} reconcile={(account) => setModal({ account })} addAccount={() => setModal("account")} />}
           {destination === "inbox" && <InboxView inbox={inbox.data} loading={inbox.isFetching} failed={inbox.isError || offline} wallet={wallet} queue={queue}
             labels={queue.map(({ mutation }) => pendingLabel(mutation))} submit={submit} go={go} chooseEntry={setModal} review={(decision) => void review(decision)} />}
           {destination === "autopilot" && <Autopilot owner={user.id} wallet={wallet} offline={offline} submit={submit} />}
