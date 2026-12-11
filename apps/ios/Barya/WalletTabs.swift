@@ -39,8 +39,9 @@ struct WalletTabs: View {
                 .tabItem { Label("Future", systemImage: "chart.line.uptrend.xyaxis") }.tag(Tab.future)
         }
         .onOpenURL { url in
-            guard url.scheme == "barya", url.host == "future", url.path == "/multiverse" else { return }
-            futureMode = .multiverse
+            guard url.scheme == "barya", url.host == "future",
+                  let mode = ["/multiverse": FutureWorkspace.Mode.multiverse, "/decisions": .decisions][url.path] else { return }
+            futureMode = mode
             selection = .future
         }
         .sheet(item: $edit) { kind in

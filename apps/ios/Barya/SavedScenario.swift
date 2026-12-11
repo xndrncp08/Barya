@@ -59,7 +59,9 @@ struct MultiverseRequest: Encodable, Equatable {
     let currency: Currency
     let anchorDate: String
     let days: Int
-    let scenarioIds: [UUID]
+    var scenarioIds: [UUID] = []
+    /// An unsaved scenario evaluated alongside the saved ones, such as a Decision Lab job offer.
+    var draft: SavedScenario?
 }
 
 struct MultiverseResult: Decodable {

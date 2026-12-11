@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// Future: the forecast, recorded history (Chronos) and what-if comparisons (Multiverse).
+/// Future: the forecast, recorded history (Chronos), what-if comparisons (Multiverse) and Decision Lab.
 struct FutureWorkspace: View {
     let store: WalletStore
     @Binding var mode: Mode
 
     enum Mode: String, CaseIterable, Identifiable {
-        case forecast = "Forecast", history = "History", multiverse = "Multiverse"
+        case forecast = "Forecast", history = "History", multiverse = "Multiverse", decisions = "Decisions"
         var id: Self { self }
     }
 
@@ -19,10 +19,11 @@ struct FutureWorkspace: View {
                 case .forecast: FutureView(store: store)
                 case .history: ChronosView(store: store)
                 case .multiverse: MultiverseView(store: store)
+                case .decisions: DecisionLabView(store: store)
                 }
             }
         }
-        .navigationTitle(mode == .forecast ? "Future" : mode.rawValue)
+        .navigationTitle(mode == .forecast ? "Future" : mode == .decisions ? "Decision Lab" : mode.rawValue)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {

@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 
-if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || [ "${2:-scenarios}" != scenarios ]; then
-    echo "Usage: scripts/with-local-wallet.sh $0 simulator-udid [scenarios]" >&2
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || { [ "${2:-scenarios}" != scenarios ] && [ "$2" != decisions ]; }; then
+    echo "Usage: scripts/with-local-wallet.sh $0 simulator-udid [scenarios|decisions]" >&2
     exit 2
 fi
 : "${BARYA_API_URL:?Use scripts/with-local-wallet.sh}"
@@ -54,8 +54,8 @@ for attempt in 1 2 3 4 5 6 7 8 9 10; do
     if ! kill -0 "$web_pid" 2>/dev/null; then cat "$report/web.log" >&2; exit 1; fi
     sleep 1
 done
-if [ "$BARYA_PAIR_MODE" = scenarios ]; then
-    node "$root/scripts/verify-scenario-sync.mjs" "$url" "$report" >"$report/browser.log" 2>&1 &
+if [ "$BARYA_PAIR_MODE" != wallet ]; then
+    node "$root/scripts/verify-${BARYA_PAIR_MODE%s}-sync.mjs" "$url" "$report" >"$report/browser.log" 2>&1 &
 else
 node --input-type=module - "$url" "$report" >"$report/browser.log" 2>&1 <<'JS' &
 import { chromium } from "@playwright/test";
@@ -97,6 +97,8 @@ test -f "$report/browser-ready"
 set --
 if [ "$BARYA_PAIR_MODE" = scenarios ]; then
     set -- -only-testing:BaryaTests -only-testing:BaryaUITests/WalletUITests/testSavedScenarioRoundTrip -only-testing:BaryaUITests/WalletUITests/testChronosAndReadOnlyComparisons
+elif [ "$BARYA_PAIR_MODE" = decisions ]; then
+    set -- -only-testing:BaryaTests -only-testing:BaryaUITests/WalletUITests/testDecisionLabRoundTrip
 fi
 xcodebuild "$@" -xctestrun "$run_file" -destination "$destination" -parallel-testing-enabled NO \
     -resultBundlePath "$report/Simulator.xcresult" -quiet test-without-building

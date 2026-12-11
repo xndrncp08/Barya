@@ -115,6 +115,52 @@ final class WalletUITests: XCTestCase {
         XCTAssertFalse(app.buttons.containing(NSPredicate(format: "label CONTAINS 'Native purchase'")).firstMatch.exists)
     }
 
+    @MainActor func testDecisionLabRoundTrip() throws {
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(env["BARYA_PAIR_MODE"] == "decisions", "Run the paired browser and simulator decision test.")
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = try XCTUnwrap(env["BARYA_TEST_API_URL"])
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Future"].tap()
+        app.buttons["Decisions"].tap()
+        app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Finance or pay cash'")).firstMatch.tap()
+        for (field, value) in [("Price (CAD)", "18000.00"), ("Down payment (CAD)", "2000.00"), ("Insurance, fuel and upkeep per month (CAD)", "180.00")] {
+            app.textFields[field].tap()
+            app.textFields[field].typeText(value)
+        }
+        // Short drags: the list is lazy, so a full swipe can carry the Finance section out of the hierarchy.
+        let save = app.buttons["Save Finance"]
+        XCTAssertTrue(app.staticTexts["Finance"].waitForExistence(timeout: 30), app.debugDescription)
+        for _ in 0..<20 where !(save.exists && save.isHittable) {
+            // The row margin, because a drag on the chart scrubs it instead of scrolling.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.6))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.35)))
+        }
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'In a year'")).firstMatch.exists, app.debugDescription)
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'debt'")).firstMatch.exists)
+        save.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'Save Finance' AND label == 'Saved as scenario'")).firstMatch.waitForExistence(timeout: 30), app.debugDescription)
+        let lab = XCTAttachment(screenshot: app.screenshot())
+        lab.name = "decision-lab-finance"
+        lab.lifetime = .keepAlways
+        add(lab)
+
+        app.buttons["Multiverse"].tap()
+        XCTAssertTrue(app.buttons["Compare Finance"].waitForExistence(timeout: 30), app.debugDescription)
+        let browser = app.buttons["Compare Pay cash"]
+        XCTAssertTrue(browser.waitForExistence(timeout: 120), app.debugDescription)
+        browser.tap()
+        let comparison = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Estimated ·'")).firstMatch
+        for _ in 0..<3 where !comparison.exists { app.swipeUp() }
+        XCTAssertTrue(comparison.waitForExistence(timeout: 10), app.debugDescription)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "decision-lab-round-trip"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     @MainActor func testChronosAndReadOnlyComparisons() throws {
         let env = ProcessInfo.processInfo.environment
         let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API to run this test.")

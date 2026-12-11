@@ -20,6 +20,12 @@ Barya connects work, pay, cash, plans and decisions in one versioned model. Shif
 
 [Feature parity](FEATURE_PARITY.md) maps each capability to its clients and checks.
 
+## Native Decision Lab (2026-12-10)
+
+Future → Decisions (`barya://future/decisions`) runs the six web templates: purchase, job offer, move, vehicle (finance or cash), fewer hours and extra shift. Five call `/v1/decisions/evaluate`, so the server builds the options and measures them. A job offer evaluates as a Multiverse draft, and its difference uses the same measure as the web. Each option shows a chart of the current plan against the option, its impact figures and its assumptions. **Save as scenario** uses the offline scenario queue, so it can then be edited, forked or compared in Multiverse. Offline, queued, error and stale-result states match Multiverse, and nothing reaches the ledger.
+
+The paired run (`scripts/verify-cross-device.sh <simulator-udid> decisions` inside `scripts/with-local-wallet.sh`) passed 68/68 native tests: 67 unit tests, including request building and the job-offer measure, and the Decision Lab round trip. iOS saved the Finance option of a vehicle decision. The browser confirmed that the saved changes match the web request and evaluate to the same 365-day projection and metrics. The browser then saved Pay cash from its own Decision Lab, and iOS received and compared it. Ledger entries and account balances were unchanged.
+
 ## Native scenario forks (2026-12-07)
 
 Future → Multiverse now lets you name a fork and see its immediate parent. The child inherits the source assumptions, evaluation mode and base revision. Forks use the same offline mutation queue as other saved scenarios.
@@ -69,7 +75,7 @@ Method: a Node client on loopback, 20 warm-ups, then 120 sequential requests, wi
 ## Next implementation
 
 1. Verify on a physical iPhone: Live Activities and the Dynamic Island, widget refresh, App Intents through Siri and Shortcuts, EventKit permissions and the Share Extension.
-2. iOS parity for scenario promotion, Decision Lab, Inbox and Autopilot.
+2. iOS parity for scenario promotion, Inbox and Autopilot.
 3. Hosted staging: a Supabase project with IP forwarding enabled, Render and Vercel with `BARYA_PROXY_SECRET`, and measured hosted latency.
 4. Savings goals (Sentinel's goal rule and scenario goal dates depend on them), transaction categories in the ledger views, and Replay or Wrapped built on verified history.
 

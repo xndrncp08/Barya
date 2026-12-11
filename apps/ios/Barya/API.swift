@@ -136,6 +136,10 @@ struct API {
         try await call("v1/multiverse/evaluate", token: token, body: request)
     }
 
+    func decide(_ request: DecisionRequest, token: String) async throws -> DecisionResult {
+        try await call("v1/decisions/evaluate", token: token, body: request)
+    }
+
     func forecast(_ request: ForecastRequest, token: String) async throws -> Forecast {
         try await call("v1/forecast", token: token, body: request)
     }

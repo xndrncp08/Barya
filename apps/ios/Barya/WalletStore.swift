@@ -192,6 +192,10 @@ final class WalletStore {
         try await authorizedPreview { api, token in try await api.compare(request, token: token) }
     }
 
+    func decide(_ request: DecisionRequest) async throws -> DecisionResult {
+        try await authorizedPreview { api, token in try await api.decide(request, token: token) }
+    }
+
     func forecast(_ request: ForecastRequest) async throws -> Forecast {
         try await authorizedPreview { api, token in try await api.forecast(request, token: token) }
     }

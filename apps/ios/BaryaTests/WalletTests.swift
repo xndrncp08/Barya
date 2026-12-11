@@ -496,3 +496,80 @@ struct WalletTests {
         #expect(API.validatedBase("http://barya.test") == nil)
     }
 }
+
+struct DecisionLabTests {
+    private let offer = UUID(uuidString: "6F1D3C1E-2A44-4E36-9C1B-0D7B5E2F9A10")!
+
+    @Test func vehicleBuildsTheWebRequest() throws {
+        var form = DecisionForm(date: "2026-12-17")
+        form.template = .vehicle
+        #expect(form.plan(currency: .CAD, today: "2026-12-10", offerId: offer) == .missing("Enter the price and the annual rate."))
+        form.price = "18000.00"
+        form.down = "2000.00"
+        form.costs = "180.00"
+        guard case .decision(let request) = form.plan(currency: .CAD, today: "2026-12-10", offerId: offer) else { Issue.record("No request"); return }
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as! [String: Any]
+        let decision = json["decision"] as! [String: Any]
+        #expect(json["anchorDate"] as? String == "2026-12-10" && json["monthlyCosts"] as? String == "180" && json["deposit"] == nil)
+        #expect(decision["kind"] as? String == "loan" && decision["description"] as? String == "Vehicle" && decision["date"] as? String == "2026-12-17")
+        #expect(decision["amount"] as? String == "18000" && decision["downPayment"] as? String == "2000")
+        #expect(decision["annualRate"] as? String == "6.49" && decision["termMonths"] as? Int == 60)
+        form.costs = "1.234"
+        #expect(form.plan(currency: .CAD, today: "2026-12-10", offerId: offer) == .missing("Enter the price and the annual rate."))
+    }
+
+    @Test func moveAddsDepositAndRunningCosts() {
+        var form = DecisionForm(date: "2026-12-17")
+        form.template = .move
+        form.rent = "1450"
+        form.deposit = "725"
+        guard case .decision(let request) = form.plan(currency: .USD, today: "2026-12-10", offerId: offer) else { Issue.record("No request"); return }
+        #expect(request.currency == .USD && request.deposit == "725" && request.monthlyCosts == nil)
+        #expect(request.decision.kind == .recurring && request.decision.direction == "expense" && request.decision.cadence == "monthly")
+        #expect(request.decision.description == "Rent")
+    }
+
+    @Test func hourlyOfferIncludesItsShiftPattern() throws {
+        var form = DecisionForm(date: "2027-01-04")
+        form.template = .job
+        form.employer = "Harbour Clinic"
+        form.pay = "24.50"
+        form.account = UUID().uuidString
+        form.weekdays = []
+        #expect(form.plan(currency: .CAD, today: "2026-12-10", offerId: offer) == .missing("Choose the days you would work."))
+        form.weekdays = [2, 4]
+        guard case .offer(let request) = form.plan(currency: .CAD, today: "2026-12-10", offerId: offer), let draft = request.draft else {
+            Issue.record("No offer"); return
+        }
+        #expect(request.days == 365 && request.scenarioIds.isEmpty && draft.name == "Accept Harbour Clinic")
+        #expect(draft.changes.map(\.kind) == [.job, .weeklyShifts])
+        let job = try #require(draft.changes[0].employment)
+        #expect(job.id == offer && job.payType == .hourly && job.frequency == .biweekly && job.periodEnd == "2027-01-17")
+        #expect(job.payDelayDays == 5 && job.startDate == "2027-01-04" && job.rates == [.init(from: "2027-01-04", amount: "24.5")])
+        #expect(draft.changes[1].employmentId == offer.uuidString.lowercased() && draft.changes[1].weekdays == [2, 4])
+        form.salary = true
+        guard case .offer(let salaried) = form.plan(currency: .CAD, today: "2026-12-10", offerId: offer) else { Issue.record("No offer"); return }
+        #expect(salaried.draft?.changes.map(\.kind) == [.job] && salaried.draft?.changes[0].employment?.weeklyHours == "40")
+    }
+
+    @Test func offerImpactMatchesTheServerMeasure() throws {
+        func branch(_ points: [(String, String)], shortfall: Int, runway: Int, first: String?) throws -> MultiverseResult.Branch {
+            let body: [String: Any] = [
+                "id": "b", "name": "b", "evaluatedAt": 3, "assumptions": [],
+                "metrics": ["endingBalance": points.last!.1, "lowestBalance": "0.00", "debt": "0.00", "netWorth": "0.00",
+                            "shortfallDays": shortfall, "runwayDays": runway, "firstShortfall": first as Any],
+                "points": points.map { ["date": $0.0, "balance": $0.1, "change": "0.00"] },
+            ]
+            return try JSONDecoder().decode(MultiverseResult.Branch.self, from: JSONSerialization.data(withJSONObject: body))
+        }
+        let base = try branch([("2026-12-11", "100.00"), ("2026-12-20", "100.00"), ("2027-01-15", "90.00")], shortfall: 0, runway: 365, first: nil)
+        let offer = try branch([("2026-12-11", "100.00"), ("2026-12-20", "-5.25"), ("2027-01-15", "1240.10")], shortfall: 3, runway: 9, first: "2026-12-20")
+        let impact = DecisionResult.impact(baseline: base, option: offer, anchor: "2026-12-10", payday: "2026-12-24")
+        #expect(impact.immediate == "-105.25" && impact.beforePayday == "-105.25" && impact.paydayDate == "2026-12-24")
+        #expect(impact.day30 == "-105.25" && impact.day90 == "1150.10" && impact.day365 == "1150.10")
+        #expect(impact.shortfallDays == 3 && impact.shortfallAfter == "2026-12-20" && impact.runwayDaysBefore == 365 && impact.runwayDaysAfter == 9)
+        let unchanged = DecisionResult.impact(baseline: base, option: base, anchor: "2026-12-10", payday: nil)
+        #expect(unchanged.immediate == "0.00" && unchanged.beforePayday == "0.00" && unchanged.paydayDate == nil)
+        #expect(wireCents(-5) == "-0.05" && wireCents(123456) == "1234.56")
+    }
+}
