@@ -521,6 +521,26 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/DecisionResult'}
         default: {$ref: '#/components/responses/ApiError'}
+  /v1/flight-plan:
+    post:
+      operationId: flightPlan
+      description: Read-only CAD milestones and daily cash from the anchor through the next 90 days, at one wallet revision.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [anchorDate]
+              properties:
+                anchorDate: {type: string, format: date}
+      responses:
+        '200':
+          description: Flight Plan
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FlightPlan'}
+        default: {$ref: '#/components/responses/ApiError'}
   /v1/inbox:
     post:
       operationId: financialInbox
@@ -1250,12 +1270,51 @@ components:
               label: {type: string}
         status: {type: string, enum: [open, dismissed, snoozed, resolved]}
         snoozedUntil: {type: string, format: date}
+    FlightPlan:
+      type: object
+      required: [walletVersion, anchorDate, calculationVersion, sources, points, milestones]
+      properties:
+        walletVersion: {type: integer}
+        anchorDate: {type: string, format: date}
+        calculationVersion: {type: string}
+        sources: {type: array, items: {type: string}}
+        points:
+          type: array
+          minItems: 91
+          maxItems: 91
+          items:
+            type: object
+            required: [date, balance, change]
+            properties:
+              date: {type: string, format: date}
+              balance: {$ref: '#/components/schemas/Amount'}
+              change: {$ref: '#/components/schemas/Amount'}
+        milestones:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [id, date, kind, basis, title, action, dependency, attention, gravityNode]
+            properties:
+              id: {type: string}
+              date: {type: string, format: date}
+              gravityNode: {$ref: '#/components/schemas/GravityID'}
+              kind: {type: string, enum: [paycheck, obligation, scheduled, shortfall, opportunity, goal, debt, sentinel]}
+              basis: {type: string, enum: [confirmed, planned, estimated]}
+              title: {type: string}
+              action: {type: string}
+              dependency: {type: string}
+              attention: {type: boolean}
+              metric: {type: string}
+              amount: {$ref: '#/components/schemas/Amount'}
+              goalId: {type: string, format: uuid}
+              proposedDeadline: {type: string, format: date}
     Inbox:
       type: object
       required: [walletVersion, calculationVersion, anchorDate, findings, paycheques, bills, preferences]
       properties:
         walletVersion: {type: integer}
-        calculationVersion: {type: string, const: sentinel-v1}
+        calculationVersion: {type: string, enum: [sentinel-v1, sentinel-v2]}
         anchorDate: {type: string, format: date}
         findings: {type: array, items: {$ref: '#/components/schemas/Finding'}}
         paycheques: {type: array, description: Paycheques with candidate deposits awaiting a decision, items: {$ref: '#/components/schemas/PaychequeStatus'}}

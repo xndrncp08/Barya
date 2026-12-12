@@ -98,6 +98,24 @@ func TestShiftChangesPropagateToForecast(t *testing.T) {
 		t.Fatalf("ending %s, want %s", before.EndingBalance, want)
 	}
 
+	roadmap := func(token string) flightPlan {
+		t.Helper()
+		r := perform(h, http.MethodPost, "/v1/flight-plan", token, `{"anchorDate":"2026-12-04"}`)
+		ok(r)
+		var result flightPlan
+		if err := json.Unmarshal(r.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	firstPlan := roadmap("worker")
+	if firstPlan.WalletVersion != 4 || len(firstPlan.Points) != 91 || firstPlan.Points[30].Balance != before.EndingBalance {
+		t.Fatal("roadmap diverged from forecast")
+	}
+	if other := roadmap("intruder"); other.WalletVersion != 0 || len(other.Milestones) != 1 || other.Milestones[0].ID != "start" {
+		t.Fatal("roadmap leaked across tenants")
+	}
+
 	// The intruder can neither see nor remove the worker's shift.
 	if response := submit("intruder", 740, 0, fmt.Sprintf(`"kind":"retire","retire":{"kind":"shift","id":%q}`, testID(722))); response.Code != http.StatusNotFound {
 		t.Fatalf("cross-tenant removal %d %s", response.Code, response.Body.String())
@@ -107,6 +125,9 @@ func TestShiftChangesPropagateToForecast(t *testing.T) {
 	ok(submit("worker", 714, 4, removal)) // an interrupted retry replays without a second version
 
 	after := forecast(`,"compareVersion":4`)
+	if revised := roadmap("worker"); revised.WalletVersion != 5 || revised.Points[30].Balance != after.EndingBalance || revised.Points[30].Balance == firstPlan.Points[30].Balance {
+		t.Fatal("roadmap did not follow the shift change")
+	}
 	c := after.Comparison
 	if after.WalletVersion != 5 || c == nil || c.FromVersion != 4 || c.OpeningChange != "0.00" || len(c.Changes) != 1 || len(c.Causes) != 1 {
 		t.Fatalf("comparison %+v", c)

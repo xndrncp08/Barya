@@ -28,6 +28,7 @@ type storage interface {
 	reviewPaycheques(context.Context, string, string) (reviewResult, error)
 	multiverse(context.Context, string, multiverseRequest) (multiverseResult, error)
 	decide(context.Context, string, decisionRequest, []decisionOption) (decisionResult, error)
+	flightPlan(context.Context, string, string) (flightPlan, error)
 	inbox(context.Context, string, string) (inboxResult, error)
 	autopilot(context.Context, string, string, bool, string) (autopilotResult, error)
 	ready(context.Context) error
@@ -75,6 +76,7 @@ func (s server) handler() http.Handler {
 	mux.HandleFunc("POST /v1/statements/parse", s.authorized(s.parseStatement))
 	mux.HandleFunc("POST /v1/multiverse/evaluate", s.authorized(s.evaluateMultiverse))
 	mux.HandleFunc("POST /v1/decisions/evaluate", s.authorized(s.evaluateDecision))
+	mux.HandleFunc("POST /v1/flight-plan", s.authorized(s.flightPlan))
 	mux.HandleFunc("POST /v1/inbox", s.authorized(s.inbox))
 	mux.HandleFunc("POST /v1/autopilot/run", s.authorized(s.runAutopilot))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
