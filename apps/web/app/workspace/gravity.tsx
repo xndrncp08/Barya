@@ -20,7 +20,8 @@ const layout: Record<ID, [number, number, LucideIcon]> = {
   Credit: [32, 84, CreditCard], "Net worth": [66, 84, ChartNoAxesCombined],
 };
 
-export function Gravity({ wallet, currency, owner, offline, pending }: {
+export function Gravity({ wallet, currency, owner, offline, pending, initial }: {
+  initial?: ID;
   wallet: Ledger; currency: Currency; owner: string; offline: boolean; pending: boolean;
 }) {
   const today = dayKey();
@@ -57,7 +58,7 @@ export function Gravity({ wallet, currency, owner, offline, pending }: {
     {offline || pending ? <p role="status">Reconnect and sync changes to trace your plan.</p> :
       result.isError ? <p role="alert">{result.error.message} <button className="text-button" onClick={() => void result.refetch()}>Retry</button></p> :
       !data ? <Skeleton lines={6} label="Tracing cash flows" /> :
-      <GravityMap baseline={data.baseline} branch={data.branches[0] ?? data.baseline} currency={currency} />}
+      <GravityMap initial={initial} baseline={data.baseline} branch={data.branches[0] ?? data.baseline} currency={currency} />}
     <p className="form-note">Explore saved plans in <a href="#multiverse">Multiverse</a> or test a shift, loan or purchase in <a href="#decisions">Decision Lab</a>. Comparisons never change the ledger.</p>
   </div>;
 }
@@ -70,8 +71,8 @@ export function GravityLink(props: Comparison) {
   </>;
 }
 
-function GravityMap({ baseline, branch, currency }: Comparison) {
-  const [focus, select] = useState<ID>("Forecast");
+function GravityMap({ baseline, branch, currency, initial }: Comparison & { initial?: ID }) {
+  const [focus, select] = useState<ID>(initial ?? "Forecast");
   const [zoom, setZoom] = useState(1);
   const [view, setView] = useState("Map");
   const viewport = useRef<HTMLDivElement>(null);

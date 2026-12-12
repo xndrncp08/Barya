@@ -28,6 +28,7 @@ export type ScenarioChange = components["schemas"]["ScenarioChange"];
 export type Branch = components["schemas"]["Branch"];
 export type MultiverseResult = components["schemas"]["MultiverseResult"];
 export type DecisionResult = components["schemas"]["DecisionResult"];
+export type FlightPlan = components["schemas"]["FlightPlan"];
 export type Inbox = components["schemas"]["Inbox"];
 export type Finding = components["schemas"]["Finding"];
 export type SentinelPreferences = components["schemas"]["SentinelPreferences"];
