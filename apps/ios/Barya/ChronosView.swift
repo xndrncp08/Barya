@@ -7,7 +7,7 @@ struct FutureWorkspace: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum Mode: String, CaseIterable, Identifiable {
-        case forecast = "Forecast", goals = "Goals", history = "History", multiverse = "Multiverse", decisions = "Decisions"
+        case forecast = "Forecast", gravity = "Gravity", goals = "Goals", history = "History", multiverse = "Multiverse", decisions = "Decisions"
         var id: Self { self }
     }
 
@@ -18,6 +18,7 @@ struct FutureWorkspace: View {
             } else {
                 switch mode {
                 case .forecast: FutureView(store: store)
+                case .gravity: GravityView(store: store)
                 case .goals: GoalsView(store: store)
                 case .history: ChronosView(store: store)
                 case .multiverse: MultiverseView(store: store)
@@ -29,14 +30,22 @@ struct FutureWorkspace: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: mode)
         .navigationTitle("Future")
         .navigationBarTitleDisplayMode(.inline)
-        // The four views share one full-width control under the bar, leaving the bar free for each view's actions.
         .safeAreaInset(edge: .top, spacing: 0) {
-            Picker("Future view", selection: $mode) {
-                ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
+            ScrollViewReader { reader in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(Mode.allCases) { item in
+                            Button(item.rawValue) { mode = item }
+                                .font(.subheadline.weight(item == mode ? .semibold : .regular))
+                                .padding(.horizontal, 10).frame(minHeight: 44)
+                                .background(.thinMaterial.opacity(item == mode ? 1 : 0), in: Capsule())
+                                .accessibilityAddTraits(item == mode ? .isSelected : [])
+                                .id(item)
+                        }
+                    }.padding(.horizontal, 12)
+                }
+                .onChange(of: mode, initial: true) { reader.scrollTo(mode, anchor: .center) }
             }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
             .background(.bar)
             .sensoryFeedback(.selection, trigger: mode)
         }

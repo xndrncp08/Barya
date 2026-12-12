@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider, keepPreviousData, useQuery, useQueryC
 import { liveQuery } from "dexie";
 import {
   ArrowRight, BookOpen, BriefcaseBusiness, CalendarRange, CircleAlert, CircleUserRound, FlaskConical, GitBranch, Inbox as InboxIcon, LogOut, Newspaper,
-  Orbit, Plus, ReceiptText, Search, ShieldCheck, Sun, TrendingUp, Wallet as WalletIcon, Workflow,
+  Orbit, Network, Plus, ReceiptText, Search, ShieldCheck, Sun, TrendingUp, Wallet as WalletIcon, Workflow,
 } from "lucide-react";
 import { ApiError, api, currencies, emptyPlans, type Account, type Currency, type Draft, type Entry, type Forecast, type Mutation, type User, type Wallet } from "@/lib/model";
 import { dateLabel, dayKey } from "@/lib/money";
@@ -30,6 +30,7 @@ const loading = () => <Skeleton lines={4} label="Loading view" />;
 const Chronos = dynamic(() => import("./chronos").then((module) => module.Chronos), { loading });
 const Multiverse = dynamic(() => import("./multiverse").then((module) => module.Multiverse), { loading });
 const DecisionLab = dynamic(() => import("./decisions").then((module) => module.DecisionLab), { loading });
+const Gravity = dynamic(() => import("./gravity").then((module) => module.Gravity), { loading });
 const Goals = dynamic(() => import("./goals").then((module) => module.Goals), { loading });
 const Autopilot = dynamic(() => import("./autopilot").then((module) => module.Autopilot), { loading });
 
@@ -48,7 +49,7 @@ const views = {
   wallet: [{ key: "wallet", label: "Ledger", icon: BookOpen }, { key: "autopilot", label: "Autopilot", icon: Workflow }],
   work: [{ key: "work", label: "Jobs", icon: BriefcaseBusiness }, { key: "paycheques", label: "Paycheques", icon: ReceiptText }],
   future: [
-    { key: "future", label: "Forecast", icon: TrendingUp }, { key: "goals", label: "Goals", icon: Orbit }, { key: "chronos", label: "Chronos", icon: CalendarRange },
+    { key: "future", label: "Forecast", icon: TrendingUp }, { key: "gravity", label: "Gravity", icon: Network }, { key: "goals", label: "Goals", icon: Orbit }, { key: "chronos", label: "Chronos", icon: CalendarRange },
     { key: "multiverse", label: "Multiverse", icon: GitBranch }, { key: "decisions", label: "Decision Lab", icon: FlaskConical },
   ],
 } as const;
@@ -374,6 +375,7 @@ function Desk({ user, signOut, signInAgain, signedOutWith }: { user: User; signO
           {destination === "inbox" && <InboxView inbox={inbox.data} loading={inbox.isFetching} failed={inbox.isError || offline} wallet={wallet} queue={queue}
             labels={queue.map(({ mutation }) => pendingLabel(mutation))} submit={submit} go={go} chooseEntry={setModal} review={(decision) => void review(decision)} />}
           {destination === "autopilot" && <Autopilot owner={user.id} wallet={wallet} offline={offline} submit={submit} />}
+          {destination === "gravity" && <Gravity owner={user.id} wallet={wallet} currency={currency} offline={offline} pending={queue.length > 0} />}
           {destination === "goals" && <Goals owner={user.id} wallet={wallet} pending={queue.map(({ mutation }) => mutation)} offline={offline} cached={record?.goalForecast} submit={submit} />}
           {destination === "decisions" && <DecisionLab owner={user.id} wallet={wallet} currency={currency} offline={offline} submit={submit}
             payday={currentForecast?.events.find((event) => event.kind === "paycheck")?.date} />}

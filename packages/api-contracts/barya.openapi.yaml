@@ -1129,11 +1129,23 @@ components:
         netWorth: {allOf: [{$ref: '#/components/schemas/Amount'}], description: Ending cash plus credit card balances less scenario debt}
         income: {$ref: '#/components/schemas/Amount'}
         outflow: {$ref: '#/components/schemas/Amount'}
+    GravityID:
+      type: string
+      enum: [Shifts, Income, Accounts, Expenses, Forecast, Credit, Loans, Net worth, Autopilot, Goals]
+    GravityNode:
+      type: object
+      required: [id, value, detail, inputs]
+      properties:
+        id: {$ref: '#/components/schemas/GravityID'}
+        value: {type: string, description: Exact decimal in branch currency or integer count for Shifts}
+        detail: {type: string}
+        inputs: {type: array, items: {$ref: '#/components/schemas/GravityID'}}
     Branch:
       type: object
       required: [id, name, refresh, evaluatedAt, changes, points, events, metrics, assumptions]
       properties:
         goals: {type: array, items: {$ref: '#/components/schemas/GoalProjection'}}
+        gravity: {type: array, items: {$ref: '#/components/schemas/GravityNode'}}
         goalCalculation: {type: string}
         goalOverride: {$ref: '#/components/schemas/SavingsGoal'}
         id: {type: string}

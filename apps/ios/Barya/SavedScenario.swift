@@ -82,6 +82,7 @@ struct MultiverseResult: Decodable {
         let assumptions: [String]
         let goals: [GoalProjection]?
         let goalOverride: SavingsGoal?
+        var gravity: [GravityNode]?
     }
 
     struct Metrics: Decodable {

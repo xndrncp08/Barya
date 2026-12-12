@@ -3,6 +3,21 @@ import Testing
 @testable import Barya
 
 struct WalletTests {
+    @Test func gravityTracesOnlyDirectedPathsAndExactChanges() {
+        let nodes = [
+            GravityNode(id: "Income", value: "10.10", detail: "", inputs: ["Shifts"]),
+            GravityNode(id: "Shifts", value: "1", detail: "", inputs: []),
+            GravityNode(id: "Forecast", value: "10.10", detail: "", inputs: ["Income", "Accounts"]),
+            GravityNode(id: "Accounts", value: "0.00", detail: "", inputs: []),
+            GravityNode(id: "Goals", value: "0.00", detail: "", inputs: ["Forecast", "Autopilot"]),
+            GravityNode(id: "Autopilot", value: "0.00", detail: "", inputs: [])
+        ]
+        #expect(GravityNode.path("Income", nodes: nodes) == ["Shifts", "Income", "Forecast", "Goals"])
+        #expect(GravityNode.path("Autopilot", nodes: nodes) == ["Autopilot", "Goals"])
+        let after = GravityNode(id: "Forecast", value: "10.11", detail: "", inputs: [])
+        #expect(after.change(from: nodes, currency: .CAD) == "+" + Money.label("0.01", currency: .CAD))
+    }
+
     @Test func scenarioFeedAndOfflineDraftsPreservePinnedAssumptions() throws {
         let legacy = try JSONDecoder().decode(Plans.self, from: Data("{}".utf8))
         #expect(legacy.scenarios == nil)

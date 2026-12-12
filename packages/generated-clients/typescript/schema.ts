@@ -1021,8 +1021,18 @@ export interface components {
             income: components["schemas"]["Amount"];
             outflow: components["schemas"]["Amount"];
         };
+        /** @enum {string} */
+        GravityID: "Shifts" | "Income" | "Accounts" | "Expenses" | "Forecast" | "Credit" | "Loans" | "Net worth" | "Autopilot" | "Goals";
+        GravityNode: {
+            id: components["schemas"]["GravityID"];
+            /** @description Exact decimal in branch currency or integer count for Shifts */
+            value: string;
+            detail: string;
+            inputs: components["schemas"]["GravityID"][];
+        };
         Branch: {
             goals?: components["schemas"]["GoalProjection"][];
+            gravity?: components["schemas"]["GravityNode"][];
             goalCalculation?: string;
             goalOverride?: components["schemas"]["SavingsGoal"];
             id: string;

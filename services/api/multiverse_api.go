@@ -65,6 +65,7 @@ func postScenario(ctx context.Context, tx pgx.Tx, userID string, version int64, 
 }
 
 type branchResult struct {
+	Gravity         []gravityNode    `json:"gravity"`
 	GoalOverride    *savingsGoal     `json:"goalOverride,omitempty"`
 	Goals           []goalProjection `json:"goals,omitempty"`
 	GoalCalculation string           `json:"goalCalculation,omitempty"`
@@ -143,6 +144,7 @@ func (e *evaluator) branch(id, name string, version int64, changes []scenarioCha
 	}
 	result := branchResult{ID: id, Name: name, EvaluatedAt: version, Changes: changes, Points: projected.Points,
 		Events: []forecastEvent{}, Metrics: summarize(shaped, projected, debt), Assumptions: projected.Assumptions}
+	linked := false
 	if e.request.Currency == "CAD" && (len(in.plans.Goals) > 0 || len(overrides) > 0 && overrides[0] != nil) {
 		goals := slices.Clone(in.plans.Goals)
 		if len(overrides) > 0 && overrides[0] != nil {
@@ -153,6 +155,7 @@ func (e *evaluator) branch(id, name string, version int64, changes []scenarioCha
 		}
 		var envelopes map[string]int64
 		if slices.ContainsFunc(goals, func(g savingsGoal) bool { return g.Envelope != "" }) {
+			linked = true
 			state, err := readAutopilot(e.ctx, e.tx, e.userID, version)
 			if err != nil {
 				return branchResult{}, err
@@ -162,6 +165,7 @@ func (e *evaluator) branch(id, name string, version int64, changes []scenarioCha
 		result.Goals = projectGoals(projected, goals, envelopes)
 		result.GoalCalculation = goalsVersion
 	}
+	result.Gravity = gravity(shaped, projected, result.Metrics, result.Goals, linked)
 	for _, event := range projected.Events {
 		if event.Kind == "hypothetical" {
 			result.Events = append(result.Events, event)

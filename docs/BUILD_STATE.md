@@ -239,3 +239,9 @@ Method: a Node client on loopback, 20 warm-ups, then 120 sequential requests, wi
 - **Shared state.** Auth limits use PostgreSQL and fail closed on storage errors. Sentinel retains a per-instance optimization cache checked against wallet revisions. Hosted multi-instance behavior remains unverified.
 - **Migrations.** The 2026-12-04 and 2026-12-05 migrations were amended in place before being applied anywhere outside disposable databases. Any database that applied an earlier draft must be recreated.
 - **Not verified.** The brand reference image has not been supplied. Hosted Supabase, deployment, physical-iPhone behaviour (EventKit permissions, the Share Extension, background refresh), Docker execution and hosted latency remain unverified. No paid service, production migration or publication has been performed.
+
+## Gravity (2026-12-12)
+
+Future → Gravity traces the current forecast, a one-time purchase or income tomorrow, and saved Multiverse scenarios. Both clients also open an evaluated branch directly from Multiverse or Decision Lab. The read-only evaluator supplies up to ten category totals and their direct inputs at the evaluated revision. Pinned comparisons explicitly include wallet changes. Cash excludes virtual savings deductions. Cards are opening balances and loans are remaining scenario principal. The graph has a list equivalent and finite animation, with Reduce Motion support.
+
+Verified locally with synthetic wallets. The Go fixture checks net pay, outflows, cash lows, envelope limits and net worth. The 365-event graph benchmark took 0.74 µs per projection on an M4, excluding forecast computation and transport. Chromium covered comparison, zoom, list, reduced motion, accessibility and ledger invariance. All 76 Swift tests and the iPhone 18 Pro simulator Gravity interaction test passed.

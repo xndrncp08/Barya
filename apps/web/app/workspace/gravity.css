@@ -1,0 +1,68 @@
+.gravity, .gravity-controls { display: flex; gap: 16px; }
+.gravity { flex-direction: column; }
+.gravity a { text-decoration: underline; }
+.gravity-controls { align-items: end; flex-wrap: wrap; }
+.gravity-controls .field { flex: 1 1 165px; max-width: 300px; min-width: 0; }
+.gravity-controls select { width: 100%; }
+.gravity-controls .segmented { margin-left: auto; }
+.dialog.gravity-dialog { width: min(1060px, 97%); }
+.gravity-frame { container-type: inline-size; }
+.gravity-frame > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: 18px 22px; gap: 12px; }
+.gravity-frame h2 { font-size: 20px; letter-spacing: -.03em; font-weight: 600; overflow-wrap: anywhere; }
+.gravity-frame .inst { margin-top: 4px; color: var(--barya-muted); }
+.gravity-body { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(310px, 1fr); border-top: 1px solid var(--edge); }
+.gravity-insight, .gravity-list { padding: 22px; overflow-wrap: anywhere; min-width: 0; }
+.gravity-insight h3 { font-size: 15px; font-weight: 550; }
+.gravity-insight > h3 { margin: 25px 0 10px; }
+.gravity-insight strong { display: block; line-height: 1.25; margin: 4px 0; font-size: clamp(26px, 4cqw, 44px); font-weight: 520; letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
+.gravity-insight p { color: var(--barya-muted); line-height: 1.55; margin: 8px 0 18px; font-size: 14px; }
+.gravity-insight button, .gravity-list button { background: none; display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px; width: 100%; padding: 12px 0; min-height: 46px; border-top: 1px solid var(--edge); text-align: left; font-size: 14px; font-variant-numeric: tabular-nums; }
+.gravity-insight button span { display: flex; align-items: center; gap: 5px; }
+.gravity-list button[aria-pressed=true] { background: var(--wash); box-shadow: -3px 0 var(--sel); }
+.gravity-list small { display: block; color: var(--barya-muted); }
+.gravity-sky { position: relative; isolation: isolate; height: clamp(470px, 53cqw, 620px); color: #eff5f3; border-radius: 0 0 0 var(--curve); overflow: hidden;
+  background: radial-gradient(ellipse at 50% 47%, #73844a40, transparent 37%), radial-gradient(ellipse at 70% -20%, #284255, transparent 65%), linear-gradient(135deg, #151d24, #090f15 74%); }
+.gravity-window { height: 100%; overflow: auto; }
+.gravity-system { position: relative; background-image: radial-gradient(#bdcfdb29 .65px, transparent .85px); background-size: 19px 19px; }
+.gravity-system > svg { width: 100%; height: 100%; position: absolute; inset: 0; fill: none; }
+.gravity-system > svg path, .gravity-track { stroke: #88a2b46b; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.gravity-track { stroke: #d9ecff1c; stroke-width: 1; }
+.gravity-track:nth-child(3) { stroke-dasharray: 1 4; stroke-width: 4; }
+.gravity-system .lit path { stroke: #c7ef59a8; }
+.gravity-system path.gravity-signal { stroke: #f0ffb5; stroke-width: 3; stroke-linecap: round; stroke-dasharray: .07 1; stroke-dashoffset: -.5; }
+.gravity-node { position: absolute; translate: -50% -50%; display: grid; place-items: center; width: 48px; height: 48px; color: #d4e1e9; border-radius: 50%; }
+.gravity-node span { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 1px solid #71828f; background: radial-gradient(circle at 33% 16%, #495d6b, #18232d 67%, #324653); box-shadow: inset 0 1px 3px #ffffff60, 0 4px 14px #0009; }
+.gravity-node[data-lit=true] span { color: #e2ff90; border-color: #bcd979; background: radial-gradient(circle at 33% 16%, #506348, #16211e 70%); }
+.gravity-node[data-center=true], .gravity-node[data-center=true] span { width: 68px; height: 68px; }
+.gravity-node[aria-pressed=true] span { color: #16200b; background: radial-gradient(circle at 32% 18%, #f6ffd6, var(--barya-accent) 52%, #759633); box-shadow: 0 0 0 5px #c7ef591a, 0 0 0 6px #d7f37552, 0 0 42px #cff76450; transform: scale(1.08); }
+.gravity-node b, .gravity-node small { position: absolute; top: calc(100% + 6px); border-radius: 6px; padding: 1px 4px; white-space: nowrap; font: 550 13px/17px var(--sans); background: #111b22ed; }
+.gravity-node small { top: calc(100% + 26px); color: #e2ff90; font: 12px/16px var(--mono); max-width: 18cqw; overflow: hidden; text-overflow: ellipsis; }
+.gravity-zoom { position: absolute; right: 10px; bottom: 10px; display: flex; border: 1px solid #ffffff35; background: #17232d; border-radius: 24px; }
+.gravity-zoom button { min-width: 38px; min-height: 38px; display: grid; place-items: center; font: 12px var(--mono); border-radius: 22px; }
+.gravity-zoom button:disabled { opacity: .5; }
+.gravity-reading { display: none; }
+@container (max-width: 760px) {
+  .gravity-reading { display: block; position: absolute; bottom: 14px; left: 14px; max-width: calc(100% - 156px); font: 12px var(--mono); overflow-wrap: anywhere; }
+  .gravity-body { grid-template-columns: minmax(0,1fr); }
+  .gravity-sky { height: 455px; border-radius: 0; }
+  .gravity-window { height: calc(100% - 40px); }
+  .gravity-system { min-height: 414px; }
+  .gravity-node b { font-size: 12px; }
+  .gravity-node small { display: none; }
+  .gravity-zoom { bottom: 5px; }
+  .gravity-insight, .gravity-list, .gravity-frame > header { padding: 16px; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .gravity-node:hover span { transform: scale(1.1); }
+  .gravity-insight button:hover, .gravity-list button:hover { background: var(--wash); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .gravity-node span { transition: transform 250ms var(--ease), box-shadow var(--panel) var(--ease); }
+  .gravity-node:active span { transform: scale(.93); transition-duration: var(--fast); }
+  .gravity-system { animation: gravity-arrive var(--draw) var(--ease); }
+  .gravity-signal { animation: gravity-flow 650ms var(--ease); }
+  .gravity-insight [aria-live] { animation: gravity-reveal var(--panel) var(--ease); }
+}
+@keyframes gravity-arrive { from { opacity: 0; transform: scale(.95) rotate(-3deg); } }
+@keyframes gravity-flow { from { stroke-dashoffset: 0; } 80% { stroke-dashoffset: -.95; opacity: 1; } 81% { opacity: 0; } }
+@keyframes gravity-reveal { from { opacity: 0; transform: translateY(5px); } }

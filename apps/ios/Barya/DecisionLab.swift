@@ -233,7 +233,12 @@ struct DecisionLabView: View {
             .orbitalRows()
             // Results stay while a saved option syncs, so the list keeps its place.
             if let outcome, store.connection == .current {
-                ForEach(outcome.options) { option in impact(option, version: outcome.walletVersion) }
+                ForEach(outcome.options) { option in
+                    if evaluated == plan && ready {
+                        GravityLink(baseline: outcome.baseline, branch: option.branch, currency: currency)
+                    }
+                    impact(option, version: outcome.walletVersion)
+                }
                 Section {
                     DisclosureGroup("Assumptions and notes") {
                         let extra = outcome.options.first?.branch.assumptions.filter { !outcome.baseline.assumptions.contains($0) } ?? []

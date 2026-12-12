@@ -2,6 +2,34 @@ import CryptoKit
 import XCTest
 
 final class WalletUITests: XCTestCase {
+    @MainActor func testGravityPreview() throws {
+        let env = ProcessInfo.processInfo.environment
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API.")
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["Future"].tap()
+        app.buttons["Gravity"].tap()
+        let expenses = app.buttons["Expenses"].firstMatch
+        XCTAssertTrue(expenses.waitForExistence(timeout: 12), app.debugDescription)
+        keepScreenshot(of: app, named: "Gravity")
+        expenses.tap()
+        XCTAssertTrue(expenses.isSelected)
+        app.buttons["Zoom in"].tap()
+        app.buttons["Reset zoom 150%"].tap()
+        app.buttons["Gravity comparison"].tap()
+        app.buttons["Purchase tomorrow"].tap()
+        let amount = app.textFields["Amount (CAD)"]
+        amount.tap()
+        amount.typeText("123.45")
+        app.buttons["Compare"].tap()
+        let change = app.staticTexts.containing(NSPredicate(format: "label CONTAINS '123.45 vs current plan'")).firstMatch
+        XCTAssertTrue(change.waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["List"].tap()
+        XCTAssertTrue(app.buttons.containing(NSPredicate(format: "label CONTAINS 'From Forecast'")).firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+    }
+
     @MainActor func testSavingsGoalsRoundTrip() throws {
         let env = ProcessInfo.processInfo.environment
         let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API.")

@@ -1,4 +1,5 @@
 "use client";
+import { GravityLink } from "./gravity";
 import { GoalOutcomes } from "./goals";
 
 import { useEffect, useState } from "react";
@@ -173,6 +174,7 @@ export function DecisionLab({ owner, wallet, currency, offline, payday, submit }
         result.isError ? <p className="field-error" role="alert">{result.error.message}</p> :
         !result.data ? (ready ? <Skeleton lines={4} label="Evaluating against your plan" /> : <EmptyState>The line is your current plan for the next year. Fill in the decision to draw it as a branch and measure the difference.</EmptyState>) : <>
           {stale && <p className="form-note" role="status">Recalculating…</p>}
+          {!stale && result.data.options.map(o => <div key={o.name}>{o.name} <GravityLink baseline={result.data!.baseline} branch={o.branch} currency={currency} /></div>)}
           {result.data.options.map((option) => <Impact key={option.name} option={option} currency={currency} saved={saved.includes(option.name)} save={async () => {
             await submit({ kind: "scenario", scenario: { id: crypto.randomUUID(), name: option.name.slice(0, 80), baseVersion: result.data!.walletVersion, refresh: "live", archived: false, changes: option.changes, goal: option.branch.goalOverride } });
             setSaved([...saved, option.name]);

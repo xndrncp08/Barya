@@ -1,4 +1,5 @@
 "use client";
+import { GravityLink } from "./gravity";
 import { GoalOutcomes } from "./goals";
 
 import { useState } from "react";
@@ -95,6 +96,7 @@ export function Multiverse({ owner, wallet, currency, offline, submit, openBills
       {result.isError ? <p className="empty" role="alert">{offline ? "Reconnect to project scenarios. Saved scenarios stay on this device." : result.error.message}</p> :
         !data ? <Skeleton lines={4} label="Projecting branches" /> : <>
           <BranchChart branches={branches} dash={dash} currency={currency} />
+          {!result.isPlaceholderData && data.branches.map(b => <div key={b.id}>{b.name} <GravityLink baseline={data.baseline} branch={b} currency={currency} /></div>)}
           <MetricsTable branches={branches} dash={dash} currency={currency} />
           {branches.some((branch) => branch.goals?.length) && <details className="assumptions">
             <summary>Savings goal outcomes</summary>

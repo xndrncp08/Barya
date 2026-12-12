@@ -154,6 +154,9 @@ struct MultiverseView: View {
         .frame(height: 180)
         .accessibilityLabel("Estimated cash by scenario")
         ForEach(Array(branches.enumerated()), id: \.element.id) { index, branch in
+            if index > 0 {
+                GravityLink(baseline: value.baseline, branch: branch, currency: value.currency)
+            }
             DisclosureGroup {
                 ForEach(branch.goals ?? []) { goal in LabeledContent(goal.name, value: goal.outcome) }
                 let m = branch.metrics
