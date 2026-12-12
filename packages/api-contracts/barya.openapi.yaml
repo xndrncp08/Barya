@@ -521,6 +521,26 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/DecisionResult'}
         default: {$ref: '#/components/responses/ApiError'}
+  /v1/pulse:
+    post:
+      operationId: pulse
+      description: Read-only CAD indicators at one common anchor across up to eight wallet revisions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [anchorDate]
+              properties:
+                anchorDate: {type: string, format: date}
+      responses:
+        '200':
+          description: Pulse readings
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Pulse'}
+        default: {$ref: '#/components/responses/ApiError'}
   /v1/black-box:
     post:
       operationId: blackBox
@@ -1292,6 +1312,44 @@ components:
               label: {type: string}
         status: {type: string, enum: [open, dismissed, snoozed, resolved]}
         snoozedUntil: {type: string, format: date}
+    Pulse:
+      type: object
+      required: [walletVersion, anchorDate, generatedAt, calculationVersion, sources, indicators]
+      properties:
+        walletVersion: {type: integer}
+        anchorDate: {type: string, format: date}
+        generatedAt: {type: string, format: date-time}
+        calculationVersion: {type: string}
+        sources: {type: array, items: {type: string}}
+        indicators:
+          type: array
+          minItems: 7
+          items:
+            type: object
+            required: [id, name, unit, basis, formula, threshold, gravityNode, points]
+            properties:
+              id: {type: string, enum: [liquidity, runway, stability, spending, debt, savings, bills]}
+              name: {type: string}
+              unit: {type: string, enum: [CAD, days]}
+              basis: {type: string, enum: [confirmed, estimated, planned]}
+              formula: {type: string}
+              threshold: {type: string}
+              gravityNode: {$ref: '#/components/schemas/GravityID'}
+              alert: {type: string}
+              milestoneId: {type: string}
+              recommendation: {type: string}
+              points:
+                type: array
+                minItems: 1
+                maxItems: 8
+                items:
+                  type: object
+                  required: [version, state, note]
+                  properties:
+                    version: {type: integer}
+                    state: {type: string, enum: [healthy, caution, critical, insufficient]}
+                    value: {type: string, description: Exact CAD decimal or integer day count. Omitted for insufficient history.}
+                    note: {type: string}
     RecorderImpact:
       type: object
       required: [label, basis, currency, before, after, change, detail]

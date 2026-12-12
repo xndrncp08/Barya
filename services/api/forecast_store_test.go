@@ -477,4 +477,35 @@ func TestShiftChangesPropagateToForecast(t *testing.T) {
 	if sequence[1].Forecast.Change != "0.00" || sequence[1].Impacts[0].Change != "-7.31" || sequence[1].Impacts[1].Change != "7.31" || sequence[2].Forecast.Change != "-1.09" || sequence[3].Forecast.Change != "1.09" || sequence[4].Forecast.Change != "0.00" || sequence[4].Impacts[len(sequence[4].Impacts)-1].After != "20.00" || current().Version != afterPostings.Version {
 		t.Fatal(sequence)
 	}
+	pulse := func(token string) pulseResult {
+		t.Helper()
+		response := perform(h, http.MethodPost, "/v1/pulse", token, `{"anchorDate":"2026-12-04"}`)
+		ok(response)
+		var data pulseResult
+		if err := json.Unmarshal(response.Body.Bytes(), &data); err != nil || len(data.Indicators) != 7 || data.GeneratedAt.IsZero() {
+			t.Fatal(err, response.Body.String())
+		}
+		return data
+	}
+	report := pulse("worker")
+	liquid := report.Indicators[0].Points
+	if report.WalletVersion != afterPostings.Version || len(liquid) != 8 || liquid[4].Value != liquid[6].Value || liquid[5].Value != sequence[2].Impacts[1].After || report.Indicators[5].Points[7].Value != "20.00" || current().Version != afterPostings.Version {
+		t.Fatal(liquid, report.Indicators[5])
+	}
+	otherPulse := pulse("intruder")
+	if otherPulse.WalletVersion != 1 || otherPulse.Indicators[0].Points[1].Value != "" || otherPulse.Indicators[5].MilestoneID != "" {
+		t.Fatal("tenant or currency leak", otherPulse)
+	}
+	ok(submit("intruder", 841, 1, `"kind":"account","accountKind":"cash","name":"Cash","amount":"10.00","date":"2026-09-06"`))
+	ok(submit("intruder", 842, 2, `"kind":"account","accountKind":"credit","name":"Card","amount":"-9.99","date":"2026-10-01"`))
+	ok(submit("intruder", 843, 3, `"kind":"account","accountKind":"credit","name":"Prepaid","amount":"50.00","date":"2026-10-02"`))
+	for i, date := range []string{"2026-09-06", "2026-10-06", "2026-11-05"} {
+		ok(submit("intruder", 844+i, int64(4+i), fmt.Sprintf(`"kind":"income","accountId":%q,"amount":"10.00","date":%q,"description":"Pay"`, testID(841), date)))
+	}
+	ok(submit("intruder", 847, 7, fmt.Sprintf(`"kind":"expense","accountId":%q,"amount":"9.91","date":"2026-12-03","description":"Food"`, testID(842))))
+	ok(submit("intruder", 848, 8, fmt.Sprintf(`"kind":"reverse","entryId":%q,"date":"2026-12-04"`, testID(847))))
+	m := pulse("intruder").Indicators
+	if m[2].Points[7].Value != "0.00" || m[2].Points[7].State != "healthy" || m[3].Points[6].Value != "9.91" || m[3].Points[6].State != "caution" || m[3].Points[7].Value != "0.00" || m[4].Points[6].Value != "19.90" || m[4].Points[7].Value != "9.99" {
+		t.Fatal(m[2:5])
+	}
 }
