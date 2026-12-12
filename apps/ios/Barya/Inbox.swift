@@ -334,9 +334,16 @@ struct InboxView: View {
     }
 
     private var filters: some View {
-        let options: [(Filter, String, Int)] = [(.all, "All", open.count + (inbox?.paycheques.count ?? 0))]
-            + Finding.Severity.allCases.map { severity in (.severity(severity), severity == .info ? "Notes" : severity.title, open.filter { $0.severity == severity }.count) }
-            + [(.paycheques, "Paycheques", inbox?.paycheques.count ?? 0), (.bills, "Bills", inbox?.bills.count ?? 0)]
+        let paycheques = inbox?.paycheques.count ?? 0
+        let findings = open
+        var options: [(Filter, String, Int)] = [(.all, "All", findings.count + paycheques)]
+        for severity in Finding.Severity.allCases {
+            let title = severity == .info ? "Notes" : severity.title
+            let count = findings.filter { $0.severity == severity }.count
+            options.append((.severity(severity), title, count))
+        }
+        options.append((.paycheques, "Paycheques", paycheques))
+        options.append((.bills, "Bills", inbox?.bills.count ?? 0))
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(options, id: \.1) { option, title, count in
