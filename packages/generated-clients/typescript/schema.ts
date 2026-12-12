@@ -454,6 +454,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/black-box": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Read-only replay of up to eight revisions after fromVersion through toVersion at a common 90-day CAD forecast anchor. Ledger postings retain their currency. */
+        post: operations["blackBox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/flight-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Read-only CAD milestones and daily cash from the anchor through the next 90 days, at one wallet revision. */
+        post: operations["flightPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/inbox": {
         parameters: {
             query?: never;
@@ -1133,10 +1167,77 @@ export interface components {
             /** Format: date */
             snoozedUntil?: string;
         };
+        RecorderImpact: {
+            label: string;
+            /** @enum {string} */
+            basis: "confirmed" | "planned" | "estimated";
+            currency: components["schemas"]["Currency"];
+            before: components["schemas"]["Amount"];
+            after: components["schemas"]["Amount"];
+            change: components["schemas"]["Amount"];
+            detail: string;
+            sourceId?: string;
+        };
+        Recording: {
+            walletVersion: number;
+            /** Format: date */
+            anchorDate: string;
+            calculationVersion: string;
+            sources: string[];
+            events: {
+                /** Format: uuid */
+                id: string;
+                version: number;
+                /** Format: date-time */
+                submittedAt: string;
+                kind: string;
+                title: string;
+                /** @enum {string} */
+                basis: "confirmed" | "planned" | "hypothetical";
+                explanation: string;
+                forecast: components["schemas"]["RecorderImpact"];
+                impacts: components["schemas"]["RecorderImpact"][];
+                records: string[];
+                path: components["schemas"]["GravityID"][];
+            }[];
+        };
+        FlightPlan: {
+            walletVersion: number;
+            /** Format: date */
+            anchorDate: string;
+            calculationVersion: string;
+            sources: string[];
+            points: {
+                /** Format: date */
+                date: string;
+                balance: components["schemas"]["Amount"];
+                change: components["schemas"]["Amount"];
+            }[];
+            milestones: {
+                id: string;
+                /** Format: date */
+                date: string;
+                gravityNode: components["schemas"]["GravityID"];
+                /** @enum {string} */
+                kind: "paycheck" | "obligation" | "scheduled" | "shortfall" | "opportunity" | "goal" | "debt" | "sentinel";
+                /** @enum {string} */
+                basis: "confirmed" | "planned" | "estimated";
+                title: string;
+                action: string;
+                dependency: string;
+                attention: boolean;
+                metric?: string;
+                amount?: components["schemas"]["Amount"];
+                /** Format: uuid */
+                goalId?: string;
+                /** Format: date */
+                proposedDeadline?: string;
+            }[];
+        };
         Inbox: {
             walletVersion: number;
-            /** @constant */
-            calculationVersion: "sentinel-v1";
+            /** @enum {string} */
+            calculationVersion: "sentinel-v1" | "sentinel-v2";
             /** Format: date */
             anchorDate: string;
             findings: components["schemas"]["Finding"][];
@@ -2149,6 +2250,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DecisionResult"];
+                };
+            };
+            default: components["responses"]["ApiError"];
+        };
+    };
+    blackBox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date */
+                    anchorDate: string;
+                    fromVersion: number;
+                    toVersion: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Chronological changes at a single wallet snapshot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recording"];
+                };
+            };
+            default: components["responses"]["ApiError"];
+        };
+    };
+    flightPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date */
+                    anchorDate: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Flight Plan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlightPlan"];
                 };
             };
             default: components["responses"]["ApiError"];

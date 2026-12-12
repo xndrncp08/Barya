@@ -1,0 +1,47 @@
+import { randomUUID } from "node:crypto";
+import { test, expect } from "@playwright/test";
+import { addDays } from "../lib/intelligence";
+import { dayKey } from "../lib/money";
+import { axe, capture, openSample, readWallet, remoteChange } from "./support";
+
+test("Black Box reconciles a cash change, separates what-ifs and replays offline", async ({ page, context }, info) => {
+  const date = dayKey();
+  const accountId = (await readWallet()).accounts.find(a => a.kind === "chequing" && a.currency === "CAD")!.id;
+  await remoteChange({ kind: "income", accountId, date, amount: "230.08", description: "Market proceeds" });
+  await remoteChange({ kind: "scenario", scenario: { id: randomUUID(), name: "Optional trip", baseVersion: (await readWallet()).version,
+    refresh: "live", archived: false, changes: [{ kind: "purchase", amount: "81.03", date: addDays(date, 2), description: "Train" }] } });
+  const entry = await remoteChange({ kind: "expense", accountId, date, amount: "123.45", description: "Bicycle repair" });
+  const before = await readWallet();
+  await openSample(page);
+  await page.goto("/workspace#black-box");
+  const detail = page.getByRole("region", {name: "Revision diagnosis"});
+  const chart = page.getByRole("region", {name: "Estimated ending cash waterfall"});
+  await expect(detail).toContainText("Bicycle repair");
+  await expect(detail).toContainText("-$123.45");
+  await expect(detail).toContainText("Accounts → Forecast");
+  await expect(chart.locator("b").last()).toHaveCSS("transform","none");
+  await capture(page, info.outputPath("recorder"));
+  expect(await axe(page)).toEqual([]);
+  await chart.getByRole("button", {name: /Optional trip/}).press("Enter");
+  await expect(detail).toContainText("hypothetical");
+  await expect(detail).not.toContainText("81.03");
+  await page.getByRole("button", {name:"Earlier revisions"}).click();
+  await expect(chart.getByRole("button", {name: /Bicycle repair/})).toHaveCount(0);
+  await page.getByRole("button", {name:"Latest", exact:true}).click();
+  await detail.getByText("Supporting records").click();
+  await expect(detail).toContainText(entry);
+  await detail.getByRole("button", {name:"Gravity",exact:true}).click();
+  await expect(page.getByRole("button", { name: /^Accounts /, pressed: true })).toBeVisible();
+  await page.goto("/workspace#black-box");
+  await expect(detail).toBeVisible();
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await expect.poll(() => page.evaluate(async () => !!await (await caches.open("barya-workspace-v1")).match("/workspace"))).toBe(true);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(detail).toContainText("Bicycle repair");
+  await chart.getByRole("button", {name:/Market proceeds/}).click();
+  await expect(detail).toContainText("+$230.08");
+  await context.setOffline(false);
+  expect((await readWallet()).version).toBe(before.version);
+});

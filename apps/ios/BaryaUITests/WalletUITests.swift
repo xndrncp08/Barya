@@ -2,6 +2,100 @@ import CryptoKit
 import XCTest
 
 final class WalletUITests: XCTestCase {
+    @MainActor func testBlackBox() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API.")
+        let token = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+        let initial: WalletRecords = try await request(address, "/v1/wallet", token: token)
+        let cash = try XCTUnwrap(initial.accounts.first { $0.name == "Everyday Chequing" })
+        let before: WalletRecords = try await request(address, "/v1/wallet/mutations", token: token, body: [
+            "id": UUID().uuidString, "kind": "expense", "expectedVersion": initial.version, "accountId": cash.id.uuidString,
+            "amount": "123.45", "description": "Bicycle repair", "date": day(offset: 0)
+        ])
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = address
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Future"].tap()
+        app.buttons["Black Box"].tap()
+        let current = app.buttons["revision-\(before.version)"]
+        XCTAssertTrue(current.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(current.isSelected)
+        XCTAssertTrue(element(app, containing: "123.45").exists)
+        let previous = app.buttons["revision-\(initial.version)"]
+        previous.tap()
+        XCTAssertTrue(previous.isSelected)
+        current.tap()
+        XCTAssertTrue(current.isSelected)
+        XCTAssertTrue(element(app, containing: "Accounts → Forecast").waitForExistence(timeout: 5))
+        keepScreenshot(of: app, named: "Black Box")
+        app.buttons["Earlier revisions"].tap()
+        XCTAssertTrue(app.buttons["revision-\(before.version - 8)"].waitForExistence(timeout: 12))
+        app.buttons["Latest"].tap()
+        XCTAssertTrue(current.waitForExistence(timeout: 12))
+        let after: WalletRecords = try await request(address, "/v1/wallet", token: token)
+        XCTAssertEqual(after.version, before.version)
+    }
+
+    @MainActor func testFlightPlan() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API.")
+        let token = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+        let wallet: WalletRecords = try await request(address, "/v1/wallet", token: token)
+        let goalID = UUID()
+        let goal: [String: Any] = [
+            "id": goalID.uuidString, "name": "Trip reserve", "target": "100.00", "startDate": day(offset: 0),
+            "deadline": day(offset: 7), "priority": 1, "strategy": "weekly", "amount": "50.00"
+        ]
+        let saved: WalletRecords = try await request(address, "/v1/wallet/mutations", token: token, body: [
+            "id": UUID().uuidString, "expectedVersion": wallet.version, "kind": "goal", "goal": goal
+        ])
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = address
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["Future"].tap()
+        app.buttons["Flight Plan"].tap()
+        let goals = app.segmentedControls.buttons["Goals"]
+        XCTAssertTrue(goals.waitForExistence(timeout: 12), app.debugDescription)
+        goals.tap()
+        XCTAssertTrue(element(app, containing: "Deadline gap").waitForExistence(timeout: 5))
+        keepScreenshot(of: app, named: "Flight Plan")
+        let explore = app.buttons["Explore"]
+        XCTAssertTrue(scrolledTo(app, explore))
+        explore.tap()
+        app.buttons["Trace in Gravity"].tap()
+        let linked = app.buttons.matching(NSPredicate(format: "label == 'Goals' AND selected == YES")).firstMatch
+        XCTAssertTrue(linked.waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons.containing(NSPredicate(format: "label CONTAINS 'Trip reserve'")).firstMatch.tap()
+        XCTAssertTrue(element(app, containing: "Deadline gap").waitForExistence(timeout: 5))
+        // Keep the review button below the pinned Future tabs on the unfiltered timeline.
+        let review = app.buttons["Review deadline"]
+        if !review.isHittable {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.76))
+            start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -235)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        XCTAssertTrue(review.isHittable)
+        review.tap()
+        app.alerts.buttons["Cancel"].tap()
+        let unchanged: WalletRecords = try await request(address, "/v1/wallet", token: token)
+        XCTAssertEqual(unchanged.version, saved.version)
+        review.tap()
+        app.alerts.buttons["Confirm deadline"].tap()
+        XCTAssertTrue(element(app, containing: "Projected by").waitForExistence(timeout: 12), app.debugDescription)
+        struct Snapshot: Decodable {
+            struct Plans: Decodable { let goals: [Goal] }
+            struct Goal: Decodable { let id: UUID; let deadline: String }
+            let plans: Plans
+            let version: Int
+        }
+        let updated: Snapshot = try await request(address, "/v1/wallet", token: token)
+        XCTAssertEqual(updated.version, saved.version + 1)
+        XCTAssertEqual(updated.plans.goals.first { $0.id == goalID }?.deadline, day(offset: 14))
+    }
+
     @MainActor func testGravityPreview() throws {
         let env = ProcessInfo.processInfo.environment
         let app = XCUIApplication()

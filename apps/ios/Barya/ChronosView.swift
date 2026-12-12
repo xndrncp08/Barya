@@ -4,10 +4,20 @@ import SwiftUI
 struct FutureWorkspace: View {
     let store: WalletStore
     @Binding var mode: Mode
+    let go: (InboxDestination) -> Void
+    let openInbox: () -> Void
+    @State private var trace: String?
+    @State private var flightID: String?
+
+    private var milestone: FlightPlan.Milestone? {
+        guard let plan = store.local.flightPlan, plan.walletVersion == store.wallet?.version,
+              plan.anchorDate == ledgerDay(.now) else { return nil }
+        return plan.milestones.first { $0.id == flightID }
+    }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum Mode: String, CaseIterable, Identifiable {
-        case forecast = "Forecast", gravity = "Gravity", goals = "Goals", history = "History", multiverse = "Multiverse", decisions = "Decisions"
+        case forecast = "Forecast", flightPlan = "Flight Plan", blackBox = "Black Box", gravity = "Gravity", goals = "Goals", history = "History", multiverse = "Multiverse", decisions = "Decisions"
         var id: Self { self }
     }
 
@@ -18,7 +28,9 @@ struct FutureWorkspace: View {
             } else {
                 switch mode {
                 case .forecast: FutureView(store: store)
-                case .gravity: GravityView(store: store)
+                case .flightPlan: FlightPlanView(store: store, mode: $mode, go: go, openInbox: openInbox, selected: $flightID)
+                case .blackBox: BlackBoxView(store: store, mode: $mode, trace: $trace, go: go, openInbox: openInbox)
+                case .gravity: GravityView(store: store, initial: trace ?? milestone?.gravityNode ?? "Forecast")
                 case .goals: GoalsView(store: store)
                 case .history: ChronosView(store: store)
                 case .multiverse: MultiverseView(store: store)
@@ -28,6 +40,23 @@ struct FutureWorkspace: View {
         }
         .transition(.opacity)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: mode)
+        .onChange(of: mode) { previous, next in
+            if next != .gravity { trace = nil }
+            if previous != .flightPlan && next != .flightPlan { flightID = nil }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if mode != .flightPlan, let milestone {
+                Button { mode = .flightPlan } label: {
+                    VStack(alignment: .leading) {
+                        Label("Flight Plan · " + displayDay(milestone.date), systemImage: "arrow.backward")
+                        Text(milestone.title + (milestone.impact.map { " · " + $0 } ?? ""))
+                            .foregroundStyle(.primary).lineLimit(2)
+                    }
+                    .font(.footnote).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
+                    .frame(minHeight: 48)
+                }.background(.thinMaterial)
+            }
+        }
         .navigationTitle("Future")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top, spacing: 0) {

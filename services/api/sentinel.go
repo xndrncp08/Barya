@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	sentinelVersion    = "sentinel-v1"
+	sentinelVersion    = "sentinel-v2"
 	maxFindingsPerRule = 20
 	maxCachedUsers     = 10_000
 )
@@ -215,6 +215,9 @@ func cashShortfalls(in sentinelInput) []finding {
 		return nil
 	}
 	date := f.FirstShortfall
+	if date == "" && f.opening < threshold {
+		date = f.AnchorDate
+	}
 	for _, p := range f.Points {
 		if date == "" && must(moneyMinor(p.Balance)) < threshold {
 			date = p.Date
@@ -265,7 +268,7 @@ func liveExpenses(in sentinelInput) []entry {
 	}
 	var result []entry
 	for _, e := range in.entries {
-		if e.Kind == "expense" && !reversed[e.ID] && e.Date <= in.anchor.Format(time.DateOnly) {
+		if e.Kind == "expense" && e.Currency == "CAD" && !reversed[e.ID] && e.Date <= in.anchor.Format(time.DateOnly) {
 			result = append(result, e)
 		}
 	}
@@ -387,6 +390,9 @@ func largeRecurring(in sentinelInput) []finding {
 	}
 	var result []finding
 	for _, o := range in.plans.Obligations {
+		if in.accounts[o.AccountID].Currency != "CAD" {
+			continue
+		}
 		monthly := must(moneyMinor(o.Amount))
 		switch o.Cadence {
 		case "weekly":

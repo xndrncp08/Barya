@@ -607,6 +607,8 @@ struct LocalWallet: Codable, Equatable {
     var inbox: Inbox?
     /// The last Autopilot dry run: rules, history and envelopes, readable offline.
     var autopilot: AutopilotResult?
+    var recording: WalletRecording?
+    var flightPlan: FlightPlan?
     var goalForecast: SavedGoalForecast?
 
     mutating func enqueue(_ mutation: Mutation) -> Bool {

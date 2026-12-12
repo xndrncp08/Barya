@@ -98,6 +98,24 @@ func TestShiftChangesPropagateToForecast(t *testing.T) {
 		t.Fatalf("ending %s, want %s", before.EndingBalance, want)
 	}
 
+	roadmap := func(token string) flightPlan {
+		t.Helper()
+		r := perform(h, http.MethodPost, "/v1/flight-plan", token, `{"anchorDate":"2026-12-04"}`)
+		ok(r)
+		var result flightPlan
+		if err := json.Unmarshal(r.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	firstPlan := roadmap("worker")
+	if firstPlan.WalletVersion != 4 || len(firstPlan.Points) != 91 || firstPlan.Points[30].Balance != before.EndingBalance {
+		t.Fatal("roadmap diverged from forecast")
+	}
+	if other := roadmap("intruder"); other.WalletVersion != 0 || len(other.Milestones) != 1 || other.Milestones[0].ID != "start" {
+		t.Fatal("roadmap leaked across tenants")
+	}
+
 	// The intruder can neither see nor remove the worker's shift.
 	if response := submit("intruder", 740, 0, fmt.Sprintf(`"kind":"retire","retire":{"kind":"shift","id":%q}`, testID(722))); response.Code != http.StatusNotFound {
 		t.Fatalf("cross-tenant removal %d %s", response.Code, response.Body.String())
@@ -107,6 +125,9 @@ func TestShiftChangesPropagateToForecast(t *testing.T) {
 	ok(submit("worker", 714, 4, removal)) // an interrupted retry replays without a second version
 
 	after := forecast(`,"compareVersion":4`)
+	if revised := roadmap("worker"); revised.WalletVersion != 5 || revised.Points[30].Balance != after.EndingBalance || revised.Points[30].Balance == firstPlan.Points[30].Balance {
+		t.Fatal("roadmap did not follow the shift change")
+	}
 	c := after.Comparison
 	if after.WalletVersion != 5 || c == nil || c.FromVersion != 4 || c.OpeningChange != "0.00" || len(c.Changes) != 1 || len(c.Causes) != 1 {
 		t.Fatalf("comparison %+v", c)
@@ -122,6 +143,42 @@ func TestShiftChangesPropagateToForecast(t *testing.T) {
 		t.Fatalf("reproduced %s, originally %s", c.EndingBalance, before.EndingBalance)
 	}
 
+	record := func(token string, from, to int64) *httptest.ResponseRecorder {
+		t.Helper()
+		return perform(h, http.MethodPost, "/v1/black-box", token, fmt.Sprintf(`{"anchorDate":"2026-12-04","fromVersion":%d,"toVersion":%d}`, from, to))
+	}
+	replay := func(from, to int64) recording {
+		t.Helper()
+		r := record("worker", from, to)
+		ok(r)
+		var result recording
+		if err := json.Unmarshal(r.Body.Bytes(), &result); err != nil || int64(len(result.Events)) != to-from {
+			t.Fatal(err, r.Body.String())
+		}
+		return result
+	}
+	recorded := replay(0, 5)
+	openingEvent, shiftEvent := recorded.Events[0], recorded.Events[4]
+	if openingEvent.Impacts[0].After != "500.00" || openingEvent.Impacts[0].Before != "0.00" || openingEvent.SubmittedAt.IsZero() || shiftEvent.Forecast.Change != c.EndingChange || shiftEvent.Impacts[1].Before != pay.Amount || !strings.Contains(shiftEvent.Impacts[1].Detail, pay.Paycheck.Rules) || len(shiftEvent.Records) != 1 || !strings.Contains(shiftEvent.Records[0], testID(722)) || strings.Join(shiftEvent.Path[:min(3, len(shiftEvent.Path))], "/") != "Shifts/Income/Forecast" {
+		t.Fatal(openingEvent, shiftEvent)
+	}
+	if record("intruder", 0, 5).Code != http.StatusConflict || record("worker", 0, 9).Code != http.StatusBadRequest || record("worker", 5, 5).Code != http.StatusBadRequest {
+		t.Fatal("invalid revision range accepted")
+	}
+
+	ok(submit("intruder", 840, 0, `"kind":"account","accountKind":"chequing","name":"Other wallet","currency":"USD","amount":"71.20","date":"2026-12-01"`))
+	otherRecording := record("intruder", 0, 1)
+	ok(otherRecording)
+	var foreign recording
+	if err := json.Unmarshal(otherRecording.Body.Bytes(), &foreign); err != nil || len(foreign.Events) != 1 || foreign.Events[0].Forecast.Change != "0.00" || foreign.Events[0].Impacts[0].Currency != "USD" {
+		t.Fatal("non-CAD entry influenced CAD cash", foreign, err)
+	}
+	if !strings.Contains(otherRecording.Body.String(), "71.20") || strings.Contains(otherRecording.Body.String(), openingEvent.ID) || strings.Contains(otherRecording.Body.String(), "500.00") {
+		t.Fatal("same-version history crossed wallets")
+	}
+	if again := replay(0, 1); again.Events[0].Forecast != openingEvent.Forecast || again.Events[0].ID != openingEvent.ID {
+		t.Fatal("historical comparison drifted")
+	}
 	feed := perform(h, http.MethodGet, "/v1/wallet/feed?after=4", "worker", "")
 	var page walletFeed
 	if err := json.Unmarshal(feed.Body.Bytes(), &page); err != nil || page.Plans == nil || page.PlanChanges != 1 || len(page.Plans.Shifts) != 2 || len(page.Plans.Obligations) != 1 {
@@ -407,5 +464,17 @@ func TestShiftChangesPropagateToForecast(t *testing.T) {
 	_ = json.Unmarshal(perform(h, http.MethodGet, fmt.Sprintf("/v1/wallet/feed?after=%d", v), "worker", "").Body.Bytes(), &autopilotPage)
 	if autopilotPage.PlanChanges != 3 {
 		t.Fatalf("feed accounted %d of 3 Autopilot and automation revisions", autopilotPage.PlanChanges)
+	}
+	beforePostings := current()
+	base := beforePostings.Version
+	ok(submit("worker", 820, base, `"kind":"account","accountKind":"savings","name":"Reserve","amount":"0.00"`))
+	ok(submit("worker", 821, base+1, fmt.Sprintf(`"kind":"transfer","accountId":%q,"counterpartyId":%q,"amount":"7.31","date":"2026-12-04","description":"Move"`, account, testID(820))))
+	ok(submit("worker", 822, base+2, fmt.Sprintf(`"kind":"expense","accountId":%q,"amount":"1.09","date":"2026-12-04","description":"Lunch"`, account)))
+	ok(submit("worker", 823, base+3, fmt.Sprintf(`"kind":"reverse","entryId":%q,"date":"2026-12-04"`, testID(822))))
+	ok(submit("worker", 824, base+4, fmt.Sprintf(`"kind":"goal","goal":{"id":%q,"name":"Buffer","target":"20.00","startDate":"2026-12-04","deadline":"2027-01-30","priority":1,"strategy":"weekly","amount":"10.00"}`, testID(824))))
+	afterPostings := current()
+	sequence := replay(base, base+5).Events
+	if sequence[1].Forecast.Change != "0.00" || sequence[1].Impacts[0].Change != "-7.31" || sequence[1].Impacts[1].Change != "7.31" || sequence[2].Forecast.Change != "-1.09" || sequence[3].Forecast.Change != "1.09" || sequence[4].Forecast.Change != "0.00" || sequence[4].Impacts[len(sequence[4].Impacts)-1].After != "20.00" || current().Version != afterPostings.Version {
+		t.Fatal(sequence)
 	}
 }

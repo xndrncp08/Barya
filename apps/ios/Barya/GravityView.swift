@@ -34,6 +34,7 @@ struct GravityNode: Decodable, Identifiable {
 
 struct GravityView: View {
     let store: WalletStore
+    var initial = "Forecast"
     @State private var currency = Currency.CAD
     @State private var days = 90
     @State private var choice = ""
@@ -99,7 +100,7 @@ struct GravityView: View {
                     Text(error).foregroundStyle(BaryaTokens.negative)
                     Button("Retry") { retry += 1 }
                 } else if let result {
-                    GravityMap(baseline: result.baseline, branch: result.branches.first ?? result.baseline, currency: result.currency)
+                    GravityMap(baseline: result.baseline, branch: result.branches.first ?? result.baseline, currency: result.currency, focus: initial)
                 } else {
                     ProgressView("Tracing cash flows").frame(maxWidth: .infinity, minHeight: 420)
                 }
@@ -142,7 +143,7 @@ struct GravityLink: View {
 private struct GravityMap: View {
     let baseline, branch: MultiverseResult.Branch
     let currency: Currency
-    @State private var focus = "Forecast"
+    @State var focus = "Forecast"
     @State private var list = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize

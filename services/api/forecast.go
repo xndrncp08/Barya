@@ -72,9 +72,11 @@ type forecastDelta struct {
 }
 
 type forecastCause struct {
-	Version int64  `json:"version"`
-	Kind    string `json:"kind"`
-	Summary string `json:"summary"`
+	id        string
+	submitted time.Time
+	Version   int64  `json:"version"`
+	Kind      string `json:"kind"`
+	Summary   string `json:"summary"`
 }
 
 func (s server) forecast(w http.ResponseWriter, r *http.Request, identity user) {
@@ -426,7 +428,7 @@ func compareForecasts(before, after forecastResult, causes []forecastCause) *for
 
 func readCauses(ctx context.Context, tx pgx.Tx, userID string, from, to int64) ([]forecastCause, error) {
 	rows, err := tx.Query(ctx, `
-		select m.version, m.kind, coalesce(
+		select m.version, m.kind, m.id::text, m.submitted_at, coalesce(
 			(select j.description from barya.journal j where j.user_id = m.user_id and j.id = m.id),
 			(select a.name from barya.accounts a where a.user_id = m.user_id and a.id = m.id),
 			(select e.name from barya.employments e where e.user_id = m.user_id
@@ -456,7 +458,7 @@ func readCauses(ctx context.Context, tx pgx.Tx, userID string, from, to int64) (
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (forecastCause, error) {
 		var c forecastCause
-		err := row.Scan(&c.Version, &c.Kind, &c.Summary)
+		err := row.Scan(&c.Version, &c.Kind, &c.id, &c.submitted, &c.Summary)
 		return c, err
 	})
 }

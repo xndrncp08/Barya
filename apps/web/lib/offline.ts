@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from "dexie";
-import { ApiError, api, type Draft, type Mutation, type MultiverseResult, type User, type Wallet, type WalletFeedPage } from "./model";
+import { ApiError, api, type Draft, type FlightPlan, type Recording, type Mutation, type MultiverseResult, type User, type Wallet, type WalletFeedPage } from "./model";
 import { mergeWalletFeed, parseWalletFeed } from "./wallet-feed";
 
 export type Pending = {
@@ -7,7 +7,7 @@ export type Pending = {
   issue?: { code: string; message: string };
 };
 
-type Record = { id: string; wallet?: Wallet; goalForecast?: MultiverseResult; queue: Pending[] };
+type Record = { id: string; wallet?: Wallet; goalForecast?: MultiverseResult; flightPlan?: FlightPlan; recording?: Recording; queue: Pending[] };
 type SessionState = { slot: "active"; user?: User };
 const db = new Dexie("barya-wallet") as Dexie & {
   workspaces: EntityTable<Record, "id">;
@@ -64,9 +64,12 @@ export async function synchronizeWallet(id: string, signal: AbortSignal) {
   }
 }
 
-export async function enqueue(id: string, draft: Draft) {
+export async function enqueue(id: string, draft: Draft, basedOn?: number) {
   await updateRecord(id, (record) => {
     if (!record.wallet) throw new Error("Connect once to initialize this wallet.");
+    if (basedOn !== undefined && (record.wallet.version !== basedOn || record.queue.length)) {
+      throw new Error("Your plan changed. Review the updated milestone before confirming.");
+    }
     const last = record.queue.at(-1)?.mutation.expectedVersion;
     const expectedVersion = last === undefined ? record.wallet.version : last + 1;
     return { ...record, queue: [...record.queue, { mutation: { ...draft, id: crypto.randomUUID(), expectedVersion } }] };

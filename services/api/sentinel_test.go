@@ -70,3 +70,17 @@ func TestFindingStateIdentityIsDeterministic(t *testing.T) {
 		t.Fatal("unknown rules must be rejected")
 	}
 }
+
+func TestSentinelUsesOnlyCADForCashComparisons(t *testing.T) {
+	in := sentinelInput{anchor: civil("2026-12-04"), accounts: map[string]account{"a": {Currency: "CAD"}, "b": {Currency: "USD"}}}
+	in.entries = []entry{expense(1, "2026-12-01", "Cafe", "4.50"), expense(2, "2026-12-01", "Cafe", "4.50")}
+	in.entries[1].Currency = "USD"
+	in.forecast.Events = []forecastEvent{{Kind: "paycheck", minor: 10000}}
+	in.plans.Obligations = []obligation{{Name: "Rent", AccountID: "a", Amount: "1200.00"}, {Name: "Foreign bill", AccountID: "b", Amount: "1200.00"}}
+	if len(duplicateCharges(in)) != 0 {
+		t.Fatal("different currencies flagged as duplicates")
+	}
+	if got := largeRecurring(in); len(got) != 1 || !strings.Contains(got[0].Title, "Rent") {
+		t.Fatalf("compared foreign cost to CAD income: %+v", got)
+	}
+}
