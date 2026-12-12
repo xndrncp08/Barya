@@ -107,7 +107,7 @@ struct FutureView: View {
                 Label("The wallet changed since this projection. Pull to refresh.", systemImage: "exclamationmark.circle")
                     .foregroundStyle(BaryaTokens.pending)
             }
-            Pane(spacing: 10) {
+            EnamelPane(style: .space, spacing: 10) {
                 if let shown {
                     let day = VStack(alignment: .leading, spacing: 2) {
                         Text(shown.civil == forecast.anchorDate ? "Today, \(displayDay(shown.civil))" : displayDay(shown.civil))
@@ -130,7 +130,7 @@ struct FutureView: View {
                     HStack(spacing: 12) { TrajectoryLegend().fixedSize(); Spacer(); markLegend.fixedSize() }
                     VStack(alignment: .leading, spacing: 6) { TrajectoryLegend(); markLegend }
                 }
-                Text("Drag across the chart to read any day.").font(.caption).foregroundStyle(BaryaTokens.muted)
+                Text("Touch and hold the chart, then slide to read any day.").font(.caption).foregroundStyle(BaryaTokens.muted)
             }
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)

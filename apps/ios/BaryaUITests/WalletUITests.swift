@@ -715,7 +715,16 @@ final class WalletUITests: XCTestCase {
         visit("work")
         app.tabBars.buttons["Future"].tap()
         for mode in ["Forecast", "History", "Multiverse", "Decisions"] {
-            app.buttons[mode].tap()
+            // At accessibility sizes the mode strip scrolls; bring each mode into reach before tapping it.
+            let button = app.buttons[mode]
+            // Frames are safe to read off screen, where hittability cannot be computed.
+            let reach = app.frame.insetBy(dx: 12, dy: 0)
+            for _ in 0..<4 where !reach.contains(CGPoint(x: button.frame.midX, y: button.frame.midY)) {
+                let row = button.frame.midY / app.frame.height
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: row))
+                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: row)))
+            }
+            button.tap()
             visit(mode.lowercased())
         }
         let report = XCTAttachment(string: issues.joined(separator: "\n"))
@@ -742,7 +751,8 @@ final class WalletUITests: XCTestCase {
         let initial = readout.label
         let start = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.45))
         let end = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.45))
-        start.press(forDuration: 0.05, thenDragTo: end)
+        // Scrubbing begins after a short hold, so a quick swipe over the chart scrolls instead.
+        start.press(forDuration: 0.5, thenDragTo: end)
         XCTAssertNotEqual(readout.label, initial, "Scrubbing should select a different day.")
         app.buttons["History"].tap()
         XCTAssertTrue(app.staticTexts["Historical cash balance"].waitForExistence(timeout: 5))
@@ -766,7 +776,7 @@ final class WalletUITests: XCTestCase {
         keepScreenshot(of: app, named: "Barya Multiverse")
 
         app.tabBars.buttons["Money"].tap()
-        let account = app.staticTexts["Everyday Chequing"]
+        let account = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Everyday Chequing")).firstMatch
         XCTAssertTrue(account.waitForExistence(timeout: 8), app.debugDescription)
         keepScreenshot(of: app, named: "Barya Money")
         account.tap()

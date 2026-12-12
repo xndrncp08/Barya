@@ -1,5 +1,20 @@
 # Barya build state
 
+## Native composition (2026-12-12)
+
+The iPhone app is recomposed with shared SwiftUI components (see [ORBITAL.md](ORBITAL.md#iphone)). It changes no financial, sync or security logic.
+- **Per workspace:**
+  - Today has a full-bleed forest hero with a floating glass inbox and editorial sections.
+  - Money has a net-position hero and a snapping 3D account-card carousel that zooms into each statement comparison.
+  - Work's pay period is copper enamel, and Future's readout and chart are one deep-space instrument.
+  - Sign-in has a hero with a native particle orbit.
+- **Charts:** scrubbing starts after a short hold, so vertical swipes over a chart scroll the page.
+- **Tests:**
+  - The Chronos UI test now holds before scrubbing and taps the account card as a button.
+  - The design tour scrolls Future's mode strip at accessibility sizes. Gravity and Goals had pushed History out of reach.
+- **Verified:** see the commit.
+- **Not verified:** a physical iPhone, the Supabase-backed sign-in journeys against the new gate (the gate's layout changed, not its form), and Instruments profiling.
+
 ## Editorial composition (2026-12-12)
 
 The layout composition is set in `editorial.css`, which keeps the Orbital depth, motion and React Three Fiber work and changes no backend or financial logic. See [ORBITAL.md](ORBITAL.md#composition).

@@ -156,8 +156,8 @@ struct TrajectoryChart: View {
                 Rectangle().scaleEffect(x: revealed || reduceMotion ? 1 : 0, y: 1, anchor: .leading)
             }
         }
-        .onAppear { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.32)) { revealed = true } }
-        // The system selection gesture yields to vertical scrolling, so the list around the chart still scrolls.
+        .onAppear { withAnimation(reduceMotion ? nil : .spring(duration: 0.7, bounce: 0)) { revealed = true } }
+        // Scrubbing starts after a short hold, so vertical swipes over the chart scroll the page.
         .modifier(Scrubbing(trajectory: trajectory, selection: selection))
         .frame(height: height)
         // Axis text stops growing at xxxLarge so the plot keeps its width; the data stays spoken in full below.
@@ -170,19 +170,36 @@ struct TrajectoryChart: View {
     }
 }
 
-/// Scrubs a crosshair across days when a selection is bound.
+/// Scrubs a crosshair across days when a selection is bound. Touch and hold, then slide: a vertical swipe always
+/// scrolls the page (the hold fails as soon as the finger moves), a tap selects one day, and after a short hold
+/// the selection follows the finger. VoiceOver reads the data through the Audio Graph instead.
 private struct Scrubbing: ViewModifier {
     let trajectory: Trajectory
     let selection: Binding<Trajectory.Point?>?
 
     func body(content: Content) -> some View {
         if let selection {
-            content.chartXSelection(value: Binding<Date?>(
-                get: { selection.wrappedValue?.date },
-                set: { date in if let date, let point = trajectory.nearest(date) { selection.wrappedValue = point } }))
+            content.chartOverlay { proxy in
+                GeometryReader { geometry in
+                    Rectangle().fill(.clear).contentShape(Rectangle())
+                        .gesture(LongPressGesture(minimumDuration: 0.2)
+                            .sequenced(before: DragGesture(minimumDistance: 0))
+                            .onChanged { value in
+                                if case .second(true, let drag?) = value { select(drag.location, proxy, geometry, selection) }
+                            })
+                        .simultaneousGesture(SpatialTapGesture().onEnded { select($0.location, proxy, geometry, selection) })
+                        .accessibilityHidden(true)
+                }
+            }
         } else {
             content
         }
+    }
+
+    private func select(_ location: CGPoint, _ proxy: ChartProxy, _ geometry: GeometryProxy, _ selection: Binding<Trajectory.Point?>) {
+        guard let plot = proxy.plotFrame else { return }
+        let x = location.x - geometry[plot].origin.x
+        if let date: Date = proxy.value(atX: x), let point = trajectory.nearest(date) { selection.wrappedValue = point }
     }
 }
 

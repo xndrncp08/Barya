@@ -115,6 +115,17 @@ Line styles: solid for confirmed or historical, dashed for estimated or projecte
 - **Light mode.** White surfaces on porcelain get defined borders and deeper, cooler shadows instead of highlights, and the canvas carries a faint wash of the workspace light.
 - **Charts.** Tooltips are glass and move on a spring. The crosshair is a fine dashed rule, markers respond to hover, and keyboard focus is ringed.
 
+### iPhone
+
+The native app is composed for one-handed reading, not scaled from the web. The shared pieces live in `Shared/Orbital.swift`.
+- **`HeroStage`.** Full-bleed enamel (forest, deep space or copper) runs under the status bar and rounds off at the bottom. Its content is set in the dark appearance, so it reads on the enamel in both modes.
+  - **Today:** the header and balance live in the forest hero. The inbox floats over the hero's edge as the page's one glass element (Liquid Glass on iOS 26, material before it). Trajectory, Briefing, Next up and Recent are editorial sections; quick actions and Cost in time stay raised as tools.
+  - **Sign-in and onboarding:** the forest hero carries a native particle orbit (`OrbitRings`) above the title, and the form rises over the hero's lower edge.
+- **`EnamelPane`.** Raised instruments in enamel. On Future, the readout and chart form one deep-space instrument; on Work, the pay period sits on copper.
+- **Money.** Net position is the page's hero, with glass chips for cash and cards. Accounts are physical cards in a snapping carousel: jade chequing, parchment-gold savings, and carbon credit with a copper glow, carbon in both appearances. Each card turns slightly as it passes, ticks a haptic, and zooms into its statement comparison (iOS 18).
+- **`EditorialSection`.** A headline with a citron tick over a hairline. Sections settle in by scale and offset as they scroll in (`scrollReveal`), never by transparency.
+- **Charts.** To scrub, touch and hold, then slide. A vertical swipe always scrolls the page, a tap selects one day, each day ticks a selection haptic, and crossing zero warns. VoiceOver uses the Audio Graph.
+
 ## Depth
 
 `apps/web/app/depth.css` layers light and material over the tokens; iOS mirrors it in `Shared/Orbital.swift`.
