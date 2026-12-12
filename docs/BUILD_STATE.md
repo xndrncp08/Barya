@@ -1,5 +1,13 @@
 # Barya build state
 
+## Pulse (2026-12-12, local)
+
+Future → Pulse (`/workspace#pulse`, `barya://future/pulse`) tracks liquidity, cash runway, income stability, spending pressure, card debt, savings velocity and upcoming cash bills. Scrub the latest eight revisions at one anchor date or jump to the last change. Inspect formulas and thresholds, open the selected Black Box revision, trace the related Gravity node and review current Sentinel alerts and Flight Plan actions. Pending edits enter readings after sync.
+
+Local checks passed with synthetic wallets. Isolated PostgreSQL migrations, RLS and focused Go race tests covered threshold edges, day boundaries, reversals, card credits, transfers, virtual savings and separate tenants. Web checks, 36 unit tests and production build passed. Chromium covered Pulse, Black Box and Flight Plan. WebKit covered Pulse. Pulse browser checks included keyboard navigation, axe, responsive captures, reduced motion and offline reload. The iPhone 18 Pro simulator passed 76 unit tests and Pulse UI replay of an exact $81.43 cash change without advancing the wallet. All 24 wallet tests passed again after adding Pulse to the encrypted cache isolation check across users and servers. Haptic feel and live VoiceOver remain device checks.
+
+Deploy the additive API before clients. No new migration or dependency. No hosted changes.
+
 ## Black Box (2026-12-12, local)
 
 Future → Black Box (`/workspace#black-box`, `barya://future/black-box`) replays up to eight consecutive revisions per page. Select a waterfall step or timeline event to see its original timestamp, supporting records, exact account impacts, estimated pay, projected savings and cash risk. The [replay model](ARCHITECTURE.md#black-box) uses one 90-day CAD forecast anchor. Other account currencies stay separate. Gravity opens on the relevant node in the current plan. The latest visited page ending at the synced revision is available offline.

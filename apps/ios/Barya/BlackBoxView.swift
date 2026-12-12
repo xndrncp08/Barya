@@ -54,6 +54,7 @@ struct BlackBoxView: View {
     @Binding var trace: String?
     let go: (InboxDestination) -> Void
     let openInbox: () -> Void
+    var initial: Int?
     @State private var end: Int?
     @State private var page: WalletRecording?
     @State private var error: String?
@@ -102,7 +103,7 @@ struct BlackBoxView: View {
         }
         .background(OrbitalCanvas())
         .task(id: "\(request.toVersion)-\(request.anchorDate)-\(online)") {
-            selected = nil
+            selected = initial
             await load()
         }
         .refreshable { await store.sync(); await load() }
