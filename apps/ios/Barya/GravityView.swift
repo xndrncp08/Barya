@@ -276,11 +276,7 @@ private struct GravityOrbit: View {
             }
             ForEach(nodes) { node in
                 ForEach(node.inputs, id: \.self) { source in
-                    let a = point(source), b = point(node.id)
-                    let line = Path { p in
-                        p.move(to: a)
-                        p.addQuadCurve(to: b, control: CGPoint(x: (a.x+b.x)/2 + (b.y-a.y)*0.19, y: (a.y+b.y)/2 - (b.x-a.x)*0.19))
-                    }
+                    let line = connection(from: point(source), to: point(node.id))
                     let active = lit.contains(source) && lit.contains(node.id)
                     line.stroke(active ? BaryaTokens.citron.opacity(0.65) : Color.white.opacity(0.3), lineWidth: 1.3)
                     if active && !reduceMotion {
@@ -295,6 +291,16 @@ private struct GravityOrbit: View {
         .frame(width: size.width, height: size.height)
         .rotationEffect(.degrees(arrived || reduceMotion ? 0 : -3))
         .opacity(arrived || reduceMotion ? 1 : 0)
+    }
+
+    private func connection(from a: CGPoint, to b: CGPoint) -> Path {
+        let bend: CGFloat = 0.19
+        let x: CGFloat = (a.x + b.x) / 2 + (b.y - a.y) * bend
+        let y: CGFloat = (a.y + b.y) / 2 - (b.x - a.x) * bend
+        var line = Path()
+        line.move(to: a)
+        line.addQuadCurve(to: b, control: CGPoint(x: x, y: y))
+        return line
     }
 
     private func orb(_ node: GravityNode, lit: Bool) -> some View {
