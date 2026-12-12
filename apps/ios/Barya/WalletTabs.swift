@@ -180,7 +180,7 @@ struct SettingsView: View {
                     .disabled(store.syncing || store.authenticating)
             }
             Section("Privacy") {
-                Toggle("Lock wallet after leaving Barya", isOn: Binding(get: { deviceLockEnabled }, set: updateLock))
+                Toggle("Lock wallet after leaving Barya", isOn: Binding(get: { deviceLockEnabled }, set: { updateLock($0) }))
                 Text("Barya uses Face ID, Touch ID or your device passcode to unlock. Cached records are encrypted on this device.")
                     .foregroundStyle(BaryaTokens.muted)
                     .font(.subheadline)

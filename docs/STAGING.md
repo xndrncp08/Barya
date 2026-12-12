@@ -22,6 +22,12 @@ Secrets live only in the provider settings and in the untracked `.barya-local/st
    - `BARYA_PROXY_SECRET`, `BARYA_SESSION_CHECK=supabase`, and trusted proxy hops 3 with the CIDRs in `render.yaml`.
 4. **Vercel project:** `BARYA_API_URL` and `BARYA_PROXY_SECRET`, marked sensitive. `BARYA_IOS_APP_IDS` is unset, so email links open in Safari, which works with a free Apple account.
 
+## Integrated release (2026-12-12)
+
+Commit `df3fe9f` deployed to Render (`dep-dcee75k9v7es73apdacg`) and the dedicated Vercel staging project (`dpl_BC7G88Zii2GmM1bd7vSWKTQCeXR9`). Supabase recorded `savings_goals` as version `20261212060204`. All eight stored SQL texts match the local files after trimming trailing whitespace. The goals table forces tenant isolation. The API role can close revisions but cannot update definitions or delete rows.
+
+Readiness, origin and header checks, two-way sync, isolation, two-step enforcement and session revocation passed on the public staging URLs. Mobile WebKit signed in, saved a $100 goal and loaded its projection after refresh. Against $250 cash, a hypothetical $201.23 purchase left $48.77 available for the goal. There was no purchase mutation. The two disposable users and their synthetic wallets were removed and checked afterwards.
+
 ## Verification on staging (2026-12-12)
 
 | Check | Result |
