@@ -7,6 +7,7 @@ struct DecisionRequest: Encodable, Equatable {
     let decision: SavedScenario.Assumption
     var monthlyCosts: String?
     var deposit: String?
+    var goal: SavingsGoal?
 }
 
 struct DecisionResult: Decodable {
@@ -110,13 +111,13 @@ struct DecisionForm: Equatable {
         case missing(String)
     }
 
-    func plan(currency: Currency, today: String, offerId: UUID) -> Plan {
+    func plan(currency: Currency, today: String, offerId: UUID, goal: SavingsGoal? = nil) -> Plan {
         let positive = { (text: String) in Money.wire(text, allowNegative: false) }
         // Optional amounts are omitted when blank and rejected when malformed.
         func optional(_ text: String) -> String?? { text.isEmpty ? .some(nil) : positive(text).map { .some($0) } }
         let label = { (text: String, fallback: String) in text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? fallback : text.trimmingCharacters(in: .whitespacesAndNewlines) }
         func request(_ decision: Assumption, costs: String? = nil, deposit: String? = nil) -> Plan {
-            .decision(DecisionRequest(currency: currency, anchorDate: today, decision: decision, monthlyCosts: costs, deposit: deposit))
+            .decision(DecisionRequest(currency: currency, anchorDate: today, decision: decision, monthlyCosts: costs, deposit: deposit, goal: goal))
         }
         switch template {
         case .purchase:
@@ -156,7 +157,9 @@ struct DecisionForm: Equatable {
                                           weekdays: weekdays, start: start, end: end, breakMinutes: breakMinutes))
             }
             let draft = SavedScenario(id: offerId, name: String("Accept \(name)".unicodeScalars.prefix(80)), baseVersion: 0, changes: changes)
-            return .offer(MultiverseRequest(currency: currency, anchorDate: today, days: 365, draft: draft))
+            var draftWithGoal = draft
+            draftWithGoal.goal = goal
+            return .offer(MultiverseRequest(currency: currency, anchorDate: today, days: 365, draft: draftWithGoal))
         }
     }
 }
@@ -165,6 +168,7 @@ struct DecisionLabView: View {
     let store: WalletStore
     @State private var form = DecisionForm(date: addingDays(ledgerDay(.now), 7))
     @State private var currency = Currency.CAD
+    @State private var strategy: UUID?
     @State private var offerId = UUID()  // The hypothetical employer's identity for this session
     @State private var outcome: DecisionResult?
     @State private var evaluated: DecisionForm.Plan?
@@ -178,7 +182,12 @@ struct DecisionLabView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var today: String { ledgerDay(.now) }
-    private var plan: DecisionForm.Plan { form.plan(currency: currency, today: today, offerId: offerId) }
+    private var alternatives: [SavedScenario] {
+        currency == .CAD ? (store.wallet?.plans.scenarios ?? []).filter { !$0.archived && $0.goal != nil } : []
+    }
+    private var plan: DecisionForm.Plan {
+        form.plan(currency: currency, today: today, offerId: offerId, goal: alternatives.first { $0.id == strategy }?.goal)
+    }
     private var ready: Bool { store.connection == .current && store.local.queue.isEmpty }
     private var jobs: [Employment] { store.wallet?.plans.employments ?? [] }
     private var paying: [Account] { (store.wallet?.accounts ?? []).filter { $0.currency == .CAD && $0.kind != .credit } }
@@ -195,7 +204,15 @@ struct DecisionLabView: View {
                 .scrollClipDisabled()
             }
             .listRowBackground(Color.clear)
-            Section(form.template.title) { fields }
+            Section(form.template.title) {
+                fields
+                if !alternatives.isEmpty {
+                    Picker("Savings strategy", selection: $strategy) {
+                        Text("Current goals").tag(nil as UUID?)
+                        ForEach(alternatives) { item in Text(item.name).tag(Optional(item.id)) }
+                    }
+                }
+            }
                 .orbitalRows()
             Section("Impact") {
                 chart
@@ -451,6 +468,7 @@ struct DecisionLabView: View {
             LabeledContent("Working time (first 30 days)", value: impact.workMinutes > 0 ? "\(impact.workMinutes / 60)h \(impact.workMinutes % 60)m" : "Not available")
             LabeledContent("Days below zero", value: (impact.shortfallDays > 0 ? "+" : "") + "\(impact.shortfallDays)" + (impact.shortfallAfter.map { " · from \($0)" } ?? ""))
             LabeledContent("Runway", value: "\(impact.runwayDaysBefore) → \(impact.runwayDaysAfter) days")
+            ForEach(option.branch.goals ?? []) { goal in LabeledContent(goal.name, value: goal.outcome) }
             Text("Ending cash \(Money.label(metrics.endingBalance, currency: currency)) · lowest \(Money.label(metrics.lowestBalance, currency: currency))"
                  + ((CostInTime.cents(metrics.debt) ?? 0) > 0 ? " · debt \(Money.label(metrics.debt, currency: currency)) at a year" : ""))
                 .font(.footnote).foregroundStyle(BaryaTokens.muted)
@@ -522,7 +540,7 @@ struct DecisionLabView: View {
     }
 
     private func save(_ option: DecisionResult.Option, version: Int) {
-        let scenario = SavedScenario(name: String(option.name.unicodeScalars.prefix(80)), baseVersion: version, changes: option.changes)
+        let scenario = SavedScenario(name: String(option.name.unicodeScalars.prefix(80)), baseVersion: version, changes: option.changes, goal: option.branch.goalOverride)
         guard store.enqueue(Mutation(kind: .scenario, scenario: scenario)) else {
             problem = store.message ?? "Could not save this scenario on the device."
             return

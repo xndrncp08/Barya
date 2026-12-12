@@ -348,7 +348,7 @@ func projectForecast(in forecastInputs, input forecastRequest, version int64, ex
 		if balance < 0 && result.FirstShortfall == "" {
 			result.FirstShortfall = date
 		}
-		result.Points = append(result.Points, scenarioPoint{Date: date, Balance: wireMoney(balance), Change: wireMoney(change)})
+		result.Points = append(result.Points, scenarioPoint{Date: date, Balance: wireMoney(balance), Change: wireMoney(change), minor: balance})
 	}
 	result.ending = balance
 	result.OpeningBalance, result.EndingBalance, result.LowestBalance = wireMoney(result.opening), wireMoney(balance), wireMoney(lowest)
@@ -441,6 +441,8 @@ func readCauses(ctx context.Context, tx pgx.Tx, userID string, from, to int64) (
 				where l.user_id = m.user_id and m.version in (l.valid_from, l.valid_to) order by l.valid_from desc limit 1),
 			(select 'Pay statement for ' || to_char(p.pay_date, 'YYYY-MM-DD') from barya.pay_statements p
 				where p.user_id = m.user_id and m.version in (p.valid_from, p.valid_to) order by p.valid_from desc limit 1),
+			(select 'Savings goal ' || (g.definition ->> 'name') from barya.savings_goals g
+				where g.user_id = m.user_id and m.version in (g.valid_from, g.valid_to) order by g.valid_from desc limit 1),
 			(select 'Scenario ' || (c.definition ->> 'name') from barya.scenarios c
 				where c.user_id = m.user_id and m.version in (c.valid_from, c.valid_to) order by c.valid_from desc limit 1),
 			(select initcap(x.kind) || ' on ' || to_char(x.pay_date, 'YYYY-MM-DD') from barya.earnings x

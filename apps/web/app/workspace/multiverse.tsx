@@ -1,4 +1,5 @@
 "use client";
+import { GoalOutcomes } from "./goals";
 
 import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -95,6 +96,13 @@ export function Multiverse({ owner, wallet, currency, offline, submit, openBills
         !data ? <Skeleton lines={4} label="Projecting branches" /> : <>
           <BranchChart branches={branches} dash={dash} currency={currency} />
           <MetricsTable branches={branches} dash={dash} currency={currency} />
+          {branches.some((branch) => branch.goals?.length) && <details className="assumptions">
+            <summary>Savings goal outcomes</summary>
+            {branches.filter((branch) => branch.goals?.length).map((branch) => <div key={branch.id}>
+              <strong>{branch.name}</strong>
+              <GoalOutcomes current={branch.id === "baseline" ? undefined : data.baseline.goals} projected={branch.goals} />
+            </div>)}
+          </details>}
           <p className="form-note">Every branch starts from the same snapshot of your ledger; pinned scenarios use the wallet as it was at their base version. Nothing is written. <Provenance items={[["Ledger version", `v${data.walletVersion}`], ["Calculation", data.calculationVersion]]} /></p>
         </>}
       {!ids.length && <p className="form-note">Choose up to four branches to compare with your current plan.</p>}
@@ -105,7 +113,7 @@ export function Multiverse({ owner, wallet, currency, offline, submit, openBills
         <span className="inst">{selected.refresh === "pinned" ? `Pinned to version ${selected.baseVersion}` : "Live"}{selected.archived ? " · archived" : ""}</span></header>
       <div className="workbench-actions">
         <button className="text-button" onClick={() => setNaming({ title: "Rename scenario", scenario: selected })}><Pencil size={15} /> Rename</button>
-        <button className="text-button" onClick={() => setNaming({ title: "Fork scenario", scenario: fresh({ name: `${selected.name} fork`, parentId: selected.id, refresh: selected.refresh, baseVersion: selected.baseVersion, changes: [...selected.changes] }) })}><GitFork size={15} /> Fork</button>
+        <button className="text-button" onClick={() => setNaming({ title: "Fork scenario", scenario: fresh({ name: `${selected.name} fork`, parentId: selected.id, refresh: selected.refresh, baseVersion: selected.baseVersion, changes: [...selected.changes], goal: selected.goal }) })}><GitFork size={15} /> Fork</button>
         <button className="text-button" onClick={() => void save(fresh({ ...selected, id: crypto.randomUUID(), name: `Copy of ${selected.name}`.slice(0, 80) }))}><Copy size={15} /> Duplicate</button>
         <button className="text-button" onClick={() => void save({ ...selected, archived: !selected.archived })}>{selected.archived ? <><ArchiveRestore size={15} /> Restore</> : <><Archive size={15} /> Archive</>}</button>
         <label className="refresh-choice">Evaluate<select value={selected.refresh} onChange={(event) => void save({ ...selected, refresh: event.target.value as Scenario["refresh"] })}>

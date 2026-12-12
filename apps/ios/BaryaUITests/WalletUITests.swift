@@ -2,6 +2,41 @@ import CryptoKit
 import XCTest
 
 final class WalletUITests: XCTestCase {
+    @MainActor func testSavingsGoalsRoundTrip() throws {
+        let env = ProcessInfo.processInfo.environment
+        let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API.")
+        let token = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = address
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["Future"].tap()
+        app.buttons["Goals"].tap()
+        if let shared = env["BARYA_GOALS_SHARED"] {
+            XCTAssertTrue(app.staticTexts["\(shared) updated"].waitForExistence(timeout: 15), app.debugDescription)
+        }
+        app.buttons["New goal"].tap()
+        let name = app.textFields["Goal name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 8))
+        name.tap()
+        name.typeText("Simulator reserve")
+        let target = app.textFields["Target (CAD)"]
+        target.tap()
+        target.typeText("200")
+        let weekly = app.textFields["Weekly contribution (CAD)"]
+        weekly.tap()
+        weekly.typeText("50")
+        let save = app.buttons["Save goal"]
+        if !save.isHittable { app.swipeUp() }
+        save.tap()
+        XCTAssertTrue(app.staticTexts["Simulator reserve"].waitForExistence(timeout: 15), app.debugDescription)
+        let projected = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "needed each week")).firstMatch
+        if !projected.isHittable { app.swipeUp() }
+        XCTAssertTrue(projected.waitForExistence(timeout: 15), app.debugDescription)
+        keepScreenshot(of: app, named: "Savings goals")
+    }
+
     @MainActor func testSharedWalletPostsAnOpeningBalanceAndSurvivesRelaunch() async throws {
         let env = ProcessInfo.processInfo.environment
         let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API to run this test.")

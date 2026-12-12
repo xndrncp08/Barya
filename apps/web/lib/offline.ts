@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from "dexie";
-import { ApiError, api, type Draft, type Mutation, type User, type Wallet, type WalletFeedPage } from "./model";
+import { ApiError, api, type Draft, type Mutation, type MultiverseResult, type User, type Wallet, type WalletFeedPage } from "./model";
 import { mergeWalletFeed, parseWalletFeed } from "./wallet-feed";
 
 export type Pending = {
@@ -7,7 +7,7 @@ export type Pending = {
   issue?: { code: string; message: string };
 };
 
-type Record = { id: string; wallet?: Wallet; queue: Pending[] };
+type Record = { id: string; wallet?: Wallet; goalForecast?: MultiverseResult; queue: Pending[] };
 type SessionState = { slot: "active"; user?: User };
 const db = new Dexie("barya-wallet") as Dexie & {
   workspaces: EntityTable<Record, "id">;
@@ -48,7 +48,7 @@ async function persistFeedPage(id: string, page: WalletFeedPage) {
 export async function synchronizeWallet(id: string, signal: AbortSignal) {
   let { wallet } = await getRecord(id);
   const options = { owner: id, signal };
-  if (!wallet) {
+  if (!wallet || wallet.plans.goals === undefined) {
     const latest = await api<Wallet>("wallet", options);
     return (await saveWallet(id, latest)).wallet?.version ?? latest.version;
   }

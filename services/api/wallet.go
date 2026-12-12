@@ -63,6 +63,7 @@ type mutation struct {
 	Earning         *earning             `json:"earning,omitempty"`
 	Reconciliation  *paychequeLink       `json:"reconciliation,omitempty"`
 	Statement       *payStatement        `json:"statement,omitempty"`
+	Goal            *savingsGoal         `json:"goal,omitempty"`
 	Scenario        *savedScenario       `json:"scenario,omitempty"`
 	Alert           *alertState          `json:"alert,omitempty"`
 	Preferences     *sentinelPreferences `json:"preferences,omitempty"`
@@ -157,7 +158,7 @@ func (m *mutation) validate() (int64, error) {
 	}
 
 	nested := 0
-	for _, present := range []bool{m.Employment != nil, m.Shifts != nil, m.Obligation != nil, m.Earning != nil, m.Reconciliation != nil, m.Statement != nil, m.Scenario != nil, m.Alert != nil, m.Preferences != nil, m.Automation != nil, m.Runs != nil, m.Retire != nil} {
+	for _, present := range []bool{m.Employment != nil, m.Shifts != nil, m.Obligation != nil, m.Earning != nil, m.Reconciliation != nil, m.Statement != nil, m.Scenario != nil, m.Goal != nil, m.Alert != nil, m.Preferences != nil, m.Automation != nil, m.Runs != nil, m.Retire != nil} {
 		if present {
 			nested++
 		}
@@ -238,6 +239,11 @@ func (m *mutation) validate() (int64, error) {
 			return 0, errors.New("send the reviewed statement")
 		}
 		return 0, m.Statement.validate()
+	case "goal":
+		if m.Goal == nil {
+			return 0, errors.New("send the savings goal")
+		}
+		return 0, m.Goal.validate()
 	case "scenario":
 		if m.Scenario == nil {
 			return 0, errors.New("send the scenario")

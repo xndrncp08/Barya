@@ -139,6 +139,7 @@ struct Plans: Codable, Equatable {
     var links: [PaychequeLink] = []
     var statements: [PayStatement] = []
     var scenarios: [SavedScenario]? = []
+    var goals: [SavingsGoal]? = []
 }
 
 extension Plans {
@@ -150,6 +151,7 @@ extension Plans {
         obligations = try container.decodeIfPresent([Obligation].self, forKey: .obligations) ?? []
         earnings = try container.decodeIfPresent([Earning].self, forKey: .earnings) ?? []
         links = try container.decodeIfPresent([PaychequeLink].self, forKey: .links) ?? []
+        goals = try container.decodeIfPresent([SavingsGoal].self, forKey: .goals)
         scenarios = try container.decodeIfPresent([SavedScenario].self, forKey: .scenarios)
         statements = try container.decodeIfPresent([PayStatement].self, forKey: .statements) ?? []
     }
@@ -499,7 +501,7 @@ enum Money {
 
 struct Mutation: Codable, Equatable, Identifiable {
     enum Kind: String, Codable, CaseIterable, Identifiable {
-        case account, expense, income, transfer, reverse, employment, shift, obligation, earning, reconciliation, statement, scenario, alert, preferences, automation, retire
+        case account, expense, income, transfer, reverse, employment, shift, obligation, earning, reconciliation, statement, scenario, goal, alert, preferences, automation, retire
         var id: Self { self }
         var title: String {
             switch self {
@@ -514,6 +516,7 @@ struct Mutation: Codable, Equatable, Identifiable {
             case .earning: "Add bonus"
             case .reconciliation: "Paycheque decision"
             case .statement: "Import pay statement"
+            case .goal: "Save goal"
             case .scenario: "Save scenario"
             case .alert: "Inbox decision"
             case .preferences: "Sentinel settings"
@@ -534,6 +537,7 @@ struct Mutation: Codable, Equatable, Identifiable {
             case .earning: "gift"
             case .reconciliation: "checkmark.circle"
             case .statement: "doc.text"
+            case .goal: "scope"
             case .scenario: "point.3.connected.trianglepath.dotted"
             case .alert: "tray"
             case .preferences: "slider.horizontal.3"
@@ -562,15 +566,16 @@ struct Mutation: Codable, Equatable, Identifiable {
     var reconciliation: PaychequeLink?
     var statement: PayStatement?
     var scenario: SavedScenario?
+    var goal: SavingsGoal?
     var retire: Retirement?
     var alert: AlertDecision?
     var preferences: SentinelPreferences?
     var automation: Automation?
 
-    var title: String { scenario?.name ?? automation?.name ?? name ?? description ?? employment?.name ?? obligation?.name ?? kind.title }
+    var title: String { goal?.name ?? scenario?.name ?? automation?.name ?? name ?? description ?? employment?.name ?? obligation?.name ?? kind.title }
 
     struct Retirement: Codable, Equatable {
-        enum Kind: String, Codable { case employment, shift, obligation, earning, reconciliation, statement }
+        enum Kind: String, Codable { case employment, shift, obligation, earning, reconciliation, statement, goal }
         let kind: Kind
         let id: UUID
     }
@@ -602,6 +607,7 @@ struct LocalWallet: Codable, Equatable {
     var inbox: Inbox?
     /// The last Autopilot dry run: rules, history and envelopes, readable offline.
     var autopilot: AutopilotResult?
+    var goalForecast: SavedGoalForecast?
 
     mutating func enqueue(_ mutation: Mutation) -> Bool {
         guard let wallet else { return false }
@@ -647,6 +653,7 @@ extension LocalWallet {
     }
 
     var effectiveEmployments: [Employment] { effective(wallet?.plans.employments ?? [], .employment) { $0.employment.map { [$0] } ?? [] } }
+    var effectiveGoals: [SavingsGoal] { effective(wallet?.plans.goals ?? [], .goal) { $0.goal.map { [$0] } ?? [] } }
     var effectiveScenarios: [SavedScenario] { effective(wallet?.plans.scenarios ?? [], nil) { $0.scenario.map { [$0] } ?? [] } }
     var effectiveShifts: [Shift] { effective(wallet?.plans.shifts ?? [], .shift) { $0.shifts ?? [] } }
     var effectiveEarnings: [Earning] { effective(wallet?.plans.earnings ?? [], .earning) { $0.earning.map { [$0] } ?? [] } }

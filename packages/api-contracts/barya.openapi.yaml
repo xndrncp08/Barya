@@ -508,6 +508,7 @@ paths:
               type: object
               required: [currency, anchorDate, decision]
               properties:
+                goal: {$ref: '#/components/schemas/SavingsGoal'}
                 currency: {$ref: '#/components/schemas/Currency'}
                 anchorDate: {type: string, format: date}
                 decision: {$ref: '#/components/schemas/ScenarioChange'}
@@ -666,11 +667,48 @@ components:
           type: array
           items: {$ref: '#/components/schemas/Entry'}
         plans: {$ref: '#/components/schemas/Plans'}
+    SavingsGoal:
+      type: object
+      required: [id, name, target, deadline, startDate, priority, strategy]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 80}
+        target: {$ref: '#/components/schemas/Amount'}
+        deadline: {type: string, format: date}
+        startDate: {type: string, format: date}
+        priority: {type: integer, minimum: 1, maximum: 5}
+        strategy: {type: string, enum: [weekly, payday]}
+        amount: {$ref: '#/components/schemas/Amount'}
+        percent: {type: integer, minimum: 1, maximum: 100}
+        envelope: {type: string, maxLength: 60}
+    GoalProjection:
+      type: object
+      required: [id, name, target, deadline, funded, projected, explanation, points]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        target: {$ref: '#/components/schemas/Amount'}
+        deadline: {type: string, format: date}
+        funded: {$ref: '#/components/schemas/Amount'}
+        projected: {$ref: '#/components/schemas/Amount'}
+        completion: {type: string, format: date}
+        requiredWeekly: {$ref: '#/components/schemas/Amount'}
+        shortfall: {$ref: '#/components/schemas/Amount'}
+        explanation: {type: string}
+        points:
+          type: array
+          items:
+            type: object
+            required: [date, amount]
+            properties:
+              date: {type: string, format: date}
+              amount: {$ref: '#/components/schemas/Amount'}
     Plans:
       type: object
       description: Employment, shift and obligation records in effect at the wallet version.
       required: [employments, shifts, obligations, earnings, links, statements, scenarios]
       properties:
+        goals: {type: array, items: {$ref: '#/components/schemas/SavingsGoal'}}
         scenarios:
           type: array
           items: {$ref: '#/components/schemas/Scenario'}
@@ -844,7 +882,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         expectedVersion: {type: integer, minimum: 0}
-        kind: {type: string, enum: [account, expense, income, transfer, reverse, employment, shift, obligation, earning, reconciliation, statement, scenario, alert, preferences, automation, retire]}
+        kind: {type: string, enum: [account, expense, income, transfer, reverse, employment, shift, obligation, earning, reconciliation, statement, scenario, goal, alert, preferences, automation, retire]}
         name: {type: string}
         accountKind: {$ref: '#/components/schemas/AccountKind'}
         currency: {$ref: '#/components/schemas/Currency'}
@@ -865,6 +903,7 @@ components:
         earning: {$ref: '#/components/schemas/Earning'}
         reconciliation: {$ref: '#/components/schemas/PaychequeLink'}
         statement: {$ref: '#/components/schemas/PayStatement'}
+        goal: {$ref: '#/components/schemas/SavingsGoal'}
         scenario: {$ref: '#/components/schemas/Scenario'}
         alert:
           type: object
@@ -880,7 +919,7 @@ components:
           type: object
           required: [kind, id]
           properties:
-            kind: {type: string, enum: [employment, shift, obligation, earning, reconciliation, statement, scenario, automation]}
+            kind: {type: string, enum: [employment, shift, obligation, earning, reconciliation, statement, scenario, goal, automation]}
             id: {type: string, format: uuid}
     PaychequeLink:
       type: object
@@ -1068,6 +1107,7 @@ components:
       type: object
       required: [id, name, baseVersion, refresh, archived, changes]
       properties:
+        goal: {$ref: '#/components/schemas/SavingsGoal'}
         id: {type: string, format: uuid}
         name: {type: string, maxLength: 80}
         parentId: {type: string, format: uuid, description: The scenario this one was forked from}
@@ -1093,6 +1133,9 @@ components:
       type: object
       required: [id, name, refresh, evaluatedAt, changes, points, events, metrics, assumptions]
       properties:
+        goals: {type: array, items: {$ref: '#/components/schemas/GoalProjection'}}
+        goalCalculation: {type: string}
+        goalOverride: {$ref: '#/components/schemas/SavingsGoal'}
         id: {type: string}
         name: {type: string}
         parentId: {type: string}

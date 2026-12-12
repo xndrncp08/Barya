@@ -5,6 +5,13 @@ const revision = z.number().int().nonnegative();
 const identifier = z.guid();
 const currency = z.enum(currencies);
 const amount = z.string().regex(/^-?\d+\.\d{2}$/);
+const goal = z.object({
+      id: identifier, name: z.string().min(1).max(80), target: amount, deadline: z.iso.date(), startDate: z.iso.date(),
+      priority: z.number().int().min(1).max(5), strategy: z.enum(["weekly", "payday"]),
+      amount: amount.optional(), percent: z.number().int().min(1).max(100).optional(), envelope: z.string().max(60).optional(),
+}).refine((item) => item.strategy === "weekly" ? item.amount !== undefined && item.percent === undefined : item.amount === undefined && item.percent !== undefined);
+
+
 const feed = z.object({
   fromVersion: revision,
   version: revision,
@@ -67,8 +74,9 @@ const feed = z.object({
       ytd: z.object({ asOf: z.iso.date(), pensionable: amount, cpp: amount, cpp2: amount, ei: amount }).optional(),
     })),
     // Scenario changes are validated by the server; the client keeps them as received.
+    goals: z.array(goal).max(25).optional(),
     scenarios: z.array(z.object({
-      id: identifier, name: z.string(), parentId: identifier.optional(), baseVersion: revision,
+      id: identifier, name: z.string(), parentId: identifier.optional(), baseVersion: revision, goal: goal.optional(),
       refresh: z.enum(["live", "pinned"]), archived: z.boolean(), changes: z.array(z.looseObject({ kind: z.string() })).max(40),
     })),
   }).optional(),

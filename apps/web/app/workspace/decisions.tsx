@@ -1,9 +1,10 @@
 "use client";
+import { GoalOutcomes } from "./goals";
 
 import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Save } from "lucide-react";
-import { api, type Branch, type Currency, type DecisionResult, type Draft, type MultiverseResult, type ScenarioChange, type Wallet } from "@/lib/model";
+import { api, type Branch, type Currency, type DecisionResult, type Draft, type MultiverseResult, type Scenario, type ScenarioChange, type Wallet } from "@/lib/model";
 import { cents, dateLabel, dayKey, money } from "@/lib/money";
 import { addDays, impactOf, jobOffer } from "@/lib/intelligence";
 import { Figure, InstrumentLabel, Provenance, UnitTag } from "../ui/figure";
@@ -28,7 +29,7 @@ const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const amount = /^\d{1,11}(\.\d{1,2})?$/;
 type Option = DecisionResult["options"][number];
 type Outcome = { walletVersion: number; baseline: Branch; options: Option[]; notes: string[] };
-type Request = { path: "decisions/evaluate"; body: object } | { path: "multiverse/evaluate"; body: object; name: string; changes: ScenarioChange[] };
+type Request = { path: "decisions/evaluate"; body: object } | { path: "multiverse/evaluate"; body: { currency: Currency; anchorDate: string; days: number; draft: Scenario }; name: string; changes: ScenarioChange[] };
 
 /** Builds the evaluation for a template, or explains what is missing. */
 function request(template: Template, f: Record<string, string>, days: number[], currency: Currency, today: string, jobId: string): Request | string {
@@ -82,7 +83,13 @@ export function DecisionLab({ owner, wallet, currency, offline, payday, submit }
   });
   const [days, setDays] = useState<number[]>([1, 3, 5]);
   const [saved, setSaved] = useState<string[]>([]);
-  const built = request(template, fields, days, currency, today, jobId);
+  const alternatives = currency === "CAD" ? wallet.plans.scenarios.filter((item) => item.goal && !item.archived) : [];
+  const [strategy, setStrategy] = useState("");
+  const goal = alternatives.find((item) => item.id === strategy)?.goal;
+  const inputPlan = request(template, fields, days, currency, today, jobId);
+  const built = !goal || typeof inputPlan !== "object" ? inputPlan
+    : inputPlan.path === "decisions/evaluate" ? { ...inputPlan, body: { ...inputPlan.body, goal } }
+    : { ...inputPlan, body: { ...inputPlan.body, draft: { ...inputPlan.body.draft, goal } } };
   // Recalculate a moment after typing stops; the previous result stays visible meanwhile.
   const [settled, setSettled] = useState(built);
   const key = JSON.stringify(built);
@@ -152,6 +159,9 @@ export function DecisionLab({ owner, wallet, currency, offline, payday, submit }
           {input("breakMinutes", "Unpaid break (min)", { type: "number", min: 0, max: 720 })}</div></>}
         <p className="form-note">Estimated as an Alberta job paid every two weeks, five days after each period, with basic TD1 claims.</p>
       </>}
+      {alternatives.length > 0 && <label>Savings strategy<select value={goal ? strategy : ""} onChange={(event) => setStrategy(event.target.value)}>
+        <option value="">Current goals</option>{alternatives.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select></label>}
       {typeof built === "string" && <p className="form-note" role="status">{built}</p>}
     </form>
     </div>
@@ -164,7 +174,7 @@ export function DecisionLab({ owner, wallet, currency, offline, payday, submit }
         !result.data ? (ready ? <Skeleton lines={4} label="Evaluating against your plan" /> : <EmptyState>The line is your current plan for the next year. Fill in the decision to draw it as a branch and measure the difference.</EmptyState>) : <>
           {stale && <p className="form-note" role="status">Recalculating…</p>}
           {result.data.options.map((option) => <Impact key={option.name} option={option} currency={currency} saved={saved.includes(option.name)} save={async () => {
-            await submit({ kind: "scenario", scenario: { id: crypto.randomUUID(), name: option.name.slice(0, 80), baseVersion: result.data!.walletVersion, refresh: "live", archived: false, changes: option.changes } });
+            await submit({ kind: "scenario", scenario: { id: crypto.randomUUID(), name: option.name.slice(0, 80), baseVersion: result.data!.walletVersion, refresh: "live", archived: false, changes: option.changes, goal: option.branch.goalOverride } });
             setSaved([...saved, option.name]);
           }} />)}
           <details className="assumptions"><summary>Assumptions and notes</summary>
@@ -192,6 +202,7 @@ function Impact({ option, currency, saved, save }: { option: Option; currency: C
       <div><dt>Days below zero</dt><dd className="figure">{impact.shortfallDays > 0 ? `+${impact.shortfallDays}` : impact.shortfallDays}{impact.shortfallAfter ? ` · from ${dateLabel(impact.shortfallAfter, true)}` : ""}</dd></div>
       <div><dt>Runway</dt><dd className="figure">{impact.runwayDaysBefore} → {impact.runwayDaysAfter} days</dd></div>
     </dl>
+    <GoalOutcomes projected={option.branch.goals} />
     <p className="form-note">Ending cash {money(cents(option.branch.metrics.endingBalance), currency)} · lowest {money(cents(option.branch.metrics.lowestBalance), currency)}{cents(option.branch.metrics.debt) > 0n ? ` · debt ${money(cents(option.branch.metrics.debt), currency)} at a year` : ""}.</p>
     <ul className="decision-changes">{option.changes.map((change, index) => <li key={index}>{change.description || change.kind}</li>)}</ul>
   </article>;

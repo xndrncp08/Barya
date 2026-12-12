@@ -30,6 +30,7 @@ const loading = () => <Skeleton lines={4} label="Loading view" />;
 const Chronos = dynamic(() => import("./chronos").then((module) => module.Chronos), { loading });
 const Multiverse = dynamic(() => import("./multiverse").then((module) => module.Multiverse), { loading });
 const DecisionLab = dynamic(() => import("./decisions").then((module) => module.DecisionLab), { loading });
+const Goals = dynamic(() => import("./goals").then((module) => module.Goals), { loading });
 const Autopilot = dynamic(() => import("./autopilot").then((module) => module.Autopilot), { loading });
 
 const sessionKey = ["session"];
@@ -47,7 +48,7 @@ const views = {
   wallet: [{ key: "wallet", label: "Ledger", icon: BookOpen }, { key: "autopilot", label: "Autopilot", icon: Workflow }],
   work: [{ key: "work", label: "Jobs", icon: BriefcaseBusiness }, { key: "paycheques", label: "Paycheques", icon: ReceiptText }],
   future: [
-    { key: "future", label: "Forecast", icon: TrendingUp }, { key: "chronos", label: "Chronos", icon: CalendarRange },
+    { key: "future", label: "Forecast", icon: TrendingUp }, { key: "goals", label: "Goals", icon: Orbit }, { key: "chronos", label: "Chronos", icon: CalendarRange },
     { key: "multiverse", label: "Multiverse", icon: GitBranch }, { key: "decisions", label: "Decision Lab", icon: FlaskConical },
   ],
 } as const;
@@ -57,12 +58,12 @@ const pageOf = (destination: Destination) => (Object.keys(views) as Page[]).find
 const href = (key: Destination) => key === "overview" ? "/workspace" : `/workspace#${key}`;
 const planChanges: Partial<Record<Mutation["kind"], string>> = {
   employment: "Employment terms", shift: "Shifts", obligation: "Recurring bill", earning: "Irregular pay",
-  reconciliation: "Paycheque match", retire: "Removal", reverse: "Transaction reversal", scenario: "Scenario",
+  reconciliation: "Paycheque match", retire: "Removal", reverse: "Transaction reversal", scenario: "Scenario", goal: "Savings goal",
   alert: "Inbox decision", preferences: "Sentinel settings", automation: "Autopilot rule",
 };
 function pendingLabel(mutation: Mutation) {
   if (mutation.statement) return `Pay statement for ${dateLabel(mutation.statement.payDate)}`;
-  return mutation.description ?? mutation.name ?? planChanges[mutation.kind] ?? "Change";
+  return mutation.goal?.name ?? mutation.description ?? mutation.name ?? planChanges[mutation.kind] ?? "Change";
 }
 type Modal = "account" | "expense" | "command" | Entry | { account: Account };
 
@@ -373,6 +374,7 @@ function Desk({ user, signOut, signInAgain, signedOutWith }: { user: User; signO
           {destination === "inbox" && <InboxView inbox={inbox.data} loading={inbox.isFetching} failed={inbox.isError || offline} wallet={wallet} queue={queue}
             labels={queue.map(({ mutation }) => pendingLabel(mutation))} submit={submit} go={go} chooseEntry={setModal} review={(decision) => void review(decision)} />}
           {destination === "autopilot" && <Autopilot owner={user.id} wallet={wallet} offline={offline} submit={submit} />}
+          {destination === "goals" && <Goals owner={user.id} wallet={wallet} pending={queue.map(({ mutation }) => mutation)} offline={offline} cached={record?.goalForecast} submit={submit} />}
           {destination === "decisions" && <DecisionLab owner={user.id} wallet={wallet} currency={currency} offline={offline} submit={submit}
             payday={currentForecast?.events.find((event) => event.kind === "paycheck")?.date} />}
           {destination === "wallet" && <Money accounts={accounts} entries={entries} filter={filter} setFilter={setFilter} entryFilter={entryFilter} setEntryFilter={setEntryFilter}

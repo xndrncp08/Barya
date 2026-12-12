@@ -110,6 +110,7 @@ type retirement struct {
 }
 
 type plans struct {
+	Goals       []savingsGoal   `json:"goals"`
 	Employments []employment    `json:"employments"`
 	Shifts      []shift         `json:"shifts"`
 	Obligations []obligation    `json:"obligations"`

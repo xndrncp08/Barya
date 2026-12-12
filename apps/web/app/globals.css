@@ -1425,3 +1425,23 @@ input:not([type=checkbox], [type=radio], [type=range], [type=file]), select, tex
 @keyframes orbital-scroll-reveal { from { transform: translateY(14px); } }
 @keyframes orbital-parallax { to { transform: translateY(24px); } }
 .chart-frame:focus-visible .chart-tooltip { opacity: 1; visibility: visible; }
+
+/* Goals use the trajectory as their progress surface. */
+.goals { display: grid; gap: 16px; }
+.goal-intro, .goal-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 28px;
+  padding: 20px;
+  background: radial-gradient(ellipse at 90% 0%, var(--hero-field), transparent 85%), var(--barya-surface);
+}
+.goal-intro h2 { font-size: clamp(24px, 3vw, 36px); line-height: 1.1; letter-spacing: -.04em; }
+.goal-intro p, .goal-strategy { color: var(--barya-muted); }
+.goal-intro p { margin-top: 6px; }
+.goal-card { min-width: 0; }
+.goal-readout { justify-content: start; }
+.goal-strategy { padding: 12px 16px; }
+.goal-outcomes { display: grid; gap: 8px; padding-inline-start: 16px; font: 400 13px/1.4 var(--sans); }
+.goal-outcomes span { display: block; color: var(--barya-muted); }

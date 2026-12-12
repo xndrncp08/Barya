@@ -11,6 +11,7 @@ Both clients use the same Go API and contract. Every financial result is calcula
 | Pay statement import | PDF.js or pasted text | PDFKit, Vision, Share Extension | Go parser; Playwright (pasted text, PDF); Swift UI (App Group PDF) |
 | Calendar import | .ics file | EventKit with an authorized full-scope cancellation rule | Web unit; Swift unit (calendar diff) and UI (test event source) |
 | Forecast with basis labels, What changed | Yes | Yes | Go integration; Playwright; Swift unit |
+| Savings goals | CAD goals, offline edits, funding trajectories and what-if strategies in Future | Same, with chart selection and haptics | Go projection and mutation tests, paired Playwright and simulator sync |
 | Today brief: available before payday, next pay, bills | Yes | Yes | Web unit and Playwright; Swift unit and UI |
 | Cost in time | Yes | Yes | Web unit; Swift unit |
 | Chronos timeline (history plus projection, zoom, scrub) | Yes | History and future views | Playwright; Swift UI |

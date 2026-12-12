@@ -155,6 +155,7 @@ struct MultiverseView: View {
         .accessibilityLabel("Estimated cash by scenario")
         ForEach(Array(branches.enumerated()), id: \.element.id) { index, branch in
             DisclosureGroup {
+                ForEach(branch.goals ?? []) { goal in LabeledContent(goal.name, value: goal.outcome) }
                 let m = branch.metrics
                 metric("Closing balance", m.endingBalance, value.currency)
                 metric("Lowest balance", m.lowestBalance, value.currency)

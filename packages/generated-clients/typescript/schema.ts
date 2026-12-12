@@ -551,8 +551,45 @@ export interface components {
             entries: components["schemas"]["Entry"][];
             plans: components["schemas"]["Plans"];
         };
+        SavingsGoal: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            target: components["schemas"]["Amount"];
+            /** Format: date */
+            deadline: string;
+            /** Format: date */
+            startDate: string;
+            priority: number;
+            /** @enum {string} */
+            strategy: "weekly" | "payday";
+            amount?: components["schemas"]["Amount"];
+            percent?: number;
+            envelope?: string;
+        };
+        GoalProjection: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            target: components["schemas"]["Amount"];
+            /** Format: date */
+            deadline: string;
+            funded: components["schemas"]["Amount"];
+            projected: components["schemas"]["Amount"];
+            /** Format: date */
+            completion?: string;
+            requiredWeekly?: components["schemas"]["Amount"];
+            shortfall?: components["schemas"]["Amount"];
+            explanation: string;
+            points: {
+                /** Format: date */
+                date: string;
+                amount: components["schemas"]["Amount"];
+            }[];
+        };
         /** @description Employment, shift and obligation records in effect at the wallet version. */
         Plans: {
+            goals?: components["schemas"]["SavingsGoal"][];
             scenarios: components["schemas"]["Scenario"][];
             links: components["schemas"]["PaychequeLink"][];
             statements: components["schemas"]["PayStatement"][];
@@ -741,7 +778,7 @@ export interface components {
             id: string;
             expectedVersion: number;
             /** @enum {string} */
-            kind: "account" | "expense" | "income" | "transfer" | "reverse" | "employment" | "shift" | "obligation" | "earning" | "reconciliation" | "statement" | "scenario" | "alert" | "preferences" | "automation" | "retire";
+            kind: "account" | "expense" | "income" | "transfer" | "reverse" | "employment" | "shift" | "obligation" | "earning" | "reconciliation" | "statement" | "scenario" | "goal" | "alert" | "preferences" | "automation" | "retire";
             name?: string;
             accountKind?: components["schemas"]["AccountKind"];
             currency?: components["schemas"]["Currency"];
@@ -762,6 +799,7 @@ export interface components {
             earning?: components["schemas"]["Earning"];
             reconciliation?: components["schemas"]["PaychequeLink"];
             statement?: components["schemas"]["PayStatement"];
+            goal?: components["schemas"]["SavingsGoal"];
             scenario?: components["schemas"]["Scenario"];
             /** @description The user's decision about a finding; the server derives the record ID from the fingerprint. */
             alert?: {
@@ -778,7 +816,7 @@ export interface components {
             automation?: components["schemas"]["Automation"];
             retire?: {
                 /** @enum {string} */
-                kind: "employment" | "shift" | "obligation" | "earning" | "reconciliation" | "statement" | "scenario" | "automation";
+                kind: "employment" | "shift" | "obligation" | "earning" | "reconciliation" | "statement" | "scenario" | "goal" | "automation";
                 /** Format: uuid */
                 id: string;
             };
@@ -948,6 +986,7 @@ export interface components {
             termMonths?: number;
         };
         Scenario: {
+            goal?: components["schemas"]["SavingsGoal"];
             /** Format: uuid */
             id: string;
             name: string;
@@ -983,6 +1022,9 @@ export interface components {
             outflow: components["schemas"]["Amount"];
         };
         Branch: {
+            goals?: components["schemas"]["GoalProjection"][];
+            goalCalculation?: string;
+            goalOverride?: components["schemas"]["SavingsGoal"];
             id: string;
             name: string;
             parentId?: string;
@@ -2077,6 +2119,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    goal?: components["schemas"]["SavingsGoal"];
                     currency: components["schemas"]["Currency"];
                     /** Format: date */
                     anchorDate: string;

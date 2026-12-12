@@ -16,7 +16,7 @@ import { EventRows, markOf } from "./figures";
 
 type Submit = (draft: Draft) => Promise<void>;
 export const causeNames: Record<string, string> = {
-  account: "Account added", expense: "Expense", income: "Income", transfer: "Transfer", reverse: "Reversal",
+  goal: "Savings goal", account: "Account added", expense: "Expense", income: "Income", transfer: "Transfer", reverse: "Reversal",
   employment: "Job updated", shift: "Shifts changed", obligation: "Bill updated", retire: "Removed",
 };
 

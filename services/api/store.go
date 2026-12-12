@@ -195,7 +195,7 @@ func postMutation(ctx context.Context, tx pgx.Tx, userID string, version int64, 
 	switch request.Kind {
 	case "autopilot":
 		return postAutopilot(ctx, tx, userID, version, request.Runs)
-	case "employment", "shift", "obligation", "earning", "reconciliation", "statement", "scenario", "alert", "preferences", "automation", "retire":
+	case "employment", "shift", "obligation", "earning", "reconciliation", "statement", "scenario", "goal", "alert", "preferences", "automation", "retire":
 		return postPlan(ctx, tx, userID, version, request)
 	case "account":
 		if _, err := tx.Exec(ctx, `
@@ -320,7 +320,7 @@ func reverseJournal(ctx context.Context, tx pgx.Tx, userID string, request mutat
 }
 
 // requiredSchema names the newest migration's objects; readiness fails until they exist.
-const requiredSchema = `select to_regclass('barya.settings') is not null and to_regclass('barya.scenarios') is not null
+const requiredSchema = `select to_regclass('barya.savings_goals') is not null and to_regclass('barya.settings') is not null and to_regclass('barya.scenarios') is not null
 	and to_regprocedure('barya.take_token(bytea,integer,integer)') is not null
 	and to_regprocedure('barya.has_verified_factor(uuid)') is not null`
 

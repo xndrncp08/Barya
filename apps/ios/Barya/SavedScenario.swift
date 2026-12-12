@@ -8,6 +8,7 @@ struct SavedScenario: Codable, Identifiable, Equatable {
     var refresh = "live"
     var archived = false
     var changes: [Assumption] = []
+    var goal: SavingsGoal?
 
     func duplicate() -> Self {
         var copy = self
@@ -79,6 +80,8 @@ struct MultiverseResult: Decodable {
         let metrics: Metrics
         let points: [ScenarioPreview.Point]
         let assumptions: [String]
+        let goals: [GoalProjection]?
+        let goalOverride: SavingsGoal?
     }
 
     struct Metrics: Decodable {

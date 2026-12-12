@@ -53,6 +53,7 @@ type scenarioResult struct {
 }
 
 type scenarioPoint struct {
+	minor   int64
 	Date    string `json:"date"`
 	Balance string `json:"balance"`
 	Change  string `json:"change"`
@@ -132,7 +133,7 @@ func (input scenarioRequest) preview(anchor time.Time, deltas [][]int64, opening
 			if balance < 0 && forecast.FirstShortfall == "" {
 				forecast.FirstShortfall = date
 			}
-			forecast.Points = append(forecast.Points, scenarioPoint{Date: date, Balance: wireMoney(balance), Change: wireMoney(change)})
+			forecast.Points = append(forecast.Points, scenarioPoint{Date: date, Balance: wireMoney(balance), Change: wireMoney(change), minor: balance})
 		}
 		forecast.EndingBalance = wireMoney(balance)
 		forecast.LowestBalance = wireMoney(lowest)

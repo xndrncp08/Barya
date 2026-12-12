@@ -15,7 +15,7 @@ type planError string
 func (e planError) Error() string { return string(e) }
 
 var planTables = map[string]string{"employment": "employments", "shift": "shifts", "obligation": "obligations", "earning": "earnings",
-	"reconciliation": "paycheque_links", "statement": "pay_statements", "scenario": "scenarios", "settings": "settings", "automation": "settings"}
+	"reconciliation": "paycheque_links", "statement": "pay_statements", "goal": "savings_goals", "scenario": "scenarios", "settings": "settings", "automation": "settings"}
 
 func jsonText(value any) (string, error) {
 	data, err := json.Marshal(value)
@@ -62,6 +62,20 @@ func postPlan(ctx context.Context, tx pgx.Tx, userID string, version int64, requ
 		return postLink(ctx, tx, userID, version, request.Reconciliation)
 	case "statement":
 		return postStatement(ctx, tx, userID, version, request.Statement)
+	case "goal":
+		g := request.Goal
+		var count int
+		if err := tx.QueryRow(ctx, `select count(*) from barya.savings_goals where user_id=$1 and valid_to is null and id <> $2`, userID, g.ID).Scan(&count); err != nil {
+			return err
+		}
+		if count >= 25 {
+			return planError("save up to 25 goals")
+		}
+		definition, err := jsonText(g)
+		if err != nil {
+			return err
+		}
+		return replaceCurrent(ctx, tx, userID, version, "goal", g.ID, `insert into barya.savings_goals (user_id,id,valid_from,definition) values ($1,$2,$3,$4::text::jsonb)`, userID, g.ID, version, definition)
 	case "scenario":
 		return postScenario(ctx, tx, userID, version, request.Scenario)
 	case "alert":
@@ -283,6 +297,18 @@ func readPlans(ctx context.Context, tx pgx.Tx, userID string, version int64) (pl
 			return p, err
 		}
 		return p, json.Unmarshal([]byte(text), &p)
+	})
+	if err != nil {
+		return plans{}, err
+	}
+	rows, err = tx.Query(ctx, `select definition from barya.savings_goals where `+validAt+` order by id`, userID, version)
+	if err != nil {
+		return plans{}, err
+	}
+	result.Goals, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (savingsGoal, error) {
+		var g savingsGoal
+		err := row.Scan(&g)
+		return g, err
 	})
 	if err != nil {
 		return plans{}, err

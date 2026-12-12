@@ -20,6 +20,15 @@ Barya connects work, pay, cash, plans and decisions in one versioned model. Shif
 
 [Feature parity](FEATURE_PARITY.md) maps each capability to its clients and checks.
 
+## Savings goals (2026-12-11)
+
+- **Future → Goals** supports CAD targets, deadlines, five priority levels and weekly or net-pay funding. Weekly funding follows the goal's saved start date. A linked Autopilot envelope can contribute existing virtual allocations. When several goals link the same envelope, higher-priority goals draw first.
+- **Projection.** The server evaluates up to 365 days from one wallet revision. It uses the cash forecast's paycheques, entries and scheduled bills, reserves room for higher-priority goals and estimates completion, the weekly amount needed and the deadline shortfall. The full forecast's cash lows constrain contributions, including bills after the deadline. Contributions are virtual estimates. Existing funded progress comes from successful Autopilot allocations that fit the available cash.
+- **What-if analysis.** Compare a funding strategy in Multiverse, save it as a scenario and select that strategy in Decision Lab. Scenario and decision branches report goal outcomes. They never post allocations to the ledger. Saved strategies can follow the wallet or be evaluated with a pinned branch.
+- **Offline and synchronization.** Both clients display queued goal edits and removals and replay them through the existing wallet mutation queue. Latest matching projections stay available offline with their source revision and calculation date. New projections run on the server once a client reconnects. Older caches refresh their plan snapshot once after the new API is available.
+- **Verification.** Web lint, types, unit tests and build, PostgreSQL and Go race tests, and 75 Swift unit tests passed. The paired test covered an offline web creation, cached projections after reload, web-to-iOS and iOS-to-web synchronization, and hypothetical decisions that leave the ledger intact. Desktop, phone and simulator captures are in `.barya-local/goals-verified/`.
+- **Deployment order.** Apply the additive savings-goals migration and deploy the API before the clients that depend on it. The local change includes the migration and generated contract. The staging migration manifest still records the previously applied migrations.
+
 ## Orbital visual overhaul (2026-12-11)
 
 - **Web and iOS.** The existing Orbit mark sits on forest surfaces with fine orbital curves. Today leads with the payday balance, Money with account position, Work with its pay-period track, Future with the projection, and Settings with account and privacy controls. The account gate, first-run wallet and forecast loading use the same surfaces.
@@ -221,7 +230,7 @@ Method: a Node client on loopback, 20 warm-ups, then 120 sequential requests, wi
 1. Verify on a physical iPhone: Live Activities and the Dynamic Island, widget refresh, App Intents through Siri and Shortcuts, EventKit permissions and the Share Extension.
 2. Hosted staging for authentication: Supabase sign-up settings, templates, redirect URLs and SMTP (DEPLOYMENT step 6), then a hosted pass of the auth journeys.
 3. Hosted staging: a Supabase project with IP forwarding enabled, Render and Vercel with `BARYA_PROXY_SECRET`, and measured hosted latency.
-4. Savings goals (Sentinel's goal rule and scenario goal dates depend on them), transaction categories in the ledger views, and Replay or Wrapped built on verified history.
+4. Sentinel alerts for savings-goal delays, transaction categories in the ledger views, and Replay or Wrapped built on verified history.
 
 ## Active limits
 

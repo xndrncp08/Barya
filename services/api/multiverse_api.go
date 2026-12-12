@@ -15,6 +15,7 @@ import (
 // savedScenario is a named branch. "pinned" scenarios evaluate against the wallet as it was at
 // baseVersion, so their results never drift; "live" scenarios follow the current wallet.
 type savedScenario struct {
+	Goal        *savingsGoal     `json:"goal,omitempty"`
 	ID          string           `json:"id"`
 	Name        string           `json:"name"`
 	ParentID    string           `json:"parentId,omitempty"`
@@ -33,6 +34,11 @@ func (s *savedScenario) validate() error {
 	}
 	if (s.Refresh != "live" && s.Refresh != "pinned") || s.BaseVersion < 0 || s.BaseVersion > maxVersion || len(s.Changes) > 40 {
 		return errors.New("choose live or pinned evaluation and up to 40 changes")
+	}
+	if s.Goal != nil {
+		if err := s.Goal.validate(); err != nil {
+			return err
+		}
 	}
 	if s.Changes == nil {
 		s.Changes = []scenarioChange{}
@@ -59,19 +65,22 @@ func postScenario(ctx context.Context, tx pgx.Tx, userID string, version int64, 
 }
 
 type branchResult struct {
-	ID             string           `json:"id"`
-	Name           string           `json:"name"`
-	ParentID       string           `json:"parentId,omitempty"`
-	Refresh        string           `json:"refresh"`
-	EvaluatedAt    int64            `json:"evaluatedAt"`
-	Changes        []scenarioChange `json:"changes"`
-	Points         []scenarioPoint  `json:"points"`
-	Events         []forecastEvent  `json:"events"`
-	Metrics        branchMetrics    `json:"metrics"`
-	Assumptions    []string         `json:"assumptions"`
-	nextPayday     string
-	workRateNet    int64
-	workRateMinute int64
+	GoalOverride    *savingsGoal     `json:"goalOverride,omitempty"`
+	Goals           []goalProjection `json:"goals,omitempty"`
+	GoalCalculation string           `json:"goalCalculation,omitempty"`
+	ID              string           `json:"id"`
+	Name            string           `json:"name"`
+	ParentID        string           `json:"parentId,omitempty"`
+	Refresh         string           `json:"refresh"`
+	EvaluatedAt     int64            `json:"evaluatedAt"`
+	Changes         []scenarioChange `json:"changes"`
+	Points          []scenarioPoint  `json:"points"`
+	Events          []forecastEvent  `json:"events"`
+	Metrics         branchMetrics    `json:"metrics"`
+	Assumptions     []string         `json:"assumptions"`
+	nextPayday      string
+	workRateNet     int64
+	workRateMinute  int64
 }
 
 type multiverseRequest struct {
@@ -113,7 +122,7 @@ type evaluator struct {
 	loaded  map[int64]forecastInputs
 }
 
-func (e *evaluator) branch(id, name string, version int64, changes []scenarioChange) (branchResult, error) {
+func (e *evaluator) branch(id, name string, version int64, changes []scenarioChange, overrides ...*savingsGoal) (branchResult, error) {
 	in, ok := e.loaded[version]
 	if !ok {
 		var err error
@@ -134,6 +143,25 @@ func (e *evaluator) branch(id, name string, version int64, changes []scenarioCha
 	}
 	result := branchResult{ID: id, Name: name, EvaluatedAt: version, Changes: changes, Points: projected.Points,
 		Events: []forecastEvent{}, Metrics: summarize(shaped, projected, debt), Assumptions: projected.Assumptions}
+	if e.request.Currency == "CAD" && (len(in.plans.Goals) > 0 || len(overrides) > 0 && overrides[0] != nil) {
+		goals := slices.Clone(in.plans.Goals)
+		if len(overrides) > 0 && overrides[0] != nil {
+			goal := *overrides[0]
+			result.GoalOverride = &goal
+			goals = slices.DeleteFunc(goals, func(g savingsGoal) bool { return g.ID == goal.ID })
+			goals = append(goals, goal)
+		}
+		var envelopes map[string]int64
+		if slices.ContainsFunc(goals, func(g savingsGoal) bool { return g.Envelope != "" }) {
+			state, err := readAutopilot(e.ctx, e.tx, e.userID, version)
+			if err != nil {
+				return branchResult{}, err
+			}
+			envelopes = goalEnvelopeBalances(state, goals)
+		}
+		result.Goals = projectGoals(projected, goals, envelopes)
+		result.GoalCalculation = goalsVersion
+	}
 	for _, event := range projected.Events {
 		if event.Kind == "hypothetical" {
 			result.Events = append(result.Events, event)
@@ -189,7 +217,7 @@ func (s walletStore) multiverse(ctx context.Context, userID string, input multiv
 		if scenario.Refresh == "pinned" {
 			at = min(scenario.BaseVersion, version)
 		}
-		branch, err := e.branch(scenario.ID, scenario.Name, at, scenario.Changes)
+		branch, err := e.branch(scenario.ID, scenario.Name, at, scenario.Changes, scenario.Goal)
 		if err != nil {
 			return multiverseResult{}, err
 		}
@@ -230,6 +258,7 @@ func (s server) evaluateMultiverse(w http.ResponseWriter, r *http.Request, ident
 // Decision Lab ----------------------------------------------------------------------------------
 
 type decisionRequest struct {
+	Goal       *savingsGoal   `json:"goal,omitempty"`
 	Currency   string         `json:"currency"`
 	AnchorDate string         `json:"anchorDate"`
 	Decision   scenarioChange `json:"decision"`
@@ -366,7 +395,7 @@ func (s walletStore) decide(ctx context.Context, userID string, input decisionRe
 	}
 	opening := wireMoney(e.loaded[version].opening)
 	for i, option := range options {
-		branch, err := e.branch("option-"+string(rune('a'+i)), option.Name, version, option.Changes)
+		branch, err := e.branch("option-"+string(rune('a'+i)), option.Name, version, option.Changes, input.Goal)
 		if err != nil {
 			return decisionResult{}, err
 		}
@@ -386,6 +415,9 @@ func (s server) evaluateDecision(w http.ResponseWriter, r *http.Request, identit
 		return
 	}
 	err := validProjection(input.Currency, input.AnchorDate, 365)
+	if err == nil && input.Goal != nil {
+		err = input.Goal.validate()
+	}
 	var options []decisionOption
 	if err == nil {
 		for _, extra := range []string{input.MonthlyCosts, input.Deposit} {

@@ -305,6 +305,17 @@ final class WalletStore {
         try await authorizedPreview { api, token in try await api.previewScenario(request, token: token) }
     }
 
+    func refreshGoals() async throws {
+        guard let owner = session?.user.id else { return }
+        let day = ledgerDay(.now)
+        let result = try await compare(MultiverseRequest(currency: .CAD, anchorDate: day, days: 365))
+        try Task.checkCancellation()
+        guard session?.user.id == owner, result.walletVersion == wallet?.version else { return }
+        var next = local
+        next.goalForecast = SavedGoalForecast(version: result.walletVersion, day: day, goals: result.baseline.goals ?? [])
+        try persist(next)
+    }
+
     func compare(_ request: MultiverseRequest) async throws -> MultiverseResult {
         try await authorizedPreview { api, token in try await api.compare(request, token: token) }
     }
@@ -418,7 +429,7 @@ final class WalletStore {
     }
 
     private func catchUp(api: API, token: String) async throws {
-        guard wallet?.plans.scenarios != nil else {
+        guard wallet?.plans.scenarios != nil, wallet?.plans.goals != nil else {
             let current = try await api.wallet(token: token)
             guard current.version >= (wallet?.version ?? 0) else { throw WalletSyncProblem.olderServer }
             try Task.checkCancellation()
