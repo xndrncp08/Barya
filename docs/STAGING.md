@@ -1,67 +1,101 @@
-# Staging checklist
+# Staging
 
-Ordered steps to bring up hosted staging. **Automated** steps run from this repository and change nothing hosted. **Approval** steps change a hosted account, may incur charges or publish something, and need the owner's explicit go-ahead each time. [DEPLOYMENT.md](DEPLOYMENT.md) explains each setting.
+Hosted staging was created on 2026-12-12, on free plans only. **Automated** steps run from this repository. **Manual** steps need a dashboard, credentials or the owner's approval. [DEPLOYMENT.md](DEPLOYMENT.md) explains each setting.
 
-Hosted inventory on 2026-12-11 (read-only): no Barya project exists on Supabase, Render or Vercel. The Supabase organisation has one active and one paused project from other work, and the Render workspace has seven unrelated services.
+## Live services
 
-## 1. Before anything hosted (automated)
+| Part | Where | Identifier | Plan |
+| --- | --- | --- | --- |
+| Web | https://barya-staging.vercel.app | Vercel project `barya-staging` (`prj_JcC9rORUFEBIMLklT5eSeL0XnF5p`), root `apps/web`, function region `iad1` | Hobby, $0 |
+| API | https://barya-api-staging.onrender.com | Render service `barya-api-staging` (`srv-dceaoiqfngtc73cernj0`), Docker from `services/api`, branch `feat/barya-foundation`, manual deploys, Virginia | Free, $0 |
+| Database and Auth | https://krkrrfwyklyardzysbwz.supabase.co | Supabase project `barya-staging` (`krkrrfwyklyardzysbwz`), `us-east-1`, session pooler `aws-2-us-east-1.pooler.supabase.com:5432` | Free, $0 (the organisation's second active free project) |
 
-| Step | Command | Status |
-| --- | --- | --- |
-| Web checks, unit tests, build | `npm run check && npm test && npm run build` | Passing |
-| Migrations, RLS policy tests, Go race and database suite | `supabase/tests/local-postgres.sh` | Passing |
-| Staging rehearsal on local Supabase: migrations as `postgres`, runtime login without `auth` grants, API in hosted mode until `/readyz`, ES256 verification, revocation, two-step enforcement, rate limits | `scripts/rehearse-staging.sh` | Passing |
-| Auth journeys on local Supabase (web) | `BARYA_LOCAL_AUTH=supabase scripts/with-local-wallet.sh npx playwright test tests/auth.spec.ts` (from `apps/web`, with `.barya-local/supabase.env` loaded) | Passing |
-| Auth and email-link journeys on local Supabase (iOS simulator) | `WalletUITests` account, two-step and email-link tests | Passing |
+Secrets live only in the provider settings and in the untracked `.barya-local/staging/secrets.env` on the owner's Mac. The runtime password reached Supabase only as a SCRAM verifier, and the proxy secret reached Vercel through stdin.
 
-## 2. Supabase staging project (approval)
+## What was set up (automated)
 
-1. Create `barya-staging`. The free plan allows two active projects per organisation, one of which is in use. Free projects pause after a week without activity.
-2. Auth settings:
-   - email sign-up with confirmation required, secure password change and refresh-token rotation
-   - minimum password length 15 with no character classes
-   - TOTP enrollment and verification
-   - asymmetric (ES256) signing keys, the default for new projects
-   - IP address forwarding (`security_sb_forwarded_for_enabled`)
-3. Leaked-password protection needs the Pro plan or above, which is a charge. Without it, the API still rejects common, sequential and personal passwords.
-4. Site URL is the staging web origin, and `<origin>/auth/confirm` goes in the redirect allow list.
-5. Email:
-   - Install the five templates in `supabase/templates/` with the subjects in `config.toml`, and turn on the password-changed and authenticator added and removed notifications.
-   - Configure custom SMTP. This needs a provider account and a sending domain with SPF, DKIM and DMARC.
-6. Keep `barya` and `barya_ops` out of the Data API's exposed schemas.
-7. Apply the seven migrations in filename order as `postgres`, then record their SHA-256 in `supabase/migrations/applied.sha256` and commit it. After this they are immutable.
-8. Create the runtime login with a generated password: `create role barya_runtime login noinherit password '…'; grant barya_api to barya_runtime;`. No `auth` grants are needed.
+1. **Migrations:** all seven, applied in order as `postgres`. Each applied text matches its file (MD5 compared on the server), and the SHA-256 values are recorded in `supabase/migrations/applied.sha256`.
+2. **Runtime login:** `barya_runtime` (login, noinherit, no superuser or RLS bypass), granted `barya_api`, with no `auth` grants.
+3. **Render service:**
+   - `DATABASE_URL` points at the session pooler, with `verify-full` against Supabase's root CA (secret file `supabase-ca.crt`).
+   - `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` are set.
+   - `BARYA_PROXY_SECRET`, `BARYA_SESSION_CHECK=supabase`, and trusted proxy hops 3 with the CIDRs in `render.yaml`.
+4. **Vercel project:** `BARYA_API_URL` and `BARYA_PROXY_SECRET`, marked sensitive. `BARYA_IOS_APP_IDS` is unset, so email links open in Safari, which works with a free Apple account.
 
-## 3. API on Render (approval)
+## Verification on staging (2026-12-12)
 
-1. Create the service from `render.yaml` (free plan, manual deploys). Free instances sleep after 15 minutes idle and take up to a minute to wake.
-2. Set the secrets in Render:
-   - `DATABASE_URL` (runtime login, `sslmode=verify-full`)
-   - `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY`
-   - `BARYA_PROXY_SECRET`: 32 or more random characters, shared with Vercel
-3. Deploy, then wait for `/readyz`.
+| Check | Result |
+| --- | --- |
+| `/readyz`: database through the pooler with full TLS verification, newest schema, both auth checks as the runtime login | Pass |
+| `scripts/check-staging.sh`: refusal without a session, no CORS, proxy origin check, CSP, HSTS and other headers | Pass (association file intentionally absent) |
+| `scripts/smoke-staging.mjs`: ES256 sign-in, two-way sync between the web proxy and the direct API, tenant isolation (a cross-tenant write gets 404), two-step enforcement on both paths, sign-out and sign-out everywhere | Pass |
+| `scripts/smoke-staging.mjs --rate-limit`: per-client limits with forged `X-Forwarded-For`, through both paths | Pass. Direct: `401 ×5, 429` despite a different forged header on every attempt. Proxy: `401 ×4, 429`, sharing the visitor's per-address budget |
+| iOS simulator build using the hosted API over HTTPS: sign in and see a web-created account | Pass (`testHostedStagingSignInSeesWebChanges`) |
+| Cold start after 17 idle minutes | 13.1 s for the first request (through the web health route), then 0.28 s. Beyond the iOS 12 s and proxy 8 s timeouts, which is why both sign-in screens wake the API as they open |
 
-## 4. Web on Vercel (approval)
+Test accounts were disposable `@barya.test` users created directly in `auth.users`, because Supabase's default sender only delivers to team members. They were deleted with their synthetic data afterwards, leaving no users, wallets or journal rows.
 
-1. Create the project with root `apps/web`, and allow files outside the root. The Hobby plan is for non-commercial use, so production needs Pro.
-2. Set `BARYA_API_URL`, `BARYA_PROXY_SECRET` and `BARYA_SITE_URL`.
-3. Set `BARYA_IOS_APP_IDS` once a paid developer team signs the iOS build.
-4. Deploy, then point the Supabase Site URL at the deployment if it changed.
+## Manual steps
 
-## 5. Verify staging
+### Supabase Auth settings (dashboard, project `barya-staging`)
 
-| Step | Kind | How |
-| --- | --- | --- |
-| Readiness, refusal without a session, no CORS, proxy origin check, security headers including HSTS, app-site association | Automated, read-only | `scripts/check-staging.sh https://<api> https://<web>` |
-| Sign-up, confirmation, reset, two-step verification and sign-out everywhere in a browser, with real email | Manual | The web auth journeys by hand, with an owner test account |
-| Physical iPhone against staging, including email links and AutoFill | Manual | `scripts/configure-device-staging.sh`, then the staging table in [DEVICE_TESTING.md](DEVICE_TESTING.md) |
-| Client addresses on Render | Manual | Inspect the forwarded-address chain on staging. Until hops and proxy networks are verified, direct iOS requests share one per-address sign-in budget |
-| Restore drill | Approval | [DEPLOYMENT.md](DEPLOYMENT.md#backup-and-recovery) |
+1. **Authentication > URL Configuration:**
+   - Site URL `https://barya-staging.vercel.app`
+   - Redirect URLs: add `https://barya-staging.vercel.app/auth/confirm`
+2. **Authentication > Sign In / Providers > Email:**
+   - Confirm email: on
+   - Secure password change: on
+   - Minimum password length: 15
+   - Password requirements: none
 
-## Blockers
+   Leaked-password protection needs the Pro plan, so leave it off. The API still rejects common, sequential and personal passwords.
+3. **Authentication > Multi-Factor:** confirm that TOTP (App Authenticator) is enabled; it is on by default.
+4. **Authentication > Emails > Templates:**
+   - "Confirm signup": subject `Confirm your Barya account`, body from `supabase/templates/confirmation.html`
+   - "Reset password": subject `Reset your Barya password`, body from `supabase/templates/recovery.html`
+5. **Authentication > Emails > Security notifications** (if the plan offers them): turn on "password changed", "MFA factor enrolled" and "MFA factor unenrolled", with the matching templates and the subjects in `supabase/config.toml`.
+6. **Project Settings > API Keys:**
+   - Create a secret key.
+   - In Render (`barya-api-staging` > Environment), add `SUPABASE_SECRET_KEY` with that value, then choose **Save, rebuild and deploy**.
+   - Then turn on IP forwarding with an access token from https://supabase.com/dashboard/account/tokens:
 
-- **Accounts and charges:** creating the three hosted projects needs approval. Leaked-password protection needs a paid Supabase plan, and production-grade hosting needs paid Render and Vercel plans.
-- **Email:** custom SMTP needs a provider account and a sending domain the owner controls. Without it, Supabase's built-in sender is limited to a few emails an hour, for testing only.
-- **Universal links:** these need a paid Apple developer team. A Personal Team cannot use associated domains, so email links then open in Safari.
-- **Client addresses:** the Render forwarded-address chain is unverified; see section 5.
-- **Physical device:** no physical-device pass has been done yet.
+     ```sh
+     curl -X PATCH "https://api.supabase.com/v1/projects/krkrrfwyklyardzysbwz/config/auth" \
+       -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
+       -d '{"security_sb_forwarded_for_enabled": true}'
+     ```
+
+   Until then, Supabase rate-limits sign-ins by Render's outbound address rather than by visitor.
+7. **Email delivery:** without custom SMTP, only addresses on the Supabase organisation's team receive emails. Real sign-up and reset can be tested with the owner's address. For everyone else, add SMTP (Authentication > Emails > SMTP Settings); that needs a provider account and a sending domain with SPF, DKIM and DMARC.
+
+### Owner's end-to-end check with real email (after the steps above)
+
+1. Open https://barya-staging.vercel.app/workspace#create-account and create an account with your team email address.
+2. Confirm from the email, which opens in Safari on an iPhone, then sign in.
+3. Turn on two-step verification in Security.
+4. Request a password reset and check that the reset asks for the code.
+
+## iPhone (free Apple account, no local servers)
+
+1. From the repository root:
+
+   ```sh
+   BARYA_TEAM=<team ID> BARYA_BUNDLE_PREFIX=com.<yourname>.barya \
+   BARYA_STAGING_API=https://barya-api-staging.onrender.com BARYA_STAGING_WEB=https://barya-staging.vercel.app \
+   scripts/configure-device-staging.sh
+   ```
+
+   This replaces `apps/ios/Signing.local.xcconfig`. To return to the local synthetic API, run `scripts/with-device-wallet.sh`.
+2. Connect the iPhone and turn on Developer Mode. In Xcode, open `apps/ios/Barya.xcodeproj`, choose the **Barya** scheme and the iPhone, and press Run.
+3. On the first install, trust the certificate in Settings > General > VPN & Device Management.
+4. Sign in with an account confirmed through the web. Email links open in Safari; universal links need a paid team and `BARYA_IOS_APP_IDS`.
+5. The first request after 15 idle minutes waits for Render to wake. The sign-in screen starts that wake-up as it opens.
+
+Personal Team builds expire after 7 days; run again from Xcode to renew.
+
+## Known limits
+
+- **Render:** free instances sleep after 15 idle minutes. The workspace shares 750 free instance hours a month across all its free services.
+- **Supabase:** free projects pause after a week without activity. Restore them from the dashboard.
+- **Vercel:** Hobby is for non-commercial use, so production needs Pro.
+- **Debug logging:** debug logs record client addresses. Staging ran at debug level only for the forwarded-address investigation and was then returned to `info`.

@@ -587,6 +587,32 @@ final class WalletUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 20), app.debugDescription)
     }
 
+    /// Against hosted staging with the build's own HTTPS API address (no launch override): signs in with a disposable
+    /// account and finds the account that same user created through the web proxy.
+    @MainActor func testHostedStagingSignInSeesWebChanges() throws {
+        let env = ProcessInfo.processInfo.environment
+        let email = try XCTUnwrapOrSkip(env["BARYA_STAGING_EMAIL"], "Provide a disposable staging account.")
+        let password = try XCTUnwrap(env["BARYA_STAGING_PASSWORD"])
+        let app = XCUIApplication()
+        app.launch()
+        if !app.textFields["Email"].waitForExistence(timeout: 10) {
+            app.tabBars.buttons["Home"].tap()
+            app.buttons["Settings"].tap()
+            app.buttons["Sign out on this device"].tap()
+            app.buttons["Sign out"].tap()
+        }
+        XCTAssertTrue(app.textFields["Email"].waitForExistence(timeout: 15), app.debugDescription)
+        app.textFields["Email"].tap()
+        app.textFields["Email"].typeText(email)
+        app.secureTextFields["Password"].tap()
+        app.secureTextFields["Password"].typeText(password)
+        app.buttons["Sign in"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 60), app.debugDescription)
+        app.tabBars.buttons["Money"].tap()
+        XCTAssertTrue(app.staticTexts["Staging sync account"].waitForExistence(timeout: 30), app.debugDescription)
+        keepScreenshot(of: app, named: "staging-money")
+    }
+
     /// A design review tour of every primary screen on the sample wallet. Run with BARYA_TOUR set; it keeps a screenshot
     /// of each screen and records every accessibility audit issue instead of failing on the first.
     @MainActor func testDesignTour() throws {
