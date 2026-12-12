@@ -1,5 +1,13 @@
 # Barya build state
 
+## Black Box (2026-12-12, local)
+
+Future → Black Box (`/workspace#black-box`, `barya://future/black-box`) replays up to eight consecutive revisions per page. Select a waterfall step or timeline event to see its original timestamp, supporting records, exact account impacts, estimated pay, projected savings and cash risk. The [replay model](ARCHITECTURE.md#black-box) uses one 90-day CAD forecast anchor. Other account currencies stay separate. Gravity opens on the relevant node in the current plan. The latest visited page ending at the synced revision is available offline.
+
+Local PostgreSQL, RLS and focused Go race tests covered shift removal, transfer and reversal accounting, virtual savings, timing risk, historical reproducibility and cross-tenant isolation. Web types, lint, build and 36 unit tests passed. Chromium passed Black Box, Flight Plan and Gravity. WebKit passed Black Box. Browser checks included keyboard navigation, automated accessibility, reduced motion, offline reload and responsive screenshots. All 76 Swift tests and the iPhone 18 Pro simulator recorder journey passed, including selection, paging and unchanged wallet revision.
+
+No new database migration. Deploy the additive API before either client. No hosted deployment or physical-device testing.
+
 ## Flight Plan (2026-12-12, local)
 
 Future → Flight Plan (`/workspace#flight-plan`, `barya://future/flight-plan`) opens a 90-day CAD cash trajectory and interactive timeline. Select payroll, bills, scheduled entries, card debt, savings targets and open Sentinel findings. The selected milestone travels into Gravity, Goals, Multiverse and Decision Lab. Only an explicitly confirmed goal deadline enters the existing sync queue. The last roadmap is available offline for its owner and wallet revision. Pending edits take effect after sync.
