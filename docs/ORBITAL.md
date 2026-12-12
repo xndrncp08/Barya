@@ -101,6 +101,20 @@ Web charts use SVG and share `ChartFrame`, with bigint amounts mapped to the plo
 
 Line styles: solid for confirmed or historical, dashed for estimated or projected, dotted for hypothetical. Planned obligations appear as tick markers. Lines use linear interpolation between daily points; smoothing is never used, because it would invent intermediate values.
 
+## Composition
+
+`apps/web/app/editorial.css` lays each workspace out as a composed page rather than a grid of equal boxes.
+
+- **Raised and unboxed.** Heroes and interactive tools stay raised: the balance, the flight instrument, account cards, the ledger and Cost in time. Reading sections are unboxed on the workspace light: a headline with a citron tick, hairline rules and generous whitespace.
+- **Asymmetry.** Every page has a primary column and a narrower margin for context.
+  - **Today:** the briefing column (7) sits beside the dispatch (5). The readouts beside the balance form a margin of large numerals, and the agenda is a timeline with large day numerals in a gutter.
+  - **Money:** on wide screens, a sticky wallet column of cards sits beside the ledger.
+  - **Work:** paycheques form the main column, with Cost in time as a raised tool beside it.
+  - **Future:** the deck head and trajectory are one dark flight instrument in both appearances. The timeline (Ahead) and the Bills margin sit below it as the page.
+  - **Settings:** Security is a ruled sheet, with label and state on the left and explanation and actions on the right.
+- **Light mode.** White surfaces on porcelain get defined borders and deeper, cooler shadows instead of highlights, and the canvas carries a faint wash of the workspace light.
+- **Charts.** Tooltips are glass and move on a spring. The crosshair is a fine dashed rule, markers respond to hover, and keyboard focus is ringed.
+
 ## Depth
 
 `apps/web/app/depth.css` layers light and material over the tokens; iOS mirrors it in `Shared/Orbital.swift`.

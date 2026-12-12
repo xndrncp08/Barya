@@ -6,7 +6,7 @@ import { axe, openSample } from "./support";
 const output = process.env.BARYA_TOUR;
 test.skip(!output, "Set BARYA_TOUR to a directory to capture the design tour.");
 
-const views = ["overview", "inbox", "wallet", "autopilot", "work", "paycheques", "future", "chronos", "multiverse", "decisions"];
+const views = ["overview", "inbox", "wallet", "autopilot", "work", "paycheques", "future", "gravity", "goals", "chronos", "multiverse", "decisions"];
 
 // Let the browser paint the new media query and viewport before measuring or running axe.
 async function paint(page: Page) {

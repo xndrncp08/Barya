@@ -1,0 +1,224 @@
+/*
+ * Orbital Editorial: composition over the Orbital depth layer (depth.css).
+ * Each workspace is laid out as a composed page, not a grid of equal boxes. Heroes and interactive tools stay
+ * raised; reading sections are unboxed on the workspace light, set with a kicker, a headline and hairline rules;
+ * asymmetric columns give every page a primary column and a narrower margin for context.
+ */
+
+:root { --measure: 68ch; --rule-soft: color-mix(in srgb, var(--barya-text) 10%, transparent); }
+
+/* ---------------------------------------------------------------- Shared voice */
+
+/* An unboxed section: no surface, no shadow; a headline with a citron tick over a hairline. */
+:is(.agenda-pane, .briefing, .month-pane, .deck-columns > .pane, .change-log, .paycheque-panel, .shift-panel).pane {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+:is(.agenda-pane, .briefing, .month-pane, .deck-columns > .pane, .change-log, .paycheque-panel, .shift-panel).pane::after { display: none; }
+:is(.agenda-pane, .briefing, .month-pane, .deck-columns > .pane, .change-log, .paycheque-panel, .shift-panel) > .pane-head {
+  min-height: 0;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--rule-soft);
+}
+:is(.agenda-pane, .briefing, .month-pane, .deck-columns > .pane, .change-log, .paycheque-panel, .shift-panel) > .pane-head h2 {
+  font: 640 21px/1.2 var(--sans);
+  letter-spacing: -.03em;
+}
+:is(.agenda-pane, .briefing, .month-pane, .deck-columns > .pane, .change-log, .paycheque-panel, .shift-panel) > .pane-head h2::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 3px;
+  margin-right: 2px;
+  border-radius: 2px;
+  background: var(--barya-citron);
+  box-shadow: 0 0 10px var(--glow-citron);
+}
+:is(.agenda-pane, .briefing, .month-pane, .deck-columns > .pane, .change-log, .paycheque-panel, .shift-panel) > :not(.pane-head) { padding-inline: 0; }
+
+/* Raised tools read as instruments: a slightly heavier lift and a lit rim, so they stand off the page. */
+:is(.time-panel, .ledger-panel).pane, .ledger-panel { box-shadow: var(--lift-3), inset 0 1px 0 var(--lit); }
+
+/* ---------------------------------------------------------------- Today: briefing as a composed page */
+
+.today { row-gap: 40px; }
+.today-deck { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 56px; border-radius: 0; }
+.today-log { gap: 40px; }
+.today-deck > .pane, .today-log > .pane { border: 0; }
+
+/* The agenda as a timeline: large day numerals in a gutter, a fine line joining the days. */
+.agenda-days { position: relative; }
+.agenda-days::before { content: ""; position: absolute; top: 18px; bottom: 18px; left: 75px; width: 1px; background: linear-gradient(var(--rule-soft), transparent); }
+.agenda-days > li { grid-template-columns: 88px minmax(0, 1fr); border-top: 0; padding-block: 6px; }
+.agenda-date { position: relative; padding: 10px 0 0; gap: 2px; }
+.agenda-date strong { font: 330 34px/1 var(--sans); letter-spacing: -.04em; }
+.agenda-date::after { content: ""; position: absolute; top: 18px; left: 72px; width: 7px; height: 7px; border-radius: 50%; background: var(--barya-canvas); box-shadow: 0 0 0 1.5px var(--barya-instrument); }
+.agenda-days > li:first-child .agenda-date::after { background: var(--barya-citron); box-shadow: 0 0 0 1.5px var(--barya-focus), 0 0 12px var(--glow-citron); }
+.agenda-row, .agenda-shift { padding-left: 4px; border-radius: 10px; transition: background var(--fast) var(--ease), transform .4s var(--settle); }
+.agenda-row:hover { transform: translateX(3px); }
+
+/* The readouts beside the balance become a margin: no card, large numerals, hairlines between. */
+.instrument-side { background: transparent; border: 0; box-shadow: none; border-radius: 0; align-content: center; }
+.instrument-side > div { padding: 18px 4px 18px 20px; border-top: 1px solid var(--rule-soft); border-left: 2px solid transparent; }
+.instrument-side > div:first-child { border-top: 0; }
+.instrument-side > div:hover { border-left-color: var(--barya-citron); background: none; }
+.instrument-side .fig-l { font-size: 30px; font-weight: 560; }
+.instrument-side dt { font: 400 12px/16px var(--mono); color: var(--barya-instrument); }
+
+/* Findings read like a dispatch: a mono kicker per block and generous leading. */
+.brief-block > h3, .brief-block > header h3 { font: 500 12px/16px var(--mono); color: var(--barya-instrument); letter-spacing: .02em; }
+.brief-block + .brief-block { border-top: 1px solid var(--rule-soft); }
+
+/* ---------------------------------------------------------------- Money: a wallet beside the ledger */
+
+@media (min-width: 1280px) {
+  .money { grid-template-columns: minmax(268px, 312px) minmax(0, 1fr); align-items: start; column-gap: 28px; }
+  .money > .account-strip { position: sticky; top: calc(var(--topbar) + 20px); grid-template-columns: minmax(0, 1fr) auto; row-gap: 14px; }
+  .account-strip ul { flex-direction: column; gap: 14px; }
+  .account-strip li { flex: none; min-height: 148px; }
+  .account-strip h2 { font-size: 26px; }
+}
+.account-strip li .fig { font-size: clamp(28px, 2.4vw, 36px); }
+.ledger-panel .toolbar { padding-block: 14px; }
+
+/* ---------------------------------------------------------------- Work: paycheques beside a tool */
+
+@media (min-width: 1280px) {
+  .work-grid { grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); gap: 48px; align-items: start; }
+}
+.work-grid > .paycheque-panel { padding: 0; }
+.paycheque-list > li { border-color: var(--rule-soft); }
+.time-panel {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--amb-1) 16%, transparent), transparent 62%),
+    var(--barya-surface);
+}
+.time-panel .figure, .time-price { font-variant-numeric: tabular-nums; }
+.shift-panel { padding-top: 8px; }
+
+/* ---------------------------------------------------------------- Future: one flight instrument */
+
+/* The deck head and the trajectory are one dark instrument; the timeline and bills sit below as the page. */
+.flight-deck > .deck-head { border-radius: var(--curve) var(--curve) 0 0; box-shadow: none; }
+.flight-deck > .deck-head + .trajectory {
+  margin-top: -16px;
+  border: 0;
+  border-radius: 0 0 var(--curve) var(--curve);
+  color: #eef3ff;
+  --barya-text: #eef3ff;
+  --barya-muted: #b9c5e3;
+  --barya-instrument: #a6b3d4;
+  --barya-surface: #0b1129;
+  --barya-surface-raised: #1b2450;
+  --barya-border: #3a467a;
+  --barya-positive: #7fe0b4;
+  --barya-negative: #ff9b8f;
+  --barya-warning: #ffd27a;
+  --barya-hypothetical: #a9c6ff;
+  --barya-focus: #c7ef59;
+  --chart-line: #8fe7bd;
+  --chart-fill: #5fd3a0;
+  --rule: rgb(166 179 212 / .2);
+  --edge: rgb(238 243 255 / .12);
+  --wash: rgb(238 243 255 / .06);
+  --barya-canvas: #0a1029;
+  background:
+    radial-gradient(80% 60% at 100% 100%, rgb(122 92 255 / .22), transparent 60%),
+    radial-gradient(60% 50% at 0% 0%, rgb(143 184 255 / .12), transparent 60%),
+    linear-gradient(180deg, #080d22, #0b1129 30%, #070b1d);
+  box-shadow: 0 40px 70px -36px rgb(6 9 24 / .65), inset 0 -1px 0 rgb(255 255 255 / .06);
+}
+.flight-deck > .deck-head + .trajectory > .pane-head { border-color: rgb(166 179 212 / .16); }
+.flight-deck > .deck-head + .trajectory .chart-tooltip { --barya-surface: #141c44; }
+.deck-columns { grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); gap: 56px; padding-top: 12px; }
+
+/* ---------------------------------------------------------------- Settings: a ruled sheet */
+
+.security { gap: 0; }
+.security > section {
+  grid-template-columns: minmax(150px, 210px) minmax(0, 1fr);
+  column-gap: 28px;
+  align-items: start;
+  padding: 22px 0;
+  border-top: 1px solid var(--rule-soft);
+}
+.security > section:first-child { border-top: 0; padding-top: 4px; }
+.security > section > h3 { grid-column: 1; grid-row: 1 / span 12; align-self: start; flex-wrap: wrap; font-size: 17px; letter-spacing: -.02em; }
+.security > section { row-gap: 0; }
+.security > section > :not(h3) { grid-column: 2; }
+/* The heading spans implicit rows; without row gaps they collapse, so space the right column by margin instead. */
+.security > section > :not(h3) + :not(h3) { margin-top: 10px; }
+.security h3 > svg { padding: 7px; border-radius: 10px; color: var(--barya-text); background: var(--barya-surface-raised); box-shadow: inset 0 1px 0 var(--lit); box-sizing: content-box; }
+.account-menu { min-width: 260px; padding: 16px; }
+.account-menu h2 { font: 640 18px/1.2 var(--sans); letter-spacing: -.02em; }
+
+/* ---------------------------------------------------------------- Charts: interaction */
+
+.chart-tooltip {
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--barya-surface) 80%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  backdrop-filter: blur(16px) saturate(1.5);
+  box-shadow: var(--lift-2), inset 0 1px 0 var(--lit);
+  transition: transform .28s var(--settle), opacity .18s var(--ease);
+}
+.crosshair path { stroke: var(--barya-text); opacity: .35; stroke-dasharray: 3 4; }
+.crosshair circle { filter: drop-shadow(0 0 6px color-mix(in srgb, currentColor 50%, transparent)); }
+.chart-frame:focus-visible { outline: 2px solid var(--barya-focus); outline-offset: 4px; border-radius: 12px; }
+.chart .mk { transition: transform .3s var(--spring); transform-box: fill-box; transform-origin: center; }
+.chart-frame:hover .mk { transform: scale(1.12); }
+
+/* ---------------------------------------------------------------- Light mode depth */
+
+/* White on porcelain needs edges and shadow, not highlights: raised surfaces get a defined border and a
+   deeper, cooler shadow; the canvas carries a faint vertical light so the page is not flat. */
+:root[data-theme="light"] {
+  --lift-2: 0 1px 1px rgb(14 22 18 / .05), 0 10px 24px -10px rgb(14 22 18 / .16), 0 34px 64px -34px rgb(14 22 18 / .26);
+  --lift-3: 0 2px 4px rgb(14 22 18 / .06), 0 24px 52px -16px rgb(14 22 18 / .28), 0 64px 120px -44px rgb(14 22 18 / .34);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --lift-2: 0 1px 1px rgb(14 22 18 / .05), 0 10px 24px -10px rgb(14 22 18 / .16), 0 34px 64px -34px rgb(14 22 18 / .26);
+    --lift-3: 0 2px 4px rgb(14 22 18 / .06), 0 24px 52px -16px rgb(14 22 18 / .28), 0 64px 120px -44px rgb(14 22 18 / .34);
+  }
+  :root:not([data-theme="dark"]) :is(.pane, .instrument-side, .account-strip li, .ledger-panel):not(:is(.agenda-pane, .briefing, .month-pane, .deck-columns > .pane, .change-log, .paycheque-panel, .shift-panel)) {
+    border-color: rgb(16 18 20 / .08);
+  }
+  :root:not([data-theme="dark"]) .desk { background: linear-gradient(180deg, color-mix(in srgb, var(--amb-1) 5%, transparent), transparent 420px); }
+}
+:root[data-theme="light"] .desk { background: linear-gradient(180deg, color-mix(in srgb, var(--amb-1) 5%, transparent), transparent 420px); }
+
+/* ---------------------------------------------------------------- Smaller screens */
+
+@media (max-width: 1279px) {
+  .today-deck, .deck-columns { gap: 40px; }
+}
+@media (max-width: 1023px) {
+  .today-deck, .deck-columns, .work-grid { grid-template-columns: minmax(0, 1fr); }
+  .instrument-side { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .instrument-side > div { border-left: 0; padding-left: 0; }
+  .instrument-side > div:nth-child(2) { border-top: 0; }
+}
+@media (max-width: 767px) {
+  .today { row-gap: 28px; }
+  .agenda-days > li { grid-template-columns: 64px minmax(0, 1fr); }
+  .agenda-days::before { left: 53px; }
+  .agenda-date::after { left: 50px; }
+  .agenda-date strong { font-size: 26px; }
+  .instrument-side .fig-l { font-size: 22px; }
+  .security > section { grid-template-columns: minmax(0, 1fr); row-gap: 10px; }
+  .security > section > :not(h3) + :not(h3) { margin-top: 0; }
+  .security > section > h3, .security > section > :not(h3) { grid-column: 1; grid-row: auto; }
+  .flight-deck > .deck-head + .trajectory { margin-top: -16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agenda-row:hover { transform: none; }
+  .chart-frame:hover .mk { transform: none; }
+}

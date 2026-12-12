@@ -1,5 +1,27 @@
 # Barya build state
 
+## Editorial composition (2026-12-12)
+
+The layout composition is set in `editorial.css`, which keeps the Orbital depth, motion and React Three Fiber work and changes no backend or financial logic. See [ORBITAL.md](ORBITAL.md#composition).
+- **Raised and unboxed:** heroes and tools stay raised; reading sections are unboxed with editorial headlines and rules.
+- **Layouts:**
+  - Today: an asymmetric briefing, with a margin of readouts and a timeline agenda.
+  - Money: a sticky wallet column beside the ledger.
+  - Work: paycheques beside the Cost in time tool.
+  - Future: one fused flight instrument.
+  - Settings: a ruled sheet.
+- **Light and charts:** light-mode borders and shadows are deeper, and chart tooltips are glass.
+- **Fixes:**
+  - The sign-in motto now uses background longhands, because WebKit rejects `text` in the shorthand.
+  - The design tour now covers Gravity and Goals.
+- **Verified:**
+  - web check, unit tests (36) and build
+  - Chromium suite: 27 passed, 5 environment-gated skips
+  - design tour with axe on all 12 views, in light and dark, at desktop and phone widths, in Chromium and in WebKit
+  - the WebKit sign-in card rendered after its entrance
+  - Supabase-backed auth journeys: see the commit
+- **Not verified:** Safari on an iPhone, Firefox, and frame-rate measurement on low-end hardware.
+
 ## Integrated staging candidate (2026-12-12)
 
 Merged the Gravity and savings-goals history with the Orbital design and hosted staging checkpoints. Work now pairs the employer and pay period on one surface. Goals has a lighter introduction and a distinct empty state. The sign-in field loads only on large screens with motion enabled. At a 1440px viewport and 2× display scale, its buffer width dropped from 1310 to 936 pixels. An instrumented Chromium run observed 504 drawArrays calls over 1.2 seconds before the change and zero over 1.2 seconds after settling. This measures submissions, not GPU time.

@@ -408,9 +408,14 @@
 .signin-brand > .orbit { filter: drop-shadow(0 0 40px rgb(199 239 89 / .35)) drop-shadow(0 20px 40px rgb(0 0 0 / .5)); }
 .signin-brand > canvas, .signin-brand > .orbit-scene { position: absolute !important; inset: 0; z-index: -1; }
 .signin-motto {
-  background: linear-gradient(100deg, #f7f1df 0%, #f7f1df 22%, #d2f48b 42%, #a1edbb 58%, #f7f1df 78%) 30% 0 / 180% 100% text;
+  /* Longhands: WebKit rejects the `text` keyword inside the background shorthand, which would hide the motto. */
+  background-image: linear-gradient(100deg, #f7f1df 0%, #f7f1df 22%, #d2f48b 42%, #a1edbb 58%, #f7f1df 78%);
+  background-position: 30% 0;
+  background-size: 180% 100%;
   -webkit-background-clip: text;
+  background-clip: text;
   color: transparent;
+  -webkit-text-fill-color: transparent;
   animation: motto-light 9s var(--ease) both;
 }
 @keyframes motto-light { from { background-position: 0 0; } to { background-position: 100% 0; } }
