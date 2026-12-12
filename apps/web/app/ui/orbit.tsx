@@ -28,7 +28,7 @@ export function OrbitTrace({ className = "hero-orbit" }: { className?: string })
     <g transform="rotate(-10 370 150)">
       <ellipse cx="370" cy="150" rx="330" ry="110" />
       <ellipse cx="370" cy="150" rx="246" ry="76" />
-      <circle className="satellite" r="3.4"><animateMotion dur="28s" repeatCount="indefinite" path={lap} /></circle>
+      <circle className="satellite" r="3.4"><animateMotion dur="28s" repeatCount="1" fill="freeze" path={lap} /></circle>
     </g>
   </svg>;
 }

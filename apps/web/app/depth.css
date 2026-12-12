@@ -15,7 +15,7 @@
   /* Springs as easing curves: a gentle settle and a lively one with a little overshoot. */
   --spring: linear(0, .009, .035 2.1%, .141 4.4%, .723 15.5%, .938 20.6%, 1.017 24.5%, 1.051 28.5%, 1.055 31.6%, 1.045 36.4%, 1.012 47.2%, .998 55.1%, 1.001 72.3%, 1);
   --settle: linear(0, .006, .025 2.8%, .101 6.1%, .539 18.9%, .721 25.3%, .849 31.5%, .937 38.1%, .968 41.8%, .991 45.7%, 1.006 50.1%, 1.015 55%, 1.017 63.9%, 1.001 85.9%, 1);
-  --amb-strength: .62;
+  --amb-strength: .45;
   --grain-strength: .32;
   --chrome: color-mix(in srgb, var(--barya-surface) 68%, transparent);
   --chrome-strong: color-mix(in srgb, var(--barya-surface) 82%, transparent);
@@ -56,10 +56,10 @@
 .desk[data-page="future"] { --amb-1: #8fb8ff; --amb-2: #7a5cff; --amb-3: #c7ef59; }
 
 .ambient { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; contain: strict; }
-.ambient span { position: absolute; width: 72vmax; height: 72vmax; border-radius: 50%; opacity: var(--amb-strength); will-change: transform; animation: drift 42s ease-in-out infinite alternate; }
+.ambient span { position: absolute; width: 72vmax; height: 72vmax; border-radius: 50%; opacity: var(--amb-strength); animation: drift 12s ease-in-out both; }
 .ambient .glow-a { top: -34vmax; right: -16vmax; background: radial-gradient(closest-side, color-mix(in srgb, var(--amb-1) 70%, transparent), transparent); }
-.ambient .glow-b { bottom: -40vmax; left: -6vmax; background: radial-gradient(closest-side, color-mix(in srgb, var(--amb-2) 75%, transparent), transparent); animation-duration: 54s; animation-delay: -18s; }
-.ambient .glow-c { top: 30vh; left: 38vw; width: 46vmax; height: 46vmax; background: radial-gradient(closest-side, color-mix(in srgb, var(--amb-3) 45%, transparent), transparent); animation-duration: 63s; animation-delay: -31s; }
+.ambient .glow-b { bottom: -40vmax; left: -6vmax; background: radial-gradient(closest-side, color-mix(in srgb, var(--amb-2) 75%, transparent), transparent); animation-duration: 13s; animation-delay: -4s; }
+.ambient .glow-c { top: 30vh; left: 38vw; width: 46vmax; height: 46vmax; background: radial-gradient(closest-side, color-mix(in srgb, var(--amb-3) 45%, transparent), transparent); animation-duration: 14s; animation-delay: -7s; }
 .ambient::before { content: ""; position: absolute; inset: -10% -10% auto auto; width: 120vmax; height: 80vmax; background: var(--orbit-lines) no-repeat top right / contain; opacity: .55; mask-image: radial-gradient(ellipse at 80% 10%, #000 20%, transparent 70%); }
 .ambient::after { content: ""; position: absolute; inset: 0; background: var(--grain); opacity: var(--grain-strength); mix-blend-mode: soft-light; }
 @keyframes drift {
@@ -139,7 +139,7 @@
   transition: opacity .5s var(--ease);
 }
 
-/* Entrance: content materializes in reading order. Transform and blur only, so text is never half-transparent. */
+/* Entrance: content materializes in reading order. Transform only, so text is never half-transparent. */
 .view > *, .today > *, .today-deck > *, .today-log > *, .money > *, .flight-deck > * {
   animation: rise .62s var(--settle) both;
 }
@@ -147,8 +147,8 @@
 .view > :nth-child(3), .today > :nth-child(3), .flight-deck > :nth-child(3) { animation-delay: 90ms; }
 .view > :nth-child(4), .today > :nth-child(4), .flight-deck > :nth-child(4) { animation-delay: 135ms; }
 .view > :nth-child(n+5), .today > :nth-child(n+5), .flight-deck > :nth-child(n+5) { animation-delay: 170ms; }
-@keyframes rise { from { transform: translateY(18px) scale(.985); filter: blur(5px); } }
-@keyframes materialize { from { transform: translateY(10px) scale(.965); filter: blur(10px); } }
+@keyframes rise { from { transform: translateY(18px) scale(.985); } }
+@keyframes materialize { from { transform: translateY(10px) scale(.965); } }
 
 /* ---------------------------------------------------------------- Today: the balance as a planet horizon */
 
@@ -171,7 +171,7 @@
   pointer-events: none;
   background: conic-gradient(from var(--spin) at 62% 48%, transparent 0deg, rgb(199 239 89 / .26) 60deg, transparent 120deg, rgb(95 211 160 / .24) 200deg, transparent 260deg, rgb(242 193 78 / .16) 320deg, transparent 360deg);
   filter: blur(40px);
-  animation: spin 48s linear infinite;
+  animation: spin 48s linear .25 forwards;
 }
 .instrument-main.orbital-field > .grain, .deck-head > .grain, .period > .grain, .signin-brand > .grain {
   position: absolute;
@@ -296,7 +296,47 @@
 .deck-head .segmented button[aria-pressed="true"] { color: #eef3ff; }
 .flight-deck .trajectory .ln-solid, .flight-deck .trajectory .ln-dashed { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--chart-line, var(--barya-positive)) 55%, transparent)); }
 
-/* ---------------------------------------------------------------- Work: copper telemetry */
+/* Work keeps employment and its pay period on one time sheet. */
+.work-sheet {
+  background: radial-gradient(ellipse at top right, rgb(207 137 65 / .22), transparent 62%), var(--barya-surface);
+  border-radius: var(--curve);
+  border: 1px solid var(--edge);
+  box-shadow: var(--lift-2);
+  min-width: 0;
+}
+.work-sheet .work-job, .work-sheet .pane.period { border: 0; background: none; box-shadow: none; }
+.work-sheet .work-job { align-items: center; padding: clamp(18px, 2.2vw, 30px); }
+.work-sheet .work-job > div:first-child { padding-left: 16px; border-left: 4px solid var(--barya-copper); }
+.work-sheet .work-actions .button:last-child { color: #fff8ef; background: linear-gradient(150deg, #754623, #40281c); }
+.work-sheet .pane.period { border-top: 1px dashed var(--rule); border-radius: 0 0 var(--curve) var(--curve); }
+.work-sheet .period-track { background-image: repeating-linear-gradient(90deg, transparent 0 19px, var(--edge) 19px 20px); background-size: 100% 6px; background-repeat: no-repeat; }
+@media (min-width: 1280px) {
+  .work-sheet:has(.period) { display: grid; grid-template-columns: minmax(300px, 32%) minmax(0, 1fr); }
+  .work-sheet .pane.period { border: 0; border-left: 1px dashed var(--rule); border-radius: 0 var(--curve) var(--curve) 0; align-content: center; }
+  .work-sheet h2#job-heading { font-size: clamp(28px, 2.6vw, 40px); overflow-wrap: anywhere; }
+}
+.goals .goal-intro {
+  position: relative;
+  isolation: isolate;
+  min-height: 150px;
+  padding: clamp(22px, 3vw, 44px);
+  background: var(--orbit-lines) right center / cover, radial-gradient(ellipse at 90% 0%, rgb(85 143 227 / .22), transparent 70%), var(--barya-surface);
+}
+.goals .goal-intro p { max-width: 48ch; font-size: 15px; line-height: 1.55; }
+.goals .goal-intro h2 { font-weight: 560; }
+.goals .goal-intro + .goal-start { margin: 10px auto; max-width: 480px; text-align: center; }
+.goal-start .empty-state { justify-items: center; font-size: 15px; line-height: 1.5; }
+.goal-start .empty-state > svg {
+  padding: 24px;
+  width: 38px;
+  height: 38px;
+  margin: 24px auto;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 24%, #435e83, #172338 70%);
+  color: #dbf5a6;
+  box-shadow: 0 0 0 9px rgb(96 136 197 / .1), 0 0 0 20px rgb(96 136 197 / .07), var(--lift-2);
+}
+
 
 .pane.period {
   position: relative;
@@ -371,7 +411,7 @@
   background: linear-gradient(100deg, #f7f1df 0%, #f7f1df 22%, #d2f48b 42%, #a1edbb 58%, #f7f1df 78%) 30% 0 / 180% 100% text;
   -webkit-background-clip: text;
   color: transparent;
-  animation: motto-light 9s var(--ease) infinite alternate;
+  animation: motto-light 9s var(--ease) both;
 }
 @keyframes motto-light { from { background-position: 0 0; } to { background-position: 100% 0; } }
 .signin-main { position: relative; isolation: isolate; }
@@ -425,7 +465,9 @@
   .signin-motto { color: #f7f1df; background: none; }
 }
 @media (max-width: 767px) {
-  .ambient span { width: 110vmax; height: 110vmax; }
+  .ambient span { width: 86vmax; height: 86vmax; animation: none; }
+  .instrument-main.orbital-field > .aurora { animation: none; filter: none; }
+  .rail, .topbar, .signin-panel { -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
   .rail-pill { inset: 4px 6px; }
   .signin-panel { padding: 24px 20px; }
 }

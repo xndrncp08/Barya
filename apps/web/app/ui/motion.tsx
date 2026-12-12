@@ -13,12 +13,15 @@ export const lively = { type: "spring", bounce: 0.18, duration: 0.5 } as const;
  */
 export function useSpotlight<T extends HTMLElement>() {
   const ref = useRef<T>(null);
+  const reduce = useReducedMotion();
   useEffect(() => {
     const root = ref.current;
-    if (!root || !matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    if (reduce || !root || !matchMedia("(hover: hover) and (pointer: fine)").matches) return;
     let lit: HTMLElement | null = null;
-    const off = () => { lit?.style.setProperty("--lit-on", "0"); lit = null; };
-    const move = (event: PointerEvent) => {
+    let frame = 0;
+    const off = () => { cancelAnimationFrame(frame); frame = 0; lit?.style.setProperty("--lit-on", "0"); lit = null; };
+    const paint = (event: PointerEvent) => {
+      frame = 0;
       const surface = (event.target as Element | null)?.closest<HTMLElement>(".pane, .instrument-side, .ledger-panel") ?? null;
       if (surface !== lit) off();
       if (!surface) return;
@@ -28,10 +31,13 @@ export function useSpotlight<T extends HTMLElement>() {
       surface.style.setProperty("--my", `${event.clientY - box.top}px`);
       surface.style.setProperty("--lit-on", "1");
     };
+    const move = (event: PointerEvent) => {
+      if (!frame) frame = requestAnimationFrame(() => paint(event));
+    };
     root.addEventListener("pointermove", move, { passive: true });
     root.addEventListener("pointerleave", off);
-    return () => { root.removeEventListener("pointermove", move); root.removeEventListener("pointerleave", off); };
-  }, []);
+    return () => { off(); root.removeEventListener("pointermove", move); root.removeEventListener("pointerleave", off); };
+  }, [reduce]);
   return ref;
 }
 
@@ -45,8 +51,8 @@ export function TiltCard({ index = 0, children, ...props }: HTMLMotionProps<"li"
   const rotateY = useSpring(0, { stiffness: 260, damping: 26 });
   return <motion.li {...props}
     style={{ rotateX, rotateY, ...props.style }}
-    initial={reduce ? false : { y: 18, filter: "blur(5px)" }}
-    animate={{ y: 0, filter: "blur(0px)" }}
+    initial={reduce ? false : { y: 18 }}
+    animate={{ y: 0 }}
     transition={{ ...settle, delay: reduce ? 0 : index * 0.05 }}
     whileTap={reduce ? undefined : { scale: 0.985 }}
     onPointerMove={(event) => {

@@ -14,7 +14,7 @@ Secrets live only in the provider settings and in the untracked `.barya-local/st
 
 ## What was set up (automated)
 
-1. **Migrations:** all seven, applied in order as `postgres`. Each applied text matches its file (MD5 compared on the server), and the SHA-256 values are recorded in `supabase/migrations/applied.sha256`.
+1. **Migrations:** all eight, applied in order as `postgres`. Each applied text matches its file (MD5 compared on the server), and the SHA-256 values are recorded in `supabase/migrations/applied.sha256`.
 2. **Runtime login:** `barya_runtime` (login, noinherit, no superuser or RLS bypass), granted `barya_api`, with no `auth` grants.
 3. **Render service:**
    - `DATABASE_URL` points at the session pooler, with `verify-full` against Supabase's root CA (secret file `supabase-ca.crt`).

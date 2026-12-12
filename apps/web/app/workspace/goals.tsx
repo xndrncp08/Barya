@@ -56,7 +56,7 @@ export function Goals({ owner, wallet, pending, offline, cached, submit }: {
     {offline && <p className="notice">You can edit goals offline. Saved projections show their calculation date.</p>}
     {!offline && baseline.isError && <p role="alert">Savings projections are unavailable. <button className="inline-link" onClick={() => void baseline.refetch()}>Try again</button></p>}
     {error && <p className="field-error" role="alert">{error}</p>}
-    {!ordered.length && <section className="pane"><EmptyState icon={Crosshair}>Set a target and choose how to fund it. Barya checks what fits around upcoming pay and bills.</EmptyState></section>}
+    {!ordered.length && <section className="goal-start"><EmptyState icon={Crosshair}>Set a target and choose how to fund it. Barya checks what fits around upcoming pay and bills.</EmptyState></section>}
     {ordered.map((goal) => {
       const queued = pending.some((m) => m.goal?.id === goal.id);
       const projection = queued ? undefined : current?.baseline.goals?.find((item) => item.id === goal.id);

@@ -2,20 +2,21 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useReducedMotion } from "motion/react";
 import * as THREE from "three";
 
 /**
  * The Orbit as a living field: particle rings on tilted ellipses around a soft core, anchored on the Orbit mark
  * (the element matched by `anchor`). Purely decorative and hidden from assistive technology. Without WebGL the
- * CSS orbital field behind it remains; Reduce Motion renders a single still frame.
+ * CSS orbital field behind it remains. Small screens and Reduce Motion skip this module.
  */
 export default function OrbitScene({ anchor }: { anchor: string }) {
   const host = useRef<HTMLDivElement>(null);
   const [focus, setFocus] = useState<[number, number]>([0.3, 0.32]);
-  // Loaded only in the browser (ssr: false), so the probe can run while the state is created.
-  const [ready] = useState(() => { const probe = document.createElement("canvas"); return !!(probe.getContext("webgl2") ?? probe.getContext("webgl")); });
-  const still = useReducedMotion() ?? false;
+  const [ready] = useState(() => {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return !!gl;
+  });
 
   useEffect(() => {
     const element = host.current, mark = element?.parentElement?.querySelector(anchor);
@@ -31,9 +32,9 @@ export default function OrbitScene({ anchor }: { anchor: string }) {
   }, [anchor]);
 
   return <div ref={host} className="orbit-scene" aria-hidden="true">
-    {ready && <Canvas camera={{ position: [0, 0, 10], fov: 45 }} dpr={[1, 1.75]} frameloop={still ? "demand" : "always"}
+    {ready && <Canvas camera={{ position: [0, 0, 10], fov: 45 }} dpr={[1, 1.25]} frameloop="demand"
       gl={{ antialias: false, alpha: true, powerPreference: "low-power" }}>
-      <Field focus={focus} still={still} />
+      <Field focus={focus} />
     </Canvas>}
   </div>;
 }
@@ -85,8 +86,26 @@ function starGeometry() {
   return geometry;
 }
 
-function Field({ focus, still }: { focus: [number, number]; still: boolean }) {
-  const { viewport, pointer } = useThree();
+function Field({ focus }: { focus: [number, number] }) {
+  const { viewport, pointer, invalidate } = useThree();
+  // A short entrance, then only pointer activity wakes the field.
+  useEffect(() => {
+    let remaining = 60;
+    let timer = 0;
+    const frame = () => {
+      timer = 0;
+      if (document.hidden || remaining-- <= 0) return;
+      invalidate();
+      timer = window.setTimeout(frame, 1000 / 24);
+    };
+    const wake = () => {
+      remaining = Math.max(remaining, 12);
+      if (!timer) frame();
+    };
+    frame();
+    window.addEventListener("pointermove", wake, { passive: true });
+    return () => { clearTimeout(timer); window.removeEventListener("pointermove", wake); };
+  }, [invalidate]);
   const rig = useRef<THREE.Group>(null);
   const spinners = useRef<(THREE.Group | null)[]>([]);
   const core = useRef<THREE.Sprite>(null);
@@ -99,13 +118,13 @@ function Field({ focus, still }: { focus: [number, number]; still: boolean }) {
   useEffect(() => () => { geometries.forEach((g) => g.dispose()); stars.dispose(); sprite.dispose(); glow.dispose(); }, [geometries, stars, sprite, glow]);
 
   useFrame((state, delta) => {
-    if (still) return;
+    delta = Math.min(delta, 0.06);
     spinners.current.forEach((group, i) => { if (group) group.rotation.z += delta * rings[i].speed; });
     if (rig.current) {
-      rig.current.rotation.y += (pointer.x * 0.12 - rig.current.rotation.y) * 0.04;
-      rig.current.rotation.x += (-pointer.y * 0.08 - rig.current.rotation.x) * 0.04;
+      rig.current.rotation.y += (pointer.x * 0.12 - rig.current.rotation.y) * 0.14;
+      rig.current.rotation.x += (-pointer.y * 0.08 - rig.current.rotation.x) * 0.14;
     }
-    if (core.current) core.current.scale.setScalar(3.6 + Math.sin(state.clock.elapsedTime * 0.7) * 0.18);
+    if (core.current) core.current.scale.setScalar(3.6 + Math.sin(state.clock.elapsedTime * 0.7) * 0.08);
   });
 
   return <>

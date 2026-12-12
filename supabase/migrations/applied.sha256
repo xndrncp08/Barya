@@ -1,6 +1,6 @@
 # Migrations applied to a persistent environment (staging or production), one "sha256  file" per line.
 # Once listed, a migration is immutable: change the schema with a new migration instead.
-# Staging (Supabase project krkrrfwyklyardzysbwz) received all seven on 2026-12-12; production has none.
+# Staging (Supabase project krkrrfwyklyardzysbwz) received all eight on 2026-12-12; production has none.
 d788d0aa6d61606532c7dda3c40268a41c77c271e3d661c7bc32c55b61ecb53d  20261202050000_wallet.sql
 18087df54dcfa40d4bdb70d0eac6b9fd16a3e171b81b002b75444af8fa391bfa  20261204000000_plans.sql
 71a79d6ad56e47906f2af41454260101bc43cb063d14940abc2d51eb8aac73cc  20261205000000_reconciliation.sql
@@ -8,3 +8,4 @@ d788d0aa6d61606532c7dda3c40268a41c77c271e3d661c7bc32c55b61ecb53d  20261202050000
 4e4b26cb43826790c63e25bcd08b35baac0b094ad34a8bfb8220c4ea5030ad25  20261205020000_settings.sql
 026f19f9f8018b0bc549914ffb46de1c163c9cc0bc3d2829d4c2d68716a8cbe5  20261206000000_operations.sql
 b080f2f3c07761582cbb57db948f2ffdd576c65b83d7190614e9be09bf346f38  20261211000000_auth_checks.sql
+eb83360328d6f5a6a3e9ab83cc13aa836f53ba39be931940081bf8f21413c535  20261212000000_savings_goals.sql

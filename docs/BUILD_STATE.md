@@ -1,5 +1,11 @@
 # Barya build state
 
+## Integrated staging candidate (2026-12-12)
+
+Merged the Gravity and savings-goals history with the Orbital design and hosted staging checkpoints. Work now pairs the employer and pay period on one surface. Goals has a lighter introduction and a distinct empty state. The sign-in field loads only on large screens with motion enabled. At a 1440px viewport and 2× display scale, its buffer width dropped from 1310 to 936 pixels. An instrumented Chromium run observed 504 drawArrays calls over 1.2 seconds before the change and zero over 1.2 seconds after settling. This measures submissions, not GPU time.
+
+Local verification passed types, lint, build, 36 web unit tests, PostgreSQL with RLS and Go race tests, 26 Chromium journeys (five environment-gated skips), six focused WebKit journeys, 76 Swift tests and the Gravity UI test on iPhone 18 Pro Simulator. The eighth migration was applied to the isolated staging project, checked against the SQL text and recorded in the immutable manifest.
+
 ## Orbital depth (2026-12-12)
 
 A light, material and motion layer over Orbital on web and iOS. The full description is in [ORBITAL.md](ORBITAL.md#depth).
@@ -12,7 +18,7 @@ A light, material and motion layer over Orbital on web and iOS. The full descrip
 - **Sign-in:** a React Three Fiber particle field orbits the Orbit mark. It loads only on sign-in and falls back to the CSS field.
 - **Motion:**
   - Motion springs drive the rail pill, card tilt and amounts (critically damped, never overshooting).
-  - Entrances use transform and blur only.
+  - Entrances use transforms without full-panel blur.
   - Trajectories draw in.
   - Dialogs materialize.
   - Where supported, scroll-linked parallax separates the planes.

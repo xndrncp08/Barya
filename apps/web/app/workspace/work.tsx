@@ -87,6 +87,7 @@ export function Work({ plans, accounts, forecast, submit, loading }: {
         onClick={() => setChosen(employment.id)}>{employment.name}</button>)}
       <button type="button" className="add-employer" onClick={() => setDialog("employer")}><Plus size={14} strokeWidth={1.5} aria-hidden="true" /> Add employer</button>
     </div>
+    <div className="work-sheet">
     <section className="work-job" aria-labelledby="job-heading">
       <div>
         <h2 id="job-heading">{job.name}</h2>
@@ -101,6 +102,7 @@ export function Work({ plans, accounts, forecast, submit, loading }: {
 
     {current && <PayPeriod pay={current} shifts={shifts} salary={salary} />}
 
+    </div>
     <div className="work-grid">
       <section className="pane paycheque-panel" aria-labelledby="cheques-heading">
         <header className="pane-head"><h2 id="cheques-heading">Next paycheques</h2><UnitTag tone="estimated">Estimates</UnitTag></header>

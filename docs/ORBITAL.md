@@ -115,7 +115,7 @@ Line styles: solid for confirmed or historical, dashed for estimated or projecte
   - Future's flight deck is a field of stars in deep space.
   - Work's period track carries copper light.
   - Accounts are physical cards: jade chequing, parchment-gold savings, and brushed-carbon credit with a copper glow. Each tilts toward the pointer on springs (`TiltCard`) with a moving specular highlight.
-- **Sign-in.** The Orbit mark sits inside a living field: particle rings on tilted ellipses around a soft core, anchored to the mark, with pointer parallax (`ui/orbit-scene.tsx`, React Three Fiber). The scene loads only on sign-in. Without WebGL the CSS field remains, and Reduce Motion renders one still frame.
+- **Sign-in.** The Orbit mark sits inside a living field: particle rings on tilted ellipses around a soft core, anchored to the mark, with pointer parallax (`ui/orbit-scene.tsx`, React Three Fiber). The scene loads on sign-in from 1024px wide. Small screens, Reduce Motion and browsers without WebGL 2 use CSS. The field draws on demand after its entrance, capped at 1.25× resolution.
 
 ## Motion
 
@@ -124,7 +124,7 @@ Line styles: solid for confirmed or historical, dashed for estimated or projecte
 - **Figures.** Animate display amounts over 240ms and announce the exact amount to assistive technology.
 - **Orbit mark:** draws once at launch and on sign-in, and never loops.
 - **Springs.** Motion (`motion/react`) drives interactive springs. The house spring is critically damped (`settle`); a little bounce (`lively`) is used only where a gesture carries momentum, such as the rail's selection pill. CSS uses the same curves as `linear()` easings (`--settle`, `--spring`).
-- **Entrances.** View content materializes in reading order using transform and blur only, so text is never half-transparent while being read or checked for contrast. Dialogs and popovers materialize from glass. Trajectories draw in with a clip reveal that works for solid, dashed and dotted bases alike.
+- **Entrances.** View content materializes in reading order using transforms, so text is never half-transparent while being read or checked for contrast. Dialogs and popovers materialize from glass. Trajectories draw in with a clip reveal that works for solid, dashed and dotted bases alike.
 - **Figures.** Hero amounts count up on entrance, and every amount moves to a new value on a critically damped spring. It never overshoots, so no amount beyond the target is ever displayed.
 - **Scroll.** Where scroll-driven animations are supported, field lines rise and hero orbits sink as the page scrolls.
 - **Reduced Motion.** Show amounts, charts and interface states immediately. Ambient drift, aurora, satellites, parallax, tilt and entrances stop. Reduce Transparency makes the chrome solid and removes the ambient light, and Increase Contrast removes decorative light and draws solid borders.

@@ -95,3 +95,16 @@ test("the landing page and every workspace view pass axe", async ({ page }) => {
     expect(await axe(page), hash).toEqual([]);
   }
 });
+
+test("sign-in unloads the particle field for small screens and Reduce Motion", async ({ page }) => {
+  await page.goto("/workspace");
+  const scene = page.locator(".orbit-scene");
+  await expect(scene).toHaveCount(1);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(scene).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expect(scene).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

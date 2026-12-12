@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Circle, Eye, EyeOff, Info, MailCheck } from "lucide-react";
 import { ApiError, api, type User } from "@/lib/model";
 import { emailProblem, passwordChecks, passwordProblem, passwordRules } from "@/lib/auth";
+import { useMedia } from "../ui/controls";
 import { OrbitMark, Wordmark } from "../ui/orbit";
 
 // The living orbit field loads only on the sign-in screen, after the form is usable.
@@ -38,6 +39,7 @@ export function SignIn({ sampleAvailable, signedIn, expired, logoutNotice, codeR
   // Wake an idle API while the person types; the answer is not needed.
   useEffect(() => { fetch("/api/health").catch(() => undefined); }, []);
   const [email, setEmail] = useState("");
+  const showField = useMedia("(min-width: 1024px) and (prefers-reduced-motion: no-preference)");
   const [sent, setSent] = useState<Sent>();
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
@@ -51,7 +53,7 @@ export function SignIn({ sampleAvailable, signedIn, expired, logoutNotice, codeR
 
   return <main className="signin">
     <div className="signin-brand orbital-field" aria-hidden="true">
-      <OrbitScene anchor=".signin-brand > .orbit" /><span className="grain" />
+      {showField && <OrbitScene anchor=".signin-brand > .orbit" />}<span className="grain" />
       <OrbitMark size={220} reveal />
       <p className="signin-motto">Money meets time.</p>
       <p className="signin-brand-note">Your accounts, the hours you work and the cash ahead, on one instrument.</p>
