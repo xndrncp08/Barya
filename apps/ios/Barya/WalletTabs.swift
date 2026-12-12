@@ -41,7 +41,12 @@ struct WalletTabs: View {
             NavigationStack { WorkView(store: store, route: $workRoute) }
                 .environment(\.orbitalLight, .work)
                 .tabItem { Label("Work", systemImage: "briefcase") }.tag(Tab.work)
-            NavigationStack { FutureWorkspace(store: store, mode: $futureMode) }
+            NavigationStack {
+                FutureWorkspace(store: store, mode: $futureMode, go: go) {
+                    selection = .home
+                    showInbox = true
+                }
+            }
                 .environment(\.orbitalLight, .future)
                 .tabItem { Label("Future", systemImage: "chart.line.uptrend.xyaxis") }.tag(Tab.future)
         }
@@ -59,7 +64,7 @@ struct WalletTabs: View {
             } else if url.host == "money", url.path == "/autopilot" {
                 showAutopilot = true
                 selection = .money
-            } else if url.host == "future", let mode = ["/gravity": FutureWorkspace.Mode.gravity, "/goals": FutureWorkspace.Mode.goals, "/multiverse": FutureWorkspace.Mode.multiverse, "/decisions": .decisions][url.path] {
+            } else if url.host == "future", let mode = ["/flight-plan": FutureWorkspace.Mode.flightPlan, "/gravity": .gravity, "/goals": FutureWorkspace.Mode.goals, "/multiverse": FutureWorkspace.Mode.multiverse, "/decisions": .decisions][url.path] {
                 futureMode = mode
                 selection = .future
             }

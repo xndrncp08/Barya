@@ -305,6 +305,17 @@ final class WalletStore {
         try await authorizedPreview { api, token in try await api.previewScenario(request, token: token) }
     }
 
+    func refreshFlightPlan() async throws {
+        guard let owner = session?.user.id else { return }
+        let request = ReviewRequest(anchorDate: ledgerDay(.now))
+        let plan = try await authorizedPreview { api, token in try await api.flightPlan(request, token: token) }
+        try Task.checkCancellation()
+        guard session?.user.id == owner, plan.walletVersion == wallet?.version else { return }
+        var next = local
+        next.flightPlan = plan
+        try persist(next)
+    }
+
     func refreshGoals() async throws {
         guard let owner = session?.user.id else { return }
         let day = ledgerDay(.now)

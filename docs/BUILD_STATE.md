@@ -1,5 +1,13 @@
 # Barya build state
 
+## Flight Plan (2026-12-12, local)
+
+Future → Flight Plan (`/workspace#flight-plan`, `barya://future/flight-plan`) opens a 90-day CAD cash trajectory and interactive timeline. Select payroll, bills, scheduled entries, card debt, savings targets and open Sentinel findings. The selected milestone travels into Gravity, Goals, Multiverse and Decision Lab. Only an explicitly confirmed goal deadline enters the existing sync queue. The last roadmap is available offline for its owner and wallet revision. Pending edits take effect after sync.
+
+Sentinel v2 handles an opening deficit that recovers the next day and excludes non-CAD expenses and obligations from CAD comparisons. No new database migration. Staging requires the existing `20261212000000_savings_goals.sql` and the API with `POST /v1/flight-plan` before either client. No hosted changes made.
+
+Local verification passed PostgreSQL migration and RLS checks with focused Go race tests, web types, lint, build, 36 web unit tests and 76 Swift tests. Chromium and WebKit verified the Gravity round trip, keyboard chart access, responsive widths, automated accessibility checks, cancellation and offline replay without ledger changes. Chromium also passed the Goals, Gravity and Inbox regressions. The iPhone 18 Pro simulator verified the linked Goals node, cancellation and the recalculated deadline. The paired cross-device Goals test was skipped. Physical-device haptics and hosted behavior remain unverified.
+
 ## Integrated staging candidate (2026-12-12)
 
 Merged the Gravity and savings-goals history with the Orbital design and hosted staging checkpoints. Work now pairs the employer and pay period on one surface. Goals has a lighter introduction and a distinct empty state. The sign-in field loads only on large screens with motion enabled. At a 1440px viewport and 2× display scale, its buffer width dropped from 1310 to 936 pixels. An instrumented Chromium run observed 504 drawArrays calls over 1.2 seconds before the change and zero over 1.2 seconds after settling. This measures submissions, not GPU time.

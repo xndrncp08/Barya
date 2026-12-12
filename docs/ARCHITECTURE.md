@@ -103,6 +103,12 @@ Autopilot rules (`automation` settings) pair a trigger with conditions and actio
 - **Actions:** these only create virtual records: envelope allocations, bill reserves, categories, summaries, inbox items and notification requests. Autopilot never creates ledger entries or moves money.
 - **Execution:** a dry run previews through the same code path. A real run is written as one server-authored `autopilot` revision, which clients cannot submit. Each (rule, event) pair runs once, and failed runs are retried. Triggers never read Autopilot's own outputs, so rules cannot trigger themselves or each other.
 
+## Flight Plan
+
+`POST /v1/flight-plan` is an authenticated, read-only projection for one civil anchor date. It uses the wallet revision reported by Sentinel for the forecast, goal definitions and any Autopilot envelope balances. The response includes the opening CAD balance, 90 daily points, source versions and ordered milestones. Sentinel retains its 60-day review window. A credit milestone uses the confirmed net card balance. No due date or minimum payment is inferred.
+
+Goal projections protect the lowest remaining cash balance within those 90 days, matching Gravity at the same horizon. The separate Goals view protects a full year of bills, which can shift completion dates. A proposed deadline is an estimate. Confirming enqueues one ordinary version-checked goal edit. The existing conflict review handles changes made elsewhere while offline. The roadmap has no write endpoint or table.
+
 ## Synchronization
 
 Clients persist a confirmed wallet snapshot and pending queue scoped to the authenticated identity. The initial load reads `GET /v1/wallet`. Foreground refresh requests `GET /v1/wallet/feed?after=<version>`, which returns a contiguous page of at most 100 mutations. Each page contains the new immutable journal entries and the latest balances of affected accounts through that page's revision. Account and entry order stays consistent with the full snapshot. The feed reads existing mutation and journal history in one tenant-scoped, repeatable-read database transaction.
