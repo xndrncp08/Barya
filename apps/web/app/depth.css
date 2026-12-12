@@ -1,0 +1,431 @@
+/*
+ * Orbital Depth: light, material and motion over the Orbital system (docs/ORBITAL.md).
+ * Each workspace has its own ambient light; surfaces catch it with a lit top edge and layered shadow;
+ * glass is reserved for floating chrome (navigation, dialogs, tooltips). Everything decorative stops
+ * under Reduce Motion, turns solid under Reduce Transparency and gains contrast under Increase Contrast.
+ */
+
+/* Registered so a workspace change cross-fades its light instead of cutting. */
+@property --amb-1 { syntax: "<color>"; inherits: true; initial-value: #c7ef59; }
+@property --amb-2 { syntax: "<color>"; inherits: true; initial-value: #1e7a52; }
+@property --amb-3 { syntax: "<color>"; inherits: true; initial-value: #f2c14e; }
+@property --spin { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+
+:root {
+  /* Springs as easing curves: a gentle settle and a lively one with a little overshoot. */
+  --spring: linear(0, .009, .035 2.1%, .141 4.4%, .723 15.5%, .938 20.6%, 1.017 24.5%, 1.051 28.5%, 1.055 31.6%, 1.045 36.4%, 1.012 47.2%, .998 55.1%, 1.001 72.3%, 1);
+  --settle: linear(0, .006, .025 2.8%, .101 6.1%, .539 18.9%, .721 25.3%, .849 31.5%, .937 38.1%, .968 41.8%, .991 45.7%, 1.006 50.1%, 1.015 55%, 1.017 63.9%, 1.001 85.9%, 1);
+  --amb-strength: .62;
+  --grain-strength: .32;
+  --chrome: color-mix(in srgb, var(--barya-surface) 68%, transparent);
+  --chrome-strong: color-mix(in srgb, var(--barya-surface) 82%, transparent);
+  --lit: rgb(255 255 255 / .9);
+  --lift-1: 0 1px 1px rgb(14 22 18 / .04), 0 3px 8px -3px rgb(14 22 18 / .08);
+  --lift-2: 0 1px 1px rgb(14 22 18 / .03), 0 8px 20px -8px rgb(14 22 18 / .12), 0 28px 56px -28px rgb(14 22 18 / .2);
+  --lift-3: 0 2px 4px rgb(14 22 18 / .05), 0 22px 48px -14px rgb(14 22 18 / .26), 0 60px 120px -40px rgb(14 22 18 / .32);
+  --glow-citron: color-mix(in srgb, var(--barya-citron) 55%, transparent);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* A faint echo of the Orbit mark's ellipse, used as a field line behind each workspace. */
+  --orbit-lines: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 800' fill='none'%3E%3Cg stroke='%23808a84' stroke-width='1'%3E%3Cellipse cx='900' cy='120' rx='760' ry='300' transform='rotate(-14 900 120)' opacity='.5'/%3E%3Cellipse cx='900' cy='120' rx='980' ry='420' transform='rotate(-14 900 120)' opacity='.32'/%3E%3Cellipse cx='900' cy='120' rx='1220' ry='560' transform='rotate(-14 900 120)' opacity='.18'/%3E%3C/g%3E%3C/svg%3E");
+}
+:root[data-theme="dark"] {
+  --amb-strength: .72;
+  --grain-strength: .5;
+  --lit: rgb(255 255 255 / .07);
+  --lift-1: 0 1px 1px rgb(0 0 0 / .3), 0 3px 10px -3px rgb(0 0 0 / .45);
+  --lift-2: 0 1px 1px rgb(0 0 0 / .3), 0 10px 24px -10px rgb(0 0 0 / .55), 0 32px 64px -32px rgb(0 0 0 / .7);
+  --lift-3: 0 2px 6px rgb(0 0 0 / .4), 0 24px 56px -16px rgb(0 0 0 / .65), 0 64px 128px -48px rgb(0 0 0 / .8);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --amb-strength: .72;
+    --grain-strength: .5;
+    --lit: rgb(255 255 255 / .07);
+    --lift-1: 0 1px 1px rgb(0 0 0 / .3), 0 3px 10px -3px rgb(0 0 0 / .45);
+    --lift-2: 0 1px 1px rgb(0 0 0 / .3), 0 10px 24px -10px rgb(0 0 0 / .55), 0 32px 64px -32px rgb(0 0 0 / .7);
+    --lift-3: 0 2px 6px rgb(0 0 0 / .4), 0 24px 56px -16px rgb(0 0 0 / .65), 0 64px 128px -48px rgb(0 0 0 / .8);
+  }
+}
+
+/* ---------------------------------------------------------------- Ambient environment */
+
+/* Today: first light over the forest. Money: cool jade and parchment. Work: copper telemetry. Future: deep space. */
+.desk, .launch { --amb-1: #c7ef59; --amb-2: #1e7a52; --amb-3: #f2c14e; transition: --amb-1 1.2s var(--ease), --amb-2 1.2s var(--ease), --amb-3 1.2s var(--ease); }
+.desk[data-page="money"] { --amb-1: #5fd3a0; --amb-2: #22808a; --amb-3: #e4d3a1; }
+.desk[data-page="work"] { --amb-1: #e8a867; --amb-2: #b5723f; --amb-3: #f2c14e; }
+.desk[data-page="future"] { --amb-1: #8fb8ff; --amb-2: #7a5cff; --amb-3: #c7ef59; }
+
+.ambient { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; contain: strict; }
+.ambient span { position: absolute; width: 72vmax; height: 72vmax; border-radius: 50%; opacity: var(--amb-strength); will-change: transform; animation: drift 42s ease-in-out infinite alternate; }
+.ambient .glow-a { top: -34vmax; right: -16vmax; background: radial-gradient(closest-side, color-mix(in srgb, var(--amb-1) 70%, transparent), transparent); }
+.ambient .glow-b { bottom: -40vmax; left: -6vmax; background: radial-gradient(closest-side, color-mix(in srgb, var(--amb-2) 75%, transparent), transparent); animation-duration: 54s; animation-delay: -18s; }
+.ambient .glow-c { top: 30vh; left: 38vw; width: 46vmax; height: 46vmax; background: radial-gradient(closest-side, color-mix(in srgb, var(--amb-3) 45%, transparent), transparent); animation-duration: 63s; animation-delay: -31s; }
+.ambient::before { content: ""; position: absolute; inset: -10% -10% auto auto; width: 120vmax; height: 80vmax; background: var(--orbit-lines) no-repeat top right / contain; opacity: .55; mask-image: radial-gradient(ellipse at 80% 10%, #000 20%, transparent 70%); }
+.ambient::after { content: ""; position: absolute; inset: 0; background: var(--grain); opacity: var(--grain-strength); mix-blend-mode: soft-light; }
+@keyframes drift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-5vmax, 3vmax, 0) scale(1.08); }
+  100% { transform: translate3d(3vmax, -2vmax, 0) scale(.96); }
+}
+.stage { position: relative; z-index: 1; }
+.landing { isolation: isolate; --amb-1: #c7ef59; --amb-2: #1e7a52; --amb-3: #8fb8ff; }
+.landing > .ambient { z-index: -1; }
+/* The landing hero: translucent so the ambient light reaches it, an orbit behind the instrument, a lit horizon below. */
+.landing-hero { position: relative; isolation: isolate; overflow: hidden; background: radial-gradient(ellipse at 85% 0%, var(--hero-field), transparent 76%); }
+.landing-hero::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(150% 62% at 72% 122%, transparent 59.3%, color-mix(in srgb, var(--barya-citron) 60%, transparent) 59.8%, color-mix(in srgb, var(--barya-citron) 14%, transparent) 61%, transparent 66%),
+    radial-gradient(150% 62% at 72% 122%, color-mix(in srgb, var(--barya-citron) 12%, transparent), transparent 60%);
+}
+.landing-orbit { inset: 4% -6% auto auto; width: min(860px, 62%); }
+.landing-orbit ellipse { stroke: color-mix(in srgb, var(--barya-text) 30%, transparent); }
+.landing-orbit ellipse + ellipse { stroke: color-mix(in srgb, var(--barya-text) 12%, transparent); }
+.landing-orbit .satellite { fill: var(--barya-focus); filter: drop-shadow(0 0 6px var(--barya-citron)) drop-shadow(0 0 14px var(--glow-citron)); }
+.launch { position: relative; overflow: hidden; }
+
+/* ---------------------------------------------------------------- Floating chrome (glass) */
+
+.rail, .topbar {
+  background: var(--chrome);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
+}
+.rail { border-right-color: var(--edge); box-shadow: inset -1px 0 0 var(--lit); }
+.topbar { border-bottom-color: transparent; box-shadow: 0 1px 0 var(--edge); }
+.rail-thumb { display: none; }
+.rail-nav a { border-radius: 14px; transition: color var(--fast) var(--ease), transform .45s var(--spring); }
+.rail-nav a:hover { background: none; }
+.rail-nav a:active { transform: scale(.94); transition-duration: 80ms; }
+.rail-nav a > svg { transition: transform .5s var(--spring); }
+.rail-nav a:hover > svg { transform: translateY(-1px) scale(1.06); }
+.rail-nav a[aria-current] > svg { filter: drop-shadow(0 0 10px color-mix(in srgb, var(--barya-citron) 45%, transparent)); }
+.rail-pill { position: absolute; inset: 4px 7px; z-index: -1; border-radius: 14px; background: var(--barya-citron); box-shadow: inset 0 1px 0 rgb(255 255 255 / .55), 0 8px 20px -8px var(--glow-citron); }
+:root[data-theme="dark"] .rail-pill { background: color-mix(in srgb, var(--barya-citron) 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--barya-citron) 32%, transparent), inset 0 1px 0 rgb(255 255 255 / .08), 0 0 28px -6px var(--glow-citron); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .rail-pill { background: color-mix(in srgb, var(--barya-citron) 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--barya-citron) 32%, transparent), inset 0 1px 0 rgb(255 255 255 / .08), 0 0 28px -6px var(--glow-citron); }
+}
+.popover, .command { border-color: var(--edge); }
+.popover {
+  background: var(--chrome-strong);
+  -webkit-backdrop-filter: blur(28px) saturate(1.6);
+  backdrop-filter: blur(28px) saturate(1.6);
+  box-shadow: var(--lift-3), inset 0 1px 0 var(--lit);
+  border-radius: 16px;
+}
+.popover:popover-open { animation: materialize .38s var(--settle) both; transform-origin: bottom left; }
+
+/* ---------------------------------------------------------------- Surfaces */
+
+.pane, .instrument-side, .account-strip li, .ledger-panel, .inspector {
+  box-shadow: var(--lift-2), inset 0 1px 0 var(--lit);
+}
+.view > .pane, .flight-deck > .pane, .today-deck, .work-grid > .pane { border-radius: var(--curve); }
+/* A light that follows the pointer across a surface. useSpotlight sets --mx/--my/--lit-on. */
+:is(.pane, .instrument-side, .ledger-panel) { position: relative; isolation: isolate; }
+:is(.pane, .instrument-side, .ledger-panel)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(560px circle at var(--mx, 50%) var(--my, -30%), color-mix(in srgb, var(--amb-1) 9%, transparent), transparent 48%);
+  opacity: var(--lit-on, 0);
+  transition: opacity .5s var(--ease);
+}
+
+/* Entrance: content materializes in reading order. Transform and blur only, so text is never half-transparent. */
+.view > *, .today > *, .today-deck > *, .today-log > *, .money > *, .flight-deck > * {
+  animation: rise .62s var(--settle) both;
+}
+.view > :nth-child(2), .today > :nth-child(2), .flight-deck > :nth-child(2) { animation-delay: 45ms; }
+.view > :nth-child(3), .today > :nth-child(3), .flight-deck > :nth-child(3) { animation-delay: 90ms; }
+.view > :nth-child(4), .today > :nth-child(4), .flight-deck > :nth-child(4) { animation-delay: 135ms; }
+.view > :nth-child(n+5), .today > :nth-child(n+5), .flight-deck > :nth-child(n+5) { animation-delay: 170ms; }
+@keyframes rise { from { transform: translateY(18px) scale(.985); filter: blur(5px); } }
+@keyframes materialize { from { transform: translateY(10px) scale(.965); filter: blur(10px); } }
+
+/* ---------------------------------------------------------------- Today: the balance as a planet horizon */
+
+.instrument-main.orbital-field {
+  --field-light: #2c6247;
+  --field-deep: #071a13;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 12% 118%, rgb(199 239 89 / .34), transparent 46%),
+    radial-gradient(70% 60% at 96% -8%, rgb(95 211 160 / .3), transparent 62%),
+    radial-gradient(ellipse farthest-side at 75% 0%, var(--field-light), transparent),
+    linear-gradient(150deg, #173f2e, var(--field-deep) 78%);
+  box-shadow: 0 30px 60px -28px rgb(7 26 19 / .55), 0 12px 24px -12px rgb(7 26 19 / .3), inset 0 1px 0 rgb(255 255 255 / .12), inset 0 -40px 80px -40px rgb(199 239 89 / .18);
+}
+/* A slow aurora turning behind the figures, and grain so the gradients read as light, not plastic. */
+.instrument-main.orbital-field > .aurora {
+  position: absolute;
+  inset: -40%;
+  z-index: -2;
+  pointer-events: none;
+  background: conic-gradient(from var(--spin) at 62% 48%, transparent 0deg, rgb(199 239 89 / .26) 60deg, transparent 120deg, rgb(95 211 160 / .24) 200deg, transparent 260deg, rgb(242 193 78 / .16) 320deg, transparent 360deg);
+  filter: blur(40px);
+  animation: spin 48s linear infinite;
+}
+.instrument-main.orbital-field > .grain, .deck-head > .grain, .period > .grain, .signin-brand > .grain {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: var(--grain);
+  opacity: .45;
+  mix-blend-mode: soft-light;
+}
+@keyframes spin { to { --spin: 360deg; } }
+.instrument-figure .fig { text-shadow: 0 0 60px rgb(199 239 89 / .35), 0 2px 18px rgb(0 0 0 / .3); }
+/* The planet's limb: a lit horizon arcing under the figures. */
+.instrument-main.orbital-field::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(150% 70% at 38% 142%, transparent 59.2%, rgb(230 255 170 / .6) 59.7%, rgb(199 239 89 / .18) 61%, transparent 66%),
+    radial-gradient(150% 70% at 38% 142%, rgb(199 239 89 / .2), transparent 60%);
+}
+.instrument-main .payday-band { filter: drop-shadow(0 0 14px rgb(210 244 139 / .22)); }
+.hero-orbit { position: absolute; z-index: -1; pointer-events: none; inset: -4% -10% auto auto; width: min(820px, 78%); height: auto; overflow: visible; }
+.hero-orbit ellipse { fill: none; stroke: rgb(214 238 196 / .32); stroke-width: 1.2; }
+.hero-orbit ellipse + ellipse { stroke: rgb(214 238 196 / .16); stroke-dasharray: 2 6; }
+.hero-orbit .satellite { fill: #e6ffa8; filter: drop-shadow(0 0 6px #d2f48b) drop-shadow(0 0 16px rgb(199 239 89 / .8)); }
+.instrument-side { overflow: hidden; }
+.instrument-side > div { position: relative; transition: background var(--fast) var(--ease); }
+.instrument-side > div:hover { background: color-mix(in srgb, var(--amb-1) 6%, transparent); }
+
+/* ---------------------------------------------------------------- Money: accounts as physical cards */
+
+.account-strip ul { perspective: 1100px; }
+.account-strip li {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  min-height: 132px;
+  align-content: space-between;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.account-strip li::before {
+  /* Specular highlight, placed by the pointer (--px/--py), and a faint orbit watermark. */
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    radial-gradient(420px circle at var(--px, 80%) var(--py, -10%), rgb(255 255 255 / .22), transparent 42%),
+    var(--orbit-lines) no-repeat 140% -60% / 190% auto;
+  opacity: .9;
+  mix-blend-mode: soft-light;
+}
+.account-strip li[data-kind="chequing"], .account-strip li[data-kind="cash"] {
+  background:
+    radial-gradient(ellipse at 112% -24%, color-mix(in srgb, var(--barya-positive) 42%, transparent), transparent 64%),
+    radial-gradient(ellipse at -10% 130%, color-mix(in srgb, var(--barya-citron) 22%, transparent), transparent 60%),
+    linear-gradient(160deg, color-mix(in srgb, var(--barya-positive) 9%, var(--barya-surface)), var(--barya-surface) 70%);
+}
+.account-strip li[data-kind="savings"] {
+  background:
+    radial-gradient(ellipse at 112% -24%, rgb(224 194 122 / .5), transparent 64%),
+    radial-gradient(ellipse at -10% 130%, rgb(143 184 255 / .18), transparent 60%),
+    linear-gradient(160deg, color-mix(in srgb, #e0c27a 12%, var(--barya-surface)), var(--barya-surface) 70%);
+}
+.account-strip li[data-kind="credit"] {
+  --barya-text: #f2f4f5;
+  --barya-muted: #bfc5cb;
+  --barya-instrument: #aab2b9;
+  --barya-negative: #ff9b8f;
+  --barya-surface-raised: #2a2f34;
+  color: var(--barya-text);
+  background:
+    radial-gradient(ellipse at 110% -30%, rgb(191 134 82 / .55), transparent 62%),
+    linear-gradient(118deg, rgb(255 255 255 / .06) 0 18%, transparent 18% 36%, rgb(255 255 255 / .04) 36% 37%, transparent 37%),
+    linear-gradient(160deg, #23272b, #0e1012 72%);
+  border-color: rgb(255 255 255 / .1);
+}
+.account-strip li[data-kind="credit"] .account-link { color: var(--barya-text); }
+.account-strip .fig { font-size: clamp(26px, 2.6vw, 34px); }
+
+/* ---------------------------------------------------------------- Future: a flight deck in deep space */
+
+.flight-deck > .deck-head {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--curve);
+  color: #eef3ff;
+  --barya-text: #eef3ff;
+  --barya-muted: #b9c5e3;
+  --barya-instrument: #a6b3d4;
+  --barya-surface: #0d1330;
+  --barya-surface-raised: #1b2450;
+  --barya-border: #3a467a;
+  --barya-focus: #c7ef59;
+  --rule: rgb(166 179 212 / .22);
+  background:
+    radial-gradient(1.2px 1.2px at 12% 22%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 28% 68%, rgb(255 255 255 / .8) 50%, transparent 51%),
+    radial-gradient(1.4px 1.4px at 46% 30%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 63% 76%, rgb(255 255 255 / .7) 50%, transparent 51%),
+    radial-gradient(1.2px 1.2px at 81% 18%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 92% 58%, rgb(255 255 255 / .8) 50%, transparent 51%),
+    radial-gradient(90% 120% at 100% 0%, rgb(122 92 255 / .45), transparent 55%),
+    radial-gradient(70% 90% at 0% 110%, rgb(143 184 255 / .35), transparent 60%),
+    linear-gradient(160deg, #10183c, #060918 80%);
+  box-shadow: 0 30px 60px -28px rgb(6 9 24 / .7), inset 0 1px 0 rgb(255 255 255 / .1);
+}
+.flight-deck .deck-primary .fig { text-shadow: 0 0 44px rgb(143 184 255 / .45); }
+/* Controls on the deck resolve root-level surface colours, so give them the deck's own navy. */
+.deck-head { --barya-canvas: #0a1029; --thumb: #2a3570; --wash: rgb(238 243 255 / .06); --edge: rgb(238 243 255 / .14); }
+.deck-head .segmented { background: #121a3d; border-color: rgb(166 179 212 / .28); }
+.deck-head .segmented-thumb { background: #2a3570; box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), 0 0 18px -4px rgb(143 184 255 / .5); }
+.deck-head .segmented button { color: #b9c5e3; }
+.deck-head .segmented button[aria-pressed="true"] { color: #eef3ff; }
+.flight-deck .trajectory .ln-solid, .flight-deck .trajectory .ln-dashed { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--chart-line, var(--barya-positive)) 55%, transparent)); }
+
+/* ---------------------------------------------------------------- Work: copper telemetry */
+
+.pane.period {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(80% 140% at 100% 0%, rgb(232 168 103 / .16), transparent 60%),
+    radial-gradient(60% 100% at 0% 100%, rgb(242 193 78 / .1), transparent 60%),
+    var(--barya-surface);
+}
+
+/* ---------------------------------------------------------------- Charts: trajectories draw in and glow */
+
+.series-reveal { animation: reveal .9s var(--settle) both; }
+@keyframes reveal { from { clip-path: inset(-20% 100% -20% 0); } to { clip-path: inset(-20% -2% -20% 0); } }
+.chart .ln-solid { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--chart-line, var(--barya-positive)) 45%, transparent)); }
+.chart .crosshair { transition: transform .32s var(--settle); }
+.tabs-bar { border-radius: 2px; box-shadow: 0 0 14px var(--glow-citron); transition: left .55s var(--spring), width .55s var(--spring), transform .55s var(--spring); }
+.chart .annotation circle { filter: drop-shadow(0 0 8px var(--glow-citron)); }
+
+/* ---------------------------------------------------------------- Controls */
+
+.button { transition: transform .5s var(--spring), box-shadow .3s var(--ease), filter var(--fast) var(--ease), background-color var(--fast) var(--ease); }
+.button:not(:disabled):active { transform: scale(.965); transition-duration: 80ms; }
+.button-primary { position: relative; overflow: hidden; isolation: isolate; box-shadow: inset 0 1px 0 rgb(255 255 255 / .16), 0 8px 22px -10px var(--glow-citron); }
+.button-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / .28) 48%, transparent 66%);
+  transform: translateX(-120%);
+  transition: transform .9s var(--settle);
+}
+.button-primary:not(:disabled):hover::after { transform: translateX(120%); }
+.button-primary:not(:disabled):hover { box-shadow: inset 0 1px 0 rgb(255 255 255 / .2), 0 12px 30px -10px var(--glow-citron); }
+.icon-button { transition: transform .45s var(--spring), background-color var(--fast) var(--ease); }
+.icon-button:active { transform: scale(.9); transition-duration: 80ms; }
+.field input, .field select, .search-field, select, input[type="search"] { transition: box-shadow .25s var(--ease), border-color .25s var(--ease); }
+.field input:focus-visible, .search-field:focus-within { box-shadow: 0 0 0 4px color-mix(in srgb, var(--barya-focus) 18%, transparent); }
+
+/* Dialogs materialize from glass over a dimmed, softened workspace. */
+.dialog {
+  border: 1px solid var(--edge);
+  border-radius: 22px;
+  background: var(--chrome-strong);
+  -webkit-backdrop-filter: blur(32px) saturate(1.7);
+  backdrop-filter: blur(32px) saturate(1.7);
+  box-shadow: var(--lift-3), inset 0 1px 0 var(--lit);
+}
+.dialog > header { background: transparent; }
+.dialog[open] { animation: materialize .46s var(--settle) both; }
+.dialog::backdrop { background: color-mix(in srgb, var(--scrim) 80%, transparent); -webkit-backdrop-filter: blur(6px) saturate(.9); backdrop-filter: blur(6px) saturate(.9); }
+.dialog[open]::backdrop { animation: dim .35s var(--ease) both; }
+@keyframes dim { from { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* ---------------------------------------------------------------- Sign-in: the orbit as a living field */
+
+.signin-brand { position: relative; isolation: isolate; overflow: hidden; }
+.signin-brand.orbital-field {
+  --field-light: #1b4532;
+  --field-deep: #030b08;
+  background:
+    radial-gradient(70% 55% at 22% 26%, rgb(199 239 89 / .14), transparent 70%),
+    radial-gradient(ellipse farthest-side at 75% 0%, var(--field-light), transparent),
+    linear-gradient(160deg, #0e2a1f, var(--field-deep) 70%);
+}
+.signin-brand.orbital-field::before { opacity: .45; }
+.signin-brand > .orbit { filter: drop-shadow(0 0 40px rgb(199 239 89 / .35)) drop-shadow(0 20px 40px rgb(0 0 0 / .5)); }
+.signin-brand > canvas, .signin-brand > .orbit-scene { position: absolute !important; inset: 0; z-index: -1; }
+.signin-motto {
+  background: linear-gradient(100deg, #f7f1df 0%, #f7f1df 22%, #d2f48b 42%, #a1edbb 58%, #f7f1df 78%) 30% 0 / 180% 100% text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: motto-light 9s var(--ease) infinite alternate;
+}
+@keyframes motto-light { from { background-position: 0 0; } to { background-position: 100% 0; } }
+.signin-main { position: relative; isolation: isolate; }
+.signin-main::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(60% 50% at 50% 42%, color-mix(in srgb, var(--barya-citron) 10%, transparent), transparent 70%), var(--grain);
+  opacity: .8;
+}
+.signin-panel {
+  padding: 32px;
+  border: 1px solid var(--edge);
+  border-radius: 24px;
+  background: var(--chrome-strong);
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+  backdrop-filter: blur(24px) saturate(1.5);
+  box-shadow: var(--lift-3), inset 0 1px 0 var(--lit);
+  animation: materialize .7s var(--settle) .1s both;
+}
+
+/* ---------------------------------------------------------------- Scroll-linked depth */
+
+/* As the page scrolls, the field lines rise and the hero orbits sink and turn, so the planes separate. */
+@supports (animation-timeline: scroll()) {
+  .ambient::before { animation: field-rise linear both; animation-timeline: scroll(root block); animation-range: 0 900px; }
+  .hero-orbit { animation: orbit-sink linear both; animation-timeline: scroll(root block); animation-range: 0 520px; }
+}
+@keyframes field-rise { to { transform: translateY(-14vh); } }
+@keyframes orbit-sink { to { transform: translateY(56px) rotate(-5deg); } }
+
+/* ---------------------------------------------------------------- Accessibility */
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient span, .ambient::before, .hero-orbit, .instrument-main.orbital-field > .aurora, .signin-motto { animation: none; }
+  .view > *, .today > *, .today-deck > *, .today-log > *, .money > *, .flight-deck > *,
+  .dialog[open], .dialog[open]::backdrop, .popover:popover-open, .signin-panel, .series-reveal { animation: none; }
+  .hero-orbit .satellite { display: none; }
+  .button-primary::after { display: none; }
+  .account-strip li { transform: none !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .rail, .topbar, .popover, .dialog, .signin-panel { background: var(--barya-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .ambient { display: none; }
+}
+@media (prefers-contrast: more) {
+  .ambient, .grain, .aurora, .hero-orbit { display: none; }
+  .pane, .rail, .topbar, .dialog, .signin-panel, .account-strip li { border: 1px solid var(--barya-text); }
+  .signin-motto { color: #f7f1df; background: none; }
+}
+@media (max-width: 767px) {
+  .ambient span { width: 110vmax; height: 110vmax; }
+  .rail-pill { inset: 4px 6px; }
+  .signin-panel { padding: 24px 20px; }
+}

@@ -17,3 +17,18 @@ export function Wordmark({ height = 20 }: { height?: number }) {
     <path fill="currentColor" fillRule="evenodd" d="M0 20H15V49C20 44 27 41 35 41C50 41 61 53 61 69C61 86 50 98 35 98C27 98 20 95 15 90V96H0ZM15 69C15 78 21 84 30 84C39 84 46 78 46 69C46 60 39 55 30 55C21 55 15 60 15 69Z M94 41C102 41 109 44 114 49V43H129V96H114V90C109 95 102 98 94 98C79 98 68 86 68 69C68 53 79 41 94 41ZM83 69C83 78 89 84 98 84C107 84 114 78 114 69C114 60 107 55 98 55C89 55 83 60 83 69Z M140 43H155V52C159 45 166 41 178 42V57C166 56 155 60 155 74V96H140Z M182 43H198L211 75L224 43H240L217 98C211 113 204 121 187 121V107C195 107 200 104 204 94Z M270 41C278 41 285 44 290 49V43H305V96H290V90C285 95 278 98 270 98C255 98 244 86 244 69C244 53 255 41 270 41ZM259 69C259 78 265 84 274 84C283 84 290 78 290 69C290 60 283 55 274 55C265 55 259 60 259 69Z"/>
   </svg>;
 }
+
+/**
+ * An orbit traced behind a hero figure, with one satellite travelling it (about half a minute per lap).
+ * Decorative: hidden from assistive technology; Reduce Motion hides the satellite (depth.css).
+ */
+export function OrbitTrace({ className = "hero-orbit" }: { className?: string }) {
+  const lap = "M40 150A330 110 0 1 1 700 150A330 110 0 1 1 40 150";
+  return <svg className={className} viewBox="0 0 740 300" aria-hidden="true" focusable="false">
+    <g transform="rotate(-10 370 150)">
+      <ellipse cx="370" cy="150" rx="330" ry="110" />
+      <ellipse cx="370" cy="150" rx="246" ry="76" />
+      <circle className="satellite" r="3.4"><animateMotion dur="28s" repeatCount="indefinite" path={lap} /></circle>
+    </g>
+  </svg>;
+}

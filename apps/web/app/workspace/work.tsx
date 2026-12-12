@@ -163,6 +163,7 @@ function PayPeriod({ pay, shifts, salary }: { pay: Paycheck; shifts: Shift[]; sa
   const deductions = cents(pay.gross) - cents(pay.net);
   const total = pay.regularMinutes + pay.overtimeMinutes;
   return <section className="pane period" aria-labelledby="period-heading">
+    <span className="grain" aria-hidden="true" />
     <header className="pane-head"><h2 id="period-heading">Pay period</h2>
       <InstrumentLabel>{dateLabel(pay.periodStart, true)} – {dateLabel(pay.periodEnd, true)} · paid {dateLabel(pay.payDate, true)}</InstrumentLabel></header>
     <div className="period-body">

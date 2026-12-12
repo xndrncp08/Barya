@@ -224,7 +224,8 @@ struct Dashboard: View {
                 Figure(available.cents, code: selectedCurrency.rawValue, scale: .instrument,
                        tone: available.cents < 0 ? BaryaTokens.negative : BaryaTokens.text)
                     .contentTransition(reduceMotion ? .identity : .numericText(value: Double(available.cents)))
-                    .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: available.cents)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.6, bounce: 0), value: available.cents)
+                    .shadow(color: BaryaTokens.accent.opacity(0.32), radius: 24)
                     .accessibilityIdentifier("available-before-payday")
                 Text(horizon(available, forecast)).font(.subheadline).foregroundStyle(instrumentDetail)
                 change(available, forecast)

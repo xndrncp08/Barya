@@ -1,11 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Circle, Eye, EyeOff, Info, MailCheck } from "lucide-react";
 import { ApiError, api, type User } from "@/lib/model";
 import { emailProblem, passwordChecks, passwordProblem, passwordRules } from "@/lib/auth";
 import { OrbitMark, Wordmark } from "../ui/orbit";
+
+// The living orbit field loads only on the sign-in screen, after the form is usable.
+const OrbitScene = dynamic(() => import("../ui/orbit-scene"), { ssr: false });
 
 type Mode = "signin" | "signup" | "forgot" | "sent" | "code";
 type Sent = { email: string; kind: "signup" | "recovery" };
@@ -47,6 +51,7 @@ export function SignIn({ sampleAvailable, signedIn, expired, logoutNotice, codeR
 
   return <main className="signin">
     <div className="signin-brand orbital-field" aria-hidden="true">
+      <OrbitScene anchor=".signin-brand > .orbit" /><span className="grain" />
       <OrbitMark size={220} reveal />
       <p className="signin-motto">Money meets time.</p>
       <p className="signin-brand-note">Your accounts, the hours you work and the cash ahead, on one instrument.</p>

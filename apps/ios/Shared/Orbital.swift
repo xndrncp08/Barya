@@ -128,27 +128,55 @@ struct UnitTag: View {
     }
 }
 
-/// The raised surface used for Today’s separate reading groups.
+/// The raised surface used for Today’s separate reading groups: a lit top edge and layered shadow lift it
+/// off the workspace light; `illuminated` uses the hero enamel instead.
 struct Pane<Content: View>: View {
     var spacing: CGFloat = 12
     var illuminated = false
     @ViewBuilder let content: Content
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let dark = scheme == .dark
         VStack(alignment: .leading, spacing: spacing) { content }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 if illuminated {
                     OrbitalField().clipShape(.rect(cornerRadius: 24))
-                        .shadow(color: .black.opacity(0.16), radius: 15, y: 5)
+                        .shadow(color: .black.opacity(0.22), radius: 22, y: 12)
+                        .shadow(color: BaryaTokens.forest.opacity(0.35), radius: 4, y: 2)
                 } else {
-                    RoundedRectangle(cornerRadius: 18).fill(BaryaTokens.surface)
-                        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(BaryaTokens.border.opacity(0.68)) }
-                        .shadow(color: .black.opacity(0.05), radius: 7, y: 5)
+                    RoundedRectangle(cornerRadius: 20).fill(BaryaTokens.surface)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 20)
+                                .fill(LinearGradient(colors: [.white.opacity(dark ? 0.05 : 0), .clear], startPoint: .top, endPoint: .center))
+                        }
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 20)
+                                .strokeBorder(LinearGradient(colors: [.white.opacity(dark ? 0.14 : 0.95), BaryaTokens.border.opacity(0.55)],
+                                                             startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                        }
+                        .shadow(color: .black.opacity(dark ? 0.3 : 0.04), radius: 1.5, y: 1)
+                        .shadow(color: .black.opacity(dark ? 0.42 : 0.09), radius: 18, y: 12)
                 }
             }
     }
+}
+
+/// Each workspace's ambient light: Home is first light over the forest, Money cool jade, Work copper, Future deep space.
+struct OrbitalLight: Equatable {
+    let primary: Color
+    let secondary: Color
+
+    static let home = OrbitalLight(primary: Color(red: 0.78, green: 0.94, blue: 0.35), secondary: Color(red: 0.12, green: 0.48, blue: 0.32))
+    static let money = OrbitalLight(primary: Color(red: 0.37, green: 0.83, blue: 0.63), secondary: Color(red: 0.13, green: 0.5, blue: 0.54))
+    static let work = OrbitalLight(primary: Color(red: 0.91, green: 0.66, blue: 0.4), secondary: Color(red: 0.71, green: 0.45, blue: 0.25))
+    static let future = OrbitalLight(primary: Color(red: 0.56, green: 0.72, blue: 1.0), secondary: Color(red: 0.48, green: 0.36, blue: 1.0))
+}
+
+extension EnvironmentValues {
+    @Entry var orbitalLight: OrbitalLight = .home
 }
 
 extension View {
@@ -164,19 +192,54 @@ extension View {
 }
 
 
-/// Quiet lighting for scrolling content, with an adaptive base and a tint specific to the workspace.
+/// Ambient lighting behind scrolling content, in the workspace's own light. On iOS 18 it is a mesh gradient whose
+/// control points drift slowly; Reduce Motion holds it still. `tint` overrides the workspace light.
 struct OrbitalCanvas: View {
-    var tint = BaryaTokens.positive
+    var tint: Color? = nil
+    @Environment(\.orbitalLight) private var light
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        RadialGradient(colors: [tint.opacity(0.14), BaryaTokens.canvas], center: .topTrailing, startRadius: 0, endRadius: 390)
-            .ignoresSafeArea()
-            .accessibilityHidden(true)
+        let primary = tint ?? light.primary, secondary = light.secondary
+        let strength = scheme == .dark ? 1.0 : 0.75
+        ZStack {
+            BaryaTokens.canvas
+            if #available(iOS 18.0, *) {
+                TimelineView(.animation(minimumInterval: 1.0 / 20, paused: reduceMotion)) { timeline in
+                    let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
+                    MeshGradient(width: 3, height: 3, points: Self.points(at: t), colors: [
+                        .clear, primary.opacity(0.16 * strength), primary.opacity(0.32 * strength),
+                        .clear, .clear, secondary.opacity(0.1 * strength),
+                        secondary.opacity(0.22 * strength), .clear, .clear,
+                    ])
+                }
+            } else {
+                RadialGradient(colors: [primary.opacity(0.24 * strength), .clear], center: .topTrailing, startRadius: 0, endRadius: 420)
+                RadialGradient(colors: [secondary.opacity(0.18 * strength), .clear], center: .bottomLeading, startRadius: 0, endRadius: 460)
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+
+    /// Corners stay fixed; the edge midpoints and centre wander on slow, unrelated periods.
+    static func points(at t: Double) -> [SIMD2<Float>] {
+        func wave(_ period: Double, _ amount: Double) -> Float { Float(sin(t * 2 * .pi / period) * amount) }
+        return [
+            [0, 0], [0.5 + wave(47, 0.12), 0], [1, 0],
+            [0, 0.5 + wave(53, 0.1)], [0.5 + wave(61, 0.1), 0.5 + wave(43, 0.08)], [1, 0.5 + wave(57, 0.1)],
+            [0, 1], [0.5 + wave(51, 0.12), 1], [1, 1],
+        ]
     }
 }
 
-/// The same forest enamel and etched curves used on the web's balance and account gate.
+/// The same forest enamel and etched curves used on the web's balance and account gate, with the planet's lit
+/// horizon below the figures and a satellite tracing an orbit (still under Reduce Motion).
 struct OrbitalField: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let limb = Color(red: 0.9, green: 1, blue: 0.67)
+
     var body: some View {
         ZStack {
             LinearGradient(colors: [BaryaTokens.forest, BaryaTokens.obsidian], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -191,6 +254,26 @@ struct OrbitalField: View {
                 }
             }
             .mask { LinearGradient(colors: [.white, .clear], startPoint: .topTrailing, endPoint: .bottomLeading) }
+            GeometryReader { proxy in
+                let size = proxy.size
+                let horizon = CGRect(x: size.width * 0.38 - size.width * 0.95, y: size.height * 0.86, width: size.width * 1.9, height: size.height * 1.1)
+                Ellipse().fill(RadialGradient(colors: [BaryaTokens.accent.opacity(0.3), .clear], center: .top, startRadius: 0, endRadius: size.height * 0.7))
+                    .frame(width: horizon.width, height: horizon.height).position(x: horizon.midX, y: horizon.midY)
+                Ellipse().stroke(LinearGradient(colors: [.clear, limb.opacity(0.75), .clear], startPoint: .leading, endPoint: .trailing), lineWidth: 1.2)
+                    .frame(width: horizon.width, height: horizon.height).position(x: horizon.midX, y: horizon.midY)
+                    .shadow(color: BaryaTokens.accent.opacity(0.7), radius: 8)
+            }
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { timeline in
+                Canvas { context, size in
+                    let orbit = CGRect(x: size.width * 0.28, y: size.height * 0.06, width: size.width * 0.86, height: size.height * 0.5)
+                    context.stroke(Path(ellipseIn: orbit), with: .color(.white.opacity(0.2)), lineWidth: 1)
+                    guard !reduceMotion else { return }
+                    let angle = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 28) / 28 * 2 * .pi
+                    let point = CGPoint(x: orbit.midX + cos(angle) * orbit.width / 2, y: orbit.midY + sin(angle) * orbit.height / 2)
+                    context.addFilter(.shadow(color: BaryaTokens.accent, radius: 7))
+                    context.fill(Path(ellipseIn: CGRect(x: point.x - 3, y: point.y - 3, width: 6, height: 6)), with: .color(limb))
+                }
+            }
         }
         .accessibilityHidden(true)
     }
