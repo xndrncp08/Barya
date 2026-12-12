@@ -67,24 +67,38 @@ func (s walletStore) flightPlan(ctx context.Context, userID, day string) (flight
 		return flightPlan{}, err
 	}
 	defer tx.Rollback(ctx)
-	req := forecastRequest{Currency: "CAD", AnchorDate: day, Days: 90}
-	in, err := loadForecast(ctx, tx, userID, req, version)
+	base, err := readProjection(ctx, tx, userID, day, version)
 	if err != nil {
 		return flightPlan{}, err
 	}
+	return makeFlightPlan(base.forecast, base.inputs.credit, base.inputs.plans.Goals, base.pools, findings), tx.Commit(ctx)
+}
+
+type projectionBase struct {
+	inputs   forecastInputs
+	forecast forecastResult
+	pools    map[string]int64
+}
+
+func readProjection(ctx context.Context, tx pgx.Tx, userID, day string, version int64) (projectionBase, error) {
+	req := forecastRequest{Currency: "CAD", AnchorDate: day, Days: 90}
+	in, err := loadForecast(ctx, tx, userID, req, version)
+	if err != nil {
+		return projectionBase{}, err
+	}
 	forecast, err := projectForecast(in, req, version, nil)
 	if err != nil {
-		return flightPlan{}, err
+		return projectionBase{}, err
 	}
 	var pools map[string]int64
 	if slices.ContainsFunc(in.plans.Goals, func(g savingsGoal) bool { return g.Envelope != "" }) {
 		state, err := readAutopilot(ctx, tx, userID, version)
 		if err != nil {
-			return flightPlan{}, err
+			return projectionBase{}, err
 		}
 		pools = goalEnvelopeBalances(state, in.plans.Goals)
 	}
-	return makeFlightPlan(forecast, in.credit, in.plans.Goals, pools, findings), tx.Commit(ctx)
+	return projectionBase{in, forecast, pools}, nil
 }
 
 func makeFlightPlan(f forecastResult, credit int64, goals []savingsGoal, pools map[string]int64, findings []finding) flightPlan {

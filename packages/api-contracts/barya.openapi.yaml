@@ -521,6 +521,28 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/DecisionResult'}
         default: {$ref: '#/components/responses/ApiError'}
+  /v1/black-box:
+    post:
+      operationId: blackBox
+      description: Read-only replay of up to eight revisions after fromVersion through toVersion at a common 90-day CAD forecast anchor. Ledger postings retain their currency.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [anchorDate, fromVersion, toVersion]
+              properties:
+                anchorDate: {type: string, format: date}
+                fromVersion: {type: integer, minimum: 0}
+                toVersion: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: Chronological changes at a single wallet snapshot
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Recording'}
+        default: {$ref: '#/components/responses/ApiError'}
   /v1/flight-plan:
     post:
       operationId: flightPlan
@@ -1270,6 +1292,45 @@ components:
               label: {type: string}
         status: {type: string, enum: [open, dismissed, snoozed, resolved]}
         snoozedUntil: {type: string, format: date}
+    RecorderImpact:
+      type: object
+      required: [label, basis, currency, before, after, change, detail]
+      properties:
+        label: {type: string}
+        basis: {type: string, enum: [confirmed, planned, estimated]}
+        currency: {$ref: '#/components/schemas/Currency'}
+        before: {$ref: '#/components/schemas/Amount'}
+        after: {$ref: '#/components/schemas/Amount'}
+        change: {$ref: '#/components/schemas/Amount'}
+        detail: {type: string}
+        sourceId: {type: string}
+    Recording:
+      type: object
+      required: [walletVersion, anchorDate, calculationVersion, sources, events]
+      properties:
+        walletVersion: {type: integer}
+        anchorDate: {type: string, format: date}
+        calculationVersion: {type: string}
+        sources: {type: array, items: {type: string}}
+        events:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            type: object
+            required: [id, version, submittedAt, kind, title, basis, explanation, forecast, impacts, records, path]
+            properties:
+              id: {type: string, format: uuid}
+              version: {type: integer}
+              submittedAt: {type: string, format: date-time}
+              kind: {type: string}
+              title: {type: string}
+              basis: {type: string, enum: [confirmed, planned, hypothetical]}
+              explanation: {type: string}
+              forecast: {$ref: '#/components/schemas/RecorderImpact'}
+              impacts: {type: array, items: {$ref: '#/components/schemas/RecorderImpact'}}
+              records: {type: array, items: {type: string}}
+              path: {type: array, items: {$ref: '#/components/schemas/GravityID'}}
     FlightPlan:
       type: object
       required: [walletVersion, anchorDate, calculationVersion, sources, points, milestones]
