@@ -41,12 +41,12 @@ The staging Blueprint `render.yaml` builds `services/api/Dockerfile` with manual
 
 | Variable | Purpose |
 | --- | --- |
-| `DATABASE_URL` | Runtime login with TLS (`sslmode=verify-full`) |
+| `DATABASE_URL` | Runtime login through the Supabase session pooler (`aws-…pooler.supabase.com:5432`, user `barya_runtime.<project ref>`), because the direct database host is IPv6-only and Render has no IPv6 egress. Use `sslmode=verify-full&sslrootcert=/etc/secrets/supabase-ca.crt`, with Supabase's root CA (`prod-ca-2021.crt`, SHA-256 `80:70:25:AD:…:CA:FA`) as a Render secret file; the pooler's chain does not end at a public root |
 | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Auth endpoints and the public API key |
 | `SUPABASE_SECRET_KEY` | Used only for token grants carrying `Sb-Forwarded-For` |
 | `BARYA_PROXY_SECRET` | At least 32 random characters, shared with Vercel; signs the visitor address the web proxy forwards |
-| `BARYA_TRUSTED_PROXY_HOPS` | Leave unset (0) for Render unless the ingress chain and the source networks for its proxies are both verified. With 0, requests the iOS app sends straight to Render share the address of Render's proxy, so per-address sign-in limits apply to all iOS clients together; requests through the web proxy carry the signed visitor address |
-| `BARYA_TRUSTED_PROXY_CIDRS` | With a nonzero hop count, supply comma-separated CIDRs dedicated to trusted ingress. The TCP peer and each intervening proxy must belong to these networks |
+| `BARYA_TRUSTED_PROXY_HOPS` | `3` on Render, verified on staging (2026-12-12). Every request reaches the app from a proxy on `::1`, and `X-Forwarded-For` ends with `<client>, <Cloudflare edge>, <Render 10.x balancer>`. A client's own header stays to the left and is ignored. With `0`, every direct client would share the `::1` address and one sign-in budget |
+| `BARYA_TRUSTED_PROXY_CIDRS` | With a nonzero hop count, supply comma-separated CIDRs dedicated to trusted ingress. The TCP peer and each intervening proxy must belong to these networks. On Render: `::1/128`, `10.0.0.0/8` and Cloudflare's published ranges (see `render.yaml`). If a hop falls outside them, the API falls back to the peer address, so a stale list fails safe |
 | `BARYA_SESSION_CHECK` | `supabase`: reject signed-out sessions immediately (fails closed) |
 | `BARYA_LOG_LEVEL` | `info` (default) or `debug` |
 

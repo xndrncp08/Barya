@@ -62,6 +62,30 @@ Barya connects work, pay, cash, plans and decisions in one versioned model. Shif
 - **Verification.** Type checking, lint, 36 web unit tests, the production build and the local PostgreSQL and Go race suite passed. The Chromium suite covered offline replay, sign-out and the forecast. A separate design tour captured ten views and Settings at desktop and phone widths in both appearances and passed axe and overflow checks. WebKit passed the chart-scrubbing and workspace axe checks.
 - **iOS.** All 75 unit tests passed. The simulator tours covered light and dark on iPhone 18 Pro and accessibility-extra-large text on iPhone 17e. The forecast drag test selected a new day and inspected a statement without posting changes. Xcode's visual audit still flags contrast, text clipping and Dynamic Type on some elements. The before and after captures and audit attachments are in `.barya-local/orbital-overhaul/` on the development machine.
 - **Scope.** The changes are client presentation and tests. Ledger, payroll, authentication and sync contracts carry over from the current staging baseline. The mail and authenticator journeys require the Supabase fixture and were skipped in the local demo regression run.
+## Hosted staging (2026-12-12)
+
+Staging runs on free plans. Web: https://barya-staging.vercel.app. API: https://barya-api-staging.onrender.com. Supabase project `krkrrfwyklyardzysbwz`. Identifiers, the verification table and the manual steps are in [STAGING.md](STAGING.md). Total cost: $0.
+
+- **Database:**
+  - Seven migrations applied as `postgres`; each applied text matches its file (MD5 on the server).
+  - `applied.sha256` now lists them, so they are immutable.
+  - The runtime login was created from a SCRAM verifier, so its password never left this Mac.
+- **Connection:** the direct database host is IPv6-only, so Render connects through the session pooler with `verify-full` against Supabase's root CA. The CA was checked against the published file.
+- **Forwarded addresses:** Render delivers requests from `::1` with `X-Forwarded-For: <client>, <Cloudflare edge>, <Render balancer>`. With the default hop count of 0, every direct (iOS) client shared one sign-in budget. Staging now trusts 3 hops through `::1`, Render's `10/8` and Cloudflare's ranges. A forged header cannot move the limit (`401 ×5, 429`).
+- **Cold start:** 13.1 s after 17 idle minutes, beyond the iOS 12 s and proxy 8 s timeouts. Both sign-in screens now send one long-timeout health request as they open.
+- **Two-step verification:** verifying a factor makes Supabase end the account's lower-assurance sessions, so an open browser session is signed out rather than only stepped down.
+- **Verified on staging:**
+  - readiness
+  - read-only checks: CORS, proxy origin, headers and HSTS
+  - smoke test: ES256 sign-in, two-way sync between the web proxy and the direct API, tenant isolation, two-step enforcement on both paths, sign-out and sign-out everywhere
+  - rate limits on both paths
+  - the iOS simulator build against the hosted HTTPS API, showing a web-created account
+  - the disposable test users and their synthetic data were deleted afterwards; staging holds no accounts
+- **Not done:**
+  - **Auth dashboard settings** (STAGING.md manual steps): Site URL and redirects, branded templates and notifications, the 15-character minimum, the secret key and IP forwarding.
+  - **Email:** custom SMTP. The default sender reaches team members only.
+  - **Hardware and owner checks:** a physical iPhone, and real email to the owner.
+- **Shared working tree:** commit `62ef5ea` also captured eight files of another editor's uncommitted web and iOS design work (`Dashboard.swift`, `Orbital.swift`, `globals.css`, `chart.tsx`, `future.tsx`, `money.tsx`, `today.tsx` and `workspace.tsx`, changed between 20:00 and 20:05). It was pushed and is deployed on staging. Later work happened in an isolated worktree.
 
 ## Staging preparation (2026-12-11)
 
