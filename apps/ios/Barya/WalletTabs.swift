@@ -128,14 +128,17 @@ struct SyncStatus: View {
 
     var body: some View {
         Button(action: action) {
-            Label(label.text, systemImage: label.icon).font(.subheadline.weight(.semibold))
-                .foregroundStyle(label.color)
-                .fixedSize()
-                .padding(.vertical, 10).frame(minWidth: 44, minHeight: 44)
-                // A plain button only hits drawn pixels; the shape makes the whole 44-point frame tappable.
-                .contentShape(Rectangle())
+            HStack(spacing: 6) {
+                Image(systemName: label.icon).accessibilityHidden(true)
+                Text(label.text)
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(label.color)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label.text)
         .accessibilityHint("Open synchronization details")
     }
 }
@@ -150,8 +153,18 @@ struct SettingsView: View {
 
     var body: some View {
         List {
-            Section("Account") {
-                LabeledContent("Signed in as", value: store.demo ? "Local demo" : store.session?.user.email ?? "Barya user")
+            Section {
+                Pane(spacing: 8) {
+                    Label("Account", systemImage: "person.crop.circle")
+                        .font(.title3.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    Text(store.demo ? "Local demo" : store.session?.user.email ?? "Barya user")
+                        .foregroundStyle(BaryaTokens.muted)
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+            Section("Access") {
                 if store.connection == .expired && !store.demo {
                     Button("Sign in again") { showReauth = true }
                 }
@@ -187,8 +200,7 @@ struct SettingsView: View {
                     .font(.subheadline)
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(BaryaTokens.canvas)
+        .orbitalList()
         .navigationTitle("Settings")
         .onChange(of: hideAmounts) { _, _ in
             LiveSessionController.shared.privacyChanged()

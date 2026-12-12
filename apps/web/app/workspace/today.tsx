@@ -20,12 +20,12 @@ type Go = (destination: "inbox" | "future" | "work" | "wallet") => void;
 type Drill = { kind: "payday" | "cash" | "changes" | "bills" | "in" | "out" | "net" } | { kind: "event"; event: ForecastEvent };
 const hoursLabel = (minutes: number) => `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}m` : ""}`;
 
-export function Today({ wallet, currency, forecast, forecastNote, inbox, queue, go, chooseEntry, acknowledge, reconcile, addAccount }: {
-  wallet: Wallet; currency: Currency; forecast?: Forecast; forecastNote: string; inbox?: Inbox; queue: Pending[]; go: Go;
+export function Today({ wallet, currency, forecast, forecastNote, forecastPending, inbox, queue, go, chooseEntry, acknowledge, reconcile, addAccount }: {
+  wallet: Wallet; currency: Currency; forecast?: Forecast; forecastNote: string; forecastPending: boolean; inbox?: Inbox; queue: Pending[]; go: Go;
   chooseEntry: (entry: Entry) => void; acknowledge: () => void; reconcile: (account: Account) => void; addAccount: () => void;
 }) {
   if (!wallet.accounts.length) return <div className="today"><Setup wallet={wallet} go={go} addAccount={addAccount} /></div>;
-  return <Overview wallet={wallet} currency={currency} forecast={forecast} forecastNote={forecastNote} inbox={inbox} queue={queue} go={go}
+  return <Overview wallet={wallet} currency={currency} forecast={forecast} forecastNote={forecastNote} forecastPending={forecastPending} inbox={inbox} queue={queue} go={go}
     chooseEntry={chooseEntry} acknowledge={acknowledge} reconcile={reconcile} />;
 }
 
@@ -48,8 +48,8 @@ function Setup({ wallet, go, addAccount }: { wallet: Wallet; go: Go; addAccount:
   </section>;
 }
 
-function Overview({ wallet, currency, forecast, forecastNote, inbox, queue, go, chooseEntry, acknowledge, reconcile }: {
-  wallet: Wallet; currency: Currency; forecast?: Forecast; forecastNote: string; inbox?: Inbox; queue: Pending[]; go: Go;
+function Overview({ wallet, currency, forecast, forecastNote, forecastPending, inbox, queue, go, chooseEntry, acknowledge, reconcile }: {
+  wallet: Wallet; currency: Currency; forecast?: Forecast; forecastNote: string; forecastPending: boolean; inbox?: Inbox; queue: Pending[]; go: Go;
   chooseEntry: (entry: Entry) => void; acknowledge: () => void; reconcile: (account: Account) => void;
 }) {
   const [drill, setDrill] = useState<Drill>();
@@ -95,8 +95,16 @@ function Overview({ wallet, currency, forecast, forecastNote, inbox, queue, go, 
               <Figure value={changed!} currency={currency} signed tone="auto" /><span className="inst">{comparison.causes.length} {comparison.causes.length === 1 ? "change" : "changes"}</span></button> : <span className="inst">No change</span> },
             { key: "source", label: "Source", value: <Provenance items={[["Ledger version", <span key="v" className="mono">v{forecast!.walletVersion}</span>], ["Calculation", <span key="c" className="mono">{forecast!.calculationVersion}</span>], ["Anchor", dayLabel(forecast!.anchorDate)]]} label={`Ledger v${forecast!.walletVersion}`} /> },
           ]} />
-          <p className="lead-method">Method: the lowest projected balance from today through {window.payday ? "payday, counting bills due that day before the pay arrives" : "the forecast horizon"}. Posted cash, planned bills and estimated pay; spending you haven’t recorded isn’t included.</p>
-        </> : <p className="instrument-sentence" role="status">{forecastNote}</p>}
+          <details className="lead-method">
+            <summary>How this is calculated</summary>
+            <p>Barya takes the lowest projected balance from today through {window.payday ? "payday, counting bills due that day before the pay arrives" : "the forecast horizon"}. It includes posted cash, planned bills and estimated pay. Enter spending in the ledger to include it.</p>
+          </details>
+        </> : <div className={forecastPending ? "forecast-loading" : undefined}>
+          <p className="instrument-sentence" role="status">{forecastNote}</p>
+          {forecastPending && <div aria-hidden="true" className="forecast-skeleton">
+            <span /><span /><span />
+          </div>}
+        </div>}
       </div>
       <dl className="instrument-side">
         <div><dt>{lowIsCash ? "Low point" : "Cash today"}</dt><dd><button className="readout-button" onClick={() => setDrill({ kind: lowIsCash ? "payday" : "cash" })}>

@@ -360,6 +360,7 @@ struct SignInView: View {
 
 /// A labelled field with room for an accessory and an inline error read after the label.
 struct AuthField<Content: View, Accessory: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let title: String
     let error: String?
     let accessory: Accessory
@@ -373,17 +374,20 @@ struct AuthField<Content: View, Accessory: View>: View {
     }
 
     var body: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
+            layout {
                 Text(title).font(.subheadline.weight(.medium))
-                Spacer()
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
                 accessory
             }
             content
                 .padding(.horizontal, 12)
                 .frame(minHeight: 48)
-                .background(BaryaTokens.surface, in: RoundedRectangle(cornerRadius: 4))
-                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(error == nil ? BaryaTokens.border : BaryaTokens.negative))
+                .background(BaryaTokens.canvas, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(error == nil ? BaryaTokens.border : BaryaTokens.negative))
             if let error {
                 Text(error).font(.footnote).foregroundStyle(BaryaTokens.negative)
             }

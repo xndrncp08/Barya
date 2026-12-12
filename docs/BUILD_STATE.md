@@ -20,6 +20,14 @@ Barya connects work, pay, cash, plans and decisions in one versioned model. Shif
 
 [Feature parity](FEATURE_PARITY.md) maps each capability to its clients and checks.
 
+## Orbital visual overhaul (2026-12-11)
+
+- **Web and iOS.** The existing Orbit mark sits on forest surfaces with fine orbital curves. Today leads with the payday balance, Money with account position, Work with its pay-period track, Future with the projection, and Settings with account and privacy controls. The account gate, first-run wallet and forecast loading use the same surfaces.
+- **Motion and charts.** Web charts draw their range, fill the primary series and show exact tooltip values with keyboard, pointer or touch input. iOS adds Swift Charts fills, a selected-day callout and selection feedback. Figure animation uses the existing amounts. Both appearances respect Reduce Motion.
+- **Verification.** Type checking, lint, 36 web unit tests, the production build and the local PostgreSQL and Go race suite passed. The Chromium suite covered offline replay, sign-out and the forecast. A separate design tour captured ten views and Settings at desktop and phone widths in both appearances and passed axe and overflow checks. WebKit passed the chart-scrubbing and workspace axe checks.
+- **iOS.** All 75 unit tests passed. The simulator tours covered light and dark on iPhone 18 Pro and accessibility-extra-large text on iPhone 17e. The forecast drag test selected a new day and inspected a statement without posting changes. Xcode's visual audit still flags contrast, text clipping and Dynamic Type on some elements. The before and after captures and audit attachments are in `.barya-local/orbital-overhaul/` on the development machine.
+- **Scope.** The changes are client presentation and tests. Ledger, payroll, authentication and sync contracts carry over from the current staging baseline. The mail and authenticator journeys require the Supabase fixture and were skipped in the local demo regression run.
+
 ## Staging preparation (2026-12-11)
 
 Nothing hosted exists for Barya yet; the read-only inventory and the ordered checklist are in [STAGING.md](STAGING.md). Nothing was created, deployed or migrated.

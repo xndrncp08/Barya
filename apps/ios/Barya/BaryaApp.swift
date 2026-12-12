@@ -143,17 +143,27 @@ struct AccountGate<Content: View>: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                OrbitLockup().padding(.bottom, 26)
-                Text(title).font(.largeTitle.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                if !detail.isEmpty { Text(detail).foregroundStyle(BaryaTokens.muted) }
-                content.padding(.top, 18)
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 14) {
+                    OrbitLockup()
+                    Text(title).font(.largeTitle.weight(.semibold)).tracking(-1.2)
+                        .accessibilityAddTraits(.isHeader)
+                    if !detail.isEmpty {
+                        Text(detail).foregroundStyle(BaryaTokens.muted)
+                    }
+                }
+                .padding(22)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(BaryaTokens.text)
+                .environment(\.colorScheme, .dark)
+                .background { OrbitalField().clipShape(.rect(cornerRadius: 24)) }
+                Pane { content }
             }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 40)
+            .padding(16)
             .frame(maxWidth: 480, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+        .background(OrbitalCanvas())
         .scrollBounceBehavior(.basedOnSize)
         .foregroundStyle(BaryaTokens.text)
     }
@@ -162,28 +172,34 @@ struct AccountGate<Content: View>: View {
 /// The view's primary action: the one citron fill on screen.
 struct PrimaryAction: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.headline)
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .frame(maxWidth: .infinity, minHeight: 48)
             .padding(.horizontal, 14)
             .foregroundStyle(BaryaTokens.onAccent)
-            .background(BaryaTokens.accent, in: RoundedRectangle(cornerRadius: 4))
-            .opacity(enabled ? (configuration.isPressed ? 0.80 : 1) : 0.48)
+            .background(BaryaTokens.accent, in: .rect(cornerRadius: 12))
+            .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.48)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.22, extraBounce: 0.04), value: configuration.isPressed)
     }
 }
 
 /// A secondary action: outlined on the surface, never filled.
 struct SecondaryAction: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.headline)
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .frame(maxWidth: .infinity, minHeight: 48)
             .padding(.horizontal, 14)
             .foregroundStyle(BaryaTokens.text)
-            .background(configuration.isPressed ? BaryaTokens.surfaceRaised : BaryaTokens.surface, in: RoundedRectangle(cornerRadius: 4))
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(BaryaTokens.border))
+            .background(configuration.isPressed ? BaryaTokens.surfaceRaised : BaryaTokens.surface, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(BaryaTokens.border))
             .opacity(enabled ? 1 : 0.48)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: configuration.isPressed)
     }
 }

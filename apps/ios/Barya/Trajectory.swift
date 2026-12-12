@@ -51,7 +51,7 @@ struct Trajectory: Equatable {
         }
     }
 
-    var all: [Point] { history + projection.dropFirst() }
+    var all: [Point] { history.isEmpty ? projection : history + projection.dropFirst() }
     var isEmpty: Bool { history.isEmpty && projection.isEmpty }
     var low: Point? { all.min { $0.cents < $1.cents } }
     var hasNegative: Bool { all.contains { $0.cents < 0 } }
@@ -85,19 +85,28 @@ struct TrajectoryChart: View {
     /// When bound, a drag scrubs a crosshair across days.
     var selection: Binding<Trajectory.Point?>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var revealed = false
 
     var body: some View {
-        Chart {
+        let selected = selection?.wrappedValue.flatMap { point in trajectory.all.first { $0.civil == point.civil } }
+        return Chart {
+            ForEach(trajectory.all) { point in
+                AreaMark(x: .value("Date", point.date, unit: .day), y: .value("Balance", point.cents))
+                    .foregroundStyle(LinearGradient(colors: [BaryaTokens.positive.opacity(0.24), .clear],
+                                                    startPoint: .top, endPoint: .bottom))
+                    .alignsMarkStylesWithPlotArea()
+                    .interpolationMethod(.linear)
+            }
             ForEach(trajectory.history) { point in
                 LineMark(x: .value("Date", point.date, unit: .day), y: .value("Balance", point.cents), series: .value("Series", "Recorded"))
-                    .foregroundStyle(BaryaTokens.text)
-                    .lineStyle(StrokeStyle(lineWidth: 1.5))
+                    .foregroundStyle(BaryaTokens.positive)
+                    .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
                     .interpolationMethod(.linear)
             }
             ForEach(trajectory.projection) { point in
                 LineMark(x: .value("Date", point.date, unit: .day), y: .value("Balance", point.cents), series: .value("Series", "Projected"))
-                    .foregroundStyle(BaryaTokens.chartProjection)
-                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                    .foregroundStyle(BaryaTokens.positive)
+                    .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round, dash: [4, 5]))
                     .interpolationMethod(.linear)
             }
             RuleMark(y: .value("Zero", 0))
@@ -114,10 +123,20 @@ struct TrajectoryChart: View {
                     .symbolSize(28)
                     .foregroundStyle(by: .value("Basis", mark.basis.title))
             }
-            if let selected = selection?.wrappedValue {
+            if let selected {
                 RuleMark(x: .value("Selected", selected.date, unit: .day)).foregroundStyle(BaryaTokens.focus).lineStyle(StrokeStyle(lineWidth: 1))
                 PointMark(x: .value("Selected", selected.date, unit: .day), y: .value("Balance", selected.cents))
                     .foregroundStyle(BaryaTokens.focus).symbolSize(60)
+                    .annotation(position: .top, spacing: 8, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(shortDay(selected.civil)).font(.caption2).foregroundStyle(BaryaTokens.muted)
+                            Figure(Int64(selected.cents), code: trajectory.code, scale: .caption)
+                        }
+                        .padding(.vertical, 5)
+                        .padding(.horizontal, 9)
+                        .background(.regularMaterial, in: .rect(cornerRadius: 8))
+                        .accessibilityHidden(true)
+                    }
             }
         }
         .chartSymbolScale(["Confirmed": .circle, "Estimated": .diamond, "Planned": .triangle])
@@ -132,6 +151,12 @@ struct TrajectoryChart: View {
                     .foregroundStyle(BaryaTokens.instrument)
             }
         }
+        .chartPlotStyle { plot in
+            plot.mask(alignment: .leading) {
+                Rectangle().scaleEffect(x: revealed || reduceMotion ? 1 : 0, y: 1, anchor: .leading)
+            }
+        }
+        .onAppear { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.32)) { revealed = true } }
         // The system selection gesture yields to vertical scrolling, so the list around the chart still scrolls.
         .modifier(Scrubbing(trajectory: trajectory, selection: selection))
         .frame(height: height)
@@ -141,6 +166,7 @@ struct TrajectoryChart: View {
         .accessibilityElement()
         .accessibilityLabel(trajectory.summary())
         .accessibilityChartDescriptor(TrajectoryDescriptor(trajectory: trajectory))
+        .accessibilityIdentifier("cash-trajectory")
     }
 }
 

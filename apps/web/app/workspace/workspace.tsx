@@ -130,7 +130,7 @@ function SessionGate({ sampleAvailable }: { sampleAvailable: boolean }) {
     client.setQueryData(sessionKey, null);
   }
 
-  if (session.isPending) return <main className="launch"><OrbitMark size={56} reveal /><p role="status" className="inst">Opening Barya…</p></main>;
+  if (session.isPending) return <main className="launch orbital-field"><OrbitMark size={56} reveal /><p role="status" className="inst">Opening Barya…</p></main>;
   if (!session.data || session.data.mfa === "required") return <SignIn sampleAvailable={sampleAvailable} signedIn={signedIn} expired={expired} logoutNotice={logoutNotice}
     codeRequired={session.data?.mfa === "required"} />;
   const current = session.data;
@@ -296,7 +296,7 @@ function Desk({ user, signOut, signInAgain, signedOutWith }: { user: User; signO
   const inboxCount = inbox.data ? attention(inbox.data, queue) : undefined;
   const openCommand = () => { setCommandFilter(""); setModal("command"); };
   const [securityOpen, setSecurityOpen] = useState(false);
-  const accountTrigger = <button type="button" className="icon-button account-trigger" popoverTarget="account-menu" aria-label="Account"><CircleUserRound size={20} strokeWidth={1.5} aria-hidden="true" /><span className="account-trigger-label">Settings</span></button>;
+  const accountTrigger = <button type="button" className="icon-button account-trigger" popoverTarget="account-menu" aria-label="Account"><CircleUserRound size={20} strokeWidth={1.5} aria-hidden="true" /><span className="account-trigger-label">Account</span></button>;
 
   return <div className="desk">
     <a className="skip-link" href="#content">Skip to content</a>
@@ -367,6 +367,7 @@ function Desk({ user, signOut, signInAgain, signedOutWith }: { user: User; signO
           {sync.isError && !authExpired ? <button className="button button-outline" onClick={() => void sync.refetch()}>Try again</button> : !sync.isError && <Skeleton lines={5} label="Loading wallet" />}
         </section> : <div className={`view view-${destination}`} key={destination}>
           {destination === "overview" && <Today wallet={wallet} currency={currency} forecast={currentForecast} inbox={inbox.data} queue={queue}
+            forecastPending={forecast.isFetching && !offline}
             forecastNote={offline || forecast.isError ? "Forecasts need a connection; your saved ledger is still here." : "Projecting your cash…"}
             go={(next) => { if (next === "wallet") setFilter(""); go(next); }} chooseEntry={setModal} acknowledge={acknowledge} reconcile={(account) => setModal({ account })} addAccount={() => setModal("account")} />}
           {destination === "inbox" && <InboxView inbox={inbox.data} loading={inbox.isFetching} failed={inbox.isError || offline} wallet={wallet} queue={queue}

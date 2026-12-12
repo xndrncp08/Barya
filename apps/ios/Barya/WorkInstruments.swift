@@ -42,7 +42,9 @@ struct PayPeriodTrack: View {
         if let layout {
             VStack(alignment: .leading, spacing: 8) {
                 Canvas { context, size in draw(layout, in: &context, size: size) }
-                    .frame(height: 40)
+                    .frame(height: 42)
+                    .padding(.horizontal, 8)
+                    .background(BaryaTokens.surfaceRaised, in: .rect(cornerRadius: 10))
                 ViewThatFits(in: .horizontal) {
                     HStack { dates(spaced: true) }
                     VStack(alignment: .leading, spacing: 2) { dates(spaced: false) }
@@ -87,7 +89,7 @@ struct PayPeriodTrack: View {
             let rect = CGRect(x: x(segment.interval.start), y: mid - 7, width: max(3, x(segment.interval.end) - x(segment.interval.start)), height: 14)
             let shape = Path(roundedRect: rect, cornerRadius: 2)
             if segment.worked {
-                context.fill(shape, with: .color(BaryaTokens.text))
+                context.fill(shape, with: .color(BaryaTokens.positive))
             } else {
                 context.fill(shape, with: .color(BaryaTokens.surface))
                 context.stroke(shape, with: .color(BaryaTokens.text), lineWidth: 1)
@@ -118,7 +120,7 @@ struct PayPeriodTrack: View {
     }
 
     @ViewBuilder private var legend: some View {
-        glyph("Worked") { RoundedRectangle(cornerRadius: 2).fill(BaryaTokens.text) }
+        glyph("Worked") { RoundedRectangle(cornerRadius: 2).fill(BaryaTokens.positive) }
         glyph("Scheduled") { RoundedRectangle(cornerRadius: 2).strokeBorder(BaryaTokens.text, lineWidth: 1) }
         glyph("Now") { Rectangle().fill(BaryaTokens.focus).frame(width: 2) }
         glyph("Pay date") { Image(systemName: "diamond.fill").resizable().foregroundStyle(BaryaTokens.positive) }

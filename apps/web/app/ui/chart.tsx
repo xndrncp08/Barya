@@ -94,16 +94,16 @@ export function ChartFrame({ label, dates, series, markers = [], currency, index
   const top = 20;
   const bottom = h - lane - 22;
   const last = Math.max(1, dates.length - 1);
-  // A gutter keeps value labels clear of the lines.
-  const inset = narrow ? 44 : 56;
-  const x = (i: number) => inset + i * (width - inset - 2) / last;
   const { y, ticks, min } = scale(series.flatMap((item) => item.values.filter((value): value is bigint => value !== undefined)), top, bottom);
+  // Allow for the longest label in the 12px monospaced axis before drawing the plot.
+  const inset = Math.max(narrow ? 44 : 56, ...ticks.map((tick) => Math.ceil(compactMoney(tick, currency).length * 7.5) + 9));
+  const x = (i: number) => inset + i * (width - inset - 2) / last;
   const zero = y(0n);
   const selected = Math.min(Math.max(0, index), dates.length - 1);
 
   const tooltipWidth = Math.min(220, width * 0.75);
   const tooltipLeft = Math.max(0, Math.min(x(selected) + 12, width - tooltipWidth));
-  const primary = series.filter((item) => !item.tone).find((item) => item.values[selected] !== undefined);
+  const primary = series.find((item) => !item.tone && item.values[selected] !== undefined);
   const tooltipValue = primary?.values[selected];
   const note = tooltipNote?.(selected);
 

@@ -123,36 +123,39 @@ struct WorkView: View {
     private func payPeriod(_ job: Employment) -> some View {
         let check = forecast?.events.compactMap(\.paycheck).first { $0.employmentId == job.id }
         return Section {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(job.name).font(.headline)
-                    Text(rateSummary(job)).font(.caption.monospacedDigit()).foregroundStyle(BaryaTokens.instrument)
+            Pane(spacing: 14) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(job.name).font(.title3.weight(.semibold)).tracking(-0.4)
+                        Text(rateSummary(job)).font(.caption.monospacedDigit()).foregroundStyle(BaryaTokens.instrument)
+                    }
+                    Spacer()
+                    Button("Edit employment", systemImage: "pencil") { sheet = .editEmployment }
+                        .buttonStyle(.borderless)
+                        .labelStyle(.iconOnly)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .background(BaryaTokens.surfaceRaised, in: Circle())
                 }
-                Spacer()
-                Button("Edit employment", systemImage: "pencil") { sheet = .editEmployment }
-                    .buttonStyle(.borderless)
-                    .labelStyle(.iconOnly)
-                    .frame(minWidth: 44, minHeight: 44)
+                if let check {
+                    PayPeriodTrack(paycheck: check, shifts: store.local.effectiveShifts.filter { $0.employmentId == job.id },
+                                   zone: TimeZone(identifier: job.timezone) ?? .current, now: .now)
+                    Divider()
+                    PayReadout(paycheck: check)
+                } else if let problem {
+                    Text(problem).foregroundStyle(BaryaTokens.negative)
+                } else {
+                    Text(forecast == nil ? "Estimating this pay period" : "No paycheque in the next 60 days. Record shifts to estimate pay.")
+                        .foregroundStyle(BaryaTokens.muted)
+                }
             }
-            if let check {
-                PayPeriodTrack(paycheck: check, shifts: store.local.effectiveShifts.filter { $0.employmentId == job.id },
-                               zone: TimeZone(identifier: job.timezone) ?? .current, now: .now)
-                    .padding(.vertical, 4)
-                PayReadout(paycheck: check)
-                    .padding(.vertical, 4)
-            } else if let problem {
-                Text(problem).foregroundStyle(BaryaTokens.negative)
-            } else {
-                Text(forecast == nil ? "Estimating this pay period" : "No paycheque in the next 60 days. Record shifts to estimate pay.")
-                    .foregroundStyle(BaryaTokens.muted)
-            }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
         } header: {
             HStack(spacing: 6) {
                 Text("This pay period")
                 if check != nil { UnitTag("Est") }
             }
         }
-        .orbitalRows()
     }
 
     private var employers: some View {

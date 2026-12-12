@@ -4,6 +4,7 @@ import SwiftUI
 struct FutureWorkspace: View {
     let store: WalletStore
     @Binding var mode: Mode
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum Mode: String, CaseIterable, Identifiable {
         case forecast = "Forecast", history = "History", multiverse = "Multiverse", decisions = "Decisions"
@@ -23,6 +24,8 @@ struct FutureWorkspace: View {
                 }
             }
         }
+        .transition(.opacity)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: mode)
         .navigationTitle("Future")
         .navigationBarTitleDisplayMode(.inline)
         // The four views share one full-width control under the bar, leaving the bar free for each view's actions.

@@ -419,13 +419,14 @@ button.tl-row:hover { background: var(--wash); }
 .instrument-sentence strong { color: var(--barya-text); font-weight: 500; }
 .payday-band { margin: 4px -8px 0; min-width: 0; }
 .payday-band .chart { padding: 0; }
-.band-readout { padding: 0 0 4px; min-height: 0; }
 .instrument-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 4px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); overflow: visible; }
 .instrument-facts > div { margin: 0; }
 .instrument-facts > div:first-child { padding-left: 0; border-left: 0; }
 .basis-line { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .since-button { height: auto; padding: 0; gap: 8px; align-items: baseline; }
 .lead-method { max-width: 72ch; font-size: 12px; line-height: 18px; color: var(--barya-instrument); }
+.lead-method summary { width: fit-content; cursor: pointer; }
+.lead-method p { margin-top: 6px; }
 .instrument-side { display: grid; margin: 0; border-left: 1px solid var(--rule); }
 .instrument-side > div { display: grid; align-content: center; gap: 2px; padding: 12px 20px; border-top: 1px solid var(--rule); }
 .instrument-side > div:first-child { border-top: 0; }
@@ -1185,7 +1186,13 @@ input:not([type=checkbox], [type=radio], [type=range], [type=file]), select, tex
 .status-pending .status-dot { animation-iteration-count: 2; }
 .setup { max-width: 900px; background: radial-gradient(ellipse at 95% 0%, var(--hero-field), transparent 65%), var(--barya-surface); }
 .setup-index { border-radius: 50%; }
-:is(.opening, .forecast-loading) { min-block-size: 250px; align-content: center; }
+.opening { min-block-size: 250px; align-content: center; }
+.forecast-loading { min-block-size: 340px; }
+.forecast-skeleton { display: grid; gap: 12px; margin-top: 18px; }
+.forecast-skeleton span { border-radius: 12px; background: rgb(222 243 226 / .13); height: 12px; }
+.forecast-skeleton span:first-child { max-width: 290px; height: 62px; }
+.forecast-skeleton span:nth-child(2) { max-width: 390px; }
+.forecast-skeleton span:last-child { height: 130px; margin-top: 14px; }
 
 /* The orbit's sweep appears in the lighting around the balance and on the account gate. */
 .orbital-field {
@@ -1277,18 +1284,20 @@ input:not([type=checkbox], [type=radio], [type=range], [type=file]), select, tex
 .period-track { padding-top: 18px; }
 .period-span { rx: 8; }
 .seg.worked { fill: var(--barya-positive); rx: 3; }
+.key-worked { background: var(--barya-positive); }
 .deck-head {
   align-items: center;
   border-radius: 22px;
   background: radial-gradient(ellipse at 0 10%, color-mix(in srgb, var(--barya-hypothetical) 13%, transparent), transparent 72%), var(--barya-surface);
   box-shadow: var(--lift), var(--rim);
 }
+.deck-primary { min-width: 0; }
 .deck-primary .fig { font-size: clamp(39px, 5.4vw, 68px); overflow-wrap: anywhere; white-space: normal; }
 .deck-readout dd .fig { font-weight: 600; }
 .deck-readout > div { margin-left: 0; }
 .deck-readout > div:first-child { border-left: 0; }
 .chart-readout { min-height: 48px; }
-.chart-frame { touch-action: pan-y pinch-zoom; }
+.chart-frame { touch-action: pan-y pinch-zoom; overflow: clip; overflow-clip-margin: 4px; }
 .chart .ln { stroke-width: 2.25; }
 .chart .tone-text { stroke: var(--chart-line); }
 .chart-area stop { stop-color: var(--chart-fill); }
@@ -1378,9 +1387,9 @@ input:not([type=checkbox], [type=radio], [type=range], [type=file]), select, tex
   .rail-foot { display: none; }
   .rail-thumb { width: 25%; box-shadow: var(--rim); }
   .topbar h1 { font-size: 20px; }
-  .topbar .currency-picker { margin-left: 0; }
-  .content { padding: 14px 12px 38px; }
+    .content { padding: 14px 12px 38px; }
   .instrument-main { border-radius: 20px; }
+  .instrument-figure .fig { font-size: clamp(42px, 13.3vw, 62px); }
   .instrument-side .fig { white-space: normal; overflow-wrap: anywhere; }
   .instrument-side .fig-l { font-size: 20px; }
   .account-strip li { flex: 1 1 145px; padding: 12px; }
@@ -1391,11 +1400,12 @@ input:not([type=checkbox], [type=radio], [type=range], [type=file]), select, tex
 }
 @media (prefers-reduced-motion: no-preference) {
   :is(.button, .icon-button, .instrument-figure):not(:disabled):active { transform: scale(.97); }
+  .rail-nav a { transition-property: background-color; }
   .rail-thumb, .segmented-thumb { transition-timing-function: cubic-bezier(.2, .9, .28, 1.05); }
   .view { animation: none; }
-  .view > :first-child { animation: rise var(--panel) var(--ease) both; }
-  .view :is(.instrument-side, .deck-readout, .account-strip li:nth-child(2)) { animation: rise var(--panel) 45ms var(--ease) both; }
-  .chart-reveal { transform-box: fill-box; animation: chart-scan var(--draw) var(--ease) both; }
+  .view > :first-child { animation: view-in var(--panel) var(--ease) both; }
+  .view :is(.instrument-side, .deck-readout, .account-strip li:nth-child(2)) { animation: view-in var(--panel) 45ms var(--ease) both; }
+  .chart-reveal { transform-box: fill-box; transform-origin: left center; animation: chart-scan var(--draw) var(--ease) both; }
   .chart-tooltip { transition: opacity var(--fast) var(--ease), visibility var(--fast), transform 80ms var(--ease); }
   .chart-frame[data-dragging] :is(.chart-tooltip, .crosshair) { transition: none; }
   @supports (animation-timeline: view()) {
@@ -1412,7 +1422,6 @@ input:not([type=checkbox], [type=radio], [type=range], [type=file]), select, tex
   }
 }
 @keyframes chart-scan { from { transform: scaleX(0); } }
-@keyframes orbital-scroll-reveal { from { opacity: .6; transform: translateY(14px); } }
+@keyframes orbital-scroll-reveal { from { transform: translateY(14px); } }
 @keyframes orbital-parallax { to { transform: translateY(24px); } }
 .chart-frame:focus-visible .chart-tooltip { opacity: 1; visibility: visible; }
-.chart-reveal { transform-origin: left center; }

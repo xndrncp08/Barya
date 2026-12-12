@@ -141,12 +141,13 @@ struct Pane<Content: View>: View {
             .background {
                 if illuminated {
                     OrbitalField().clipShape(.rect(cornerRadius: 24))
+                        .shadow(color: .black.opacity(0.16), radius: 15, y: 5)
                 } else {
                     RoundedRectangle(cornerRadius: 18).fill(BaryaTokens.surface)
                         .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(BaryaTokens.border.opacity(0.68)) }
+                        .shadow(color: .black.opacity(0.05), radius: 7, y: 5)
                 }
             }
-            .shadow(color: .black.opacity(illuminated ? 0.16 : 0.05), radius: illuminated ? 15 : 7, y: 5)
     }
 }
 

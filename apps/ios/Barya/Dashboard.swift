@@ -24,7 +24,8 @@ struct Dashboard: View {
                 } else if let wallet = store.wallet {
                     let forecast = forecasts[selectedCurrency]
                     Pane(illuminated: true) {
-                        instrument(wallet, forecast)
+                        VStack(alignment: .leading, spacing: 12) { instrument(wallet, forecast) }
+                            .foregroundStyle(BaryaTokens.text)
                             .environment(\.colorScheme, .dark)
                             .tint(BaryaTokens.citron)
                     }
@@ -210,6 +211,8 @@ struct Dashboard: View {
 
     // MARK: Primary instrument
 
+    private let instrumentDetail = BaryaTokens.parchment.opacity(0.9)
+
     @ViewBuilder private func instrument(_ wallet: Wallet, _ forecast: Forecast?) -> some View {
         let balance = Trajectory.cents(wallet.cashHistory(in: selectedCurrency, days: 1).last?.balance ?? 0)
         ViewThatFits(in: .horizontal) {
@@ -223,10 +226,10 @@ struct Dashboard: View {
                     .contentTransition(reduceMotion ? .identity : .numericText(value: Double(available.cents)))
                     .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: available.cents)
                     .accessibilityIdentifier("available-before-payday")
-                Text(horizon(available, forecast)).font(.subheadline).foregroundStyle(BaryaTokens.muted)
+                Text(horizon(available, forecast)).font(.subheadline).foregroundStyle(instrumentDetail)
                 change(available, forecast)
                 Label(available.basisLabel, systemImage: "function")
-                    .font(.footnote).foregroundStyle(BaryaTokens.muted)
+                    .font(.footnote).foregroundStyle(instrumentDetail)
                 provenance(forecast)
                     .accessibilityLabel("Ledger version \(forecast.walletVersion), calculation \(forecast.calculationVersion)")
             }
@@ -234,7 +237,7 @@ struct Dashboard: View {
             Label(problem, systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(BaryaTokens.negative)
         } else {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Projecting cash").font(.subheadline).foregroundStyle(BaryaTokens.muted)
+                Text("Projecting cash").font(.subheadline).foregroundStyle(instrumentDetail)
                 Capsule().fill(BaryaTokens.surfaceRaised).frame(width: 166, height: 36).accessibilityHidden(true)
                 Capsule().fill(BaryaTokens.surfaceRaised).frame(width: 122, height: 9).accessibilityHidden(true)
             }
@@ -242,7 +245,7 @@ struct Dashboard: View {
         }
         Rectangle().fill(BaryaTokens.border).frame(height: 1)
         HStack(alignment: .firstTextBaseline) {
-            InstrumentLabel("Confirmed cash today")
+            Text("Confirmed cash today").font(.footnote.weight(.medium)).foregroundStyle(instrumentDetail)
             Spacer()
             Figure(Int64(balance), code: selectedCurrency.rawValue, scale: .emphasis)
                 .accessibilityIdentifier("available-balance")
@@ -253,7 +256,7 @@ struct Dashboard: View {
     private var instrumentTitle: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text("Available before payday").font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
-            UnitTag("Est")
+            UnitTag("Est", tone: instrumentDetail)
         }
     }
 
@@ -274,20 +277,20 @@ struct Dashboard: View {
                     .accessibilityHidden(true)
                 Figure(change, code: selectedCurrency.rawValue, scale: .body, signed: true,
                        tone: change < 0 ? BaryaTokens.negative : change > 0 ? BaryaTokens.positive : BaryaTokens.text)
-                Text("since reviewed forecast, v\(version)").font(.footnote).foregroundStyle(BaryaTokens.muted)
+                Text("since reviewed forecast, v\(version)").font(.footnote).foregroundStyle(instrumentDetail)
             }
             .accessibilityElement(children: .combine)
         } else {
             let reviewed = available.reviewedVersion ?? reviewedKey.flatMap { UserDefaults.standard.object(forKey: $0) as? Int }.flatMap { $0 == forecast.walletVersion ? $0 : nil }
             Label(reviewed.map { "No change since reviewed forecast, v\($0)" } ?? "Review this forecast in Future to track changes",
-                  systemImage: "equal").font(.footnote).foregroundStyle(BaryaTokens.muted)
+                  systemImage: "equal").font(.footnote).foregroundStyle(instrumentDetail)
         }
     }
 
     /// Reproducibility metadata, kept to one quiet line so it never competes with the figure.
     @ViewBuilder private func provenance(_ forecast: Forecast) -> some View {
         Text("Ledger v\(forecast.walletVersion) · \(forecast.calculationVersion)")
-            .font(.caption.monospaced()).foregroundStyle(BaryaTokens.instrument)
+            .font(.caption.monospaced()).foregroundStyle(instrumentDetail)
     }
 
     @ViewBuilder private var currencyPicker: some View {
@@ -302,7 +305,7 @@ struct Dashboard: View {
             }
             .accessibilityLabel("Currency, \(selectedCurrency.rawValue)")
         } else {
-            UnitTag(selectedCurrency.rawValue).accessibilityLabel("Currency, \(selectedCurrency.rawValue)")
+            UnitTag(selectedCurrency.rawValue, tone: instrumentDetail).accessibilityLabel("Currency, \(selectedCurrency.rawValue)")
         }
     }
 
@@ -377,7 +380,7 @@ struct TrajectoryLegend: View {
                 path.move(to: CGPoint(x: 0, y: 4))
                 path.addLine(to: CGPoint(x: 14, y: 4))
             }
-            .stroke(BaryaTokens.text, style: StrokeStyle(lineWidth: 1.5, dash: dash))
+            .stroke(BaryaTokens.positive, style: StrokeStyle(lineWidth: 1.5, dash: dash))
             .frame(width: 14, height: 8)
             Text(title)
         }

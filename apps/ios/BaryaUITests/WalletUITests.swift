@@ -646,6 +646,15 @@ final class WalletUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15))
 
         app.tabBars.buttons["Future"].tap()
+        let chart = app.descendants(matching: .any)["cash-trajectory"].firstMatch
+        let readout = app.descendants(matching: .any)["trajectory-readout"].firstMatch
+        XCTAssertTrue(chart.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(readout.exists)
+        let initial = readout.label
+        let start = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.45))
+        let end = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.45))
+        start.press(forDuration: 0.05, thenDragTo: end)
+        XCTAssertNotEqual(readout.label, initial, "Scrubbing should select a different day.")
         app.buttons["History"].tap()
         XCTAssertTrue(app.staticTexts["Historical cash balance"].waitForExistence(timeout: 5))
 
@@ -670,6 +679,7 @@ final class WalletUITests: XCTestCase {
         app.tabBars.buttons["Money"].tap()
         let account = app.staticTexts["Everyday Chequing"]
         XCTAssertTrue(account.waitForExistence(timeout: 8), app.debugDescription)
+        keepScreenshot(of: app, named: "Barya Money")
         account.tap()
         let statement = app.textFields["statement-amount"]
         XCTAssertTrue(statement.waitForExistence(timeout: 5))

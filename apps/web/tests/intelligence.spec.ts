@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import type { Forecast, Inbox, PaychequeReview } from "../lib/model";
-import { dayKey, proseDates } from "../lib/money";
+import { cents, dayKey, money, proseDates } from "../lib/money";
 import { axe, backend, capture, openSample, readWallet, remoteChange } from "./support";
 
 const inboxDay = "2026-09-25";
@@ -26,7 +26,8 @@ async function open(page: Page, hash: string) {
 test("Today drills from each figure to its source records", async ({ page }, info) => {
   await openSample(page);
   const briefing = page.getByRole("region", { name: /before payday/i });
-  await expect(briefing.getByText("Method:", { exact: false })).toBeVisible();
+  await briefing.getByText("How this is calculated").click();
+  await expect(briefing.getByText(/lowest projected balance from today/)).toBeVisible();
   expect(await axe(page)).toEqual([]);
   await capture(page, info.outputPath("today"));
 
@@ -50,6 +51,38 @@ test("Today drills from each figure to its source records", async ({ page }, inf
 
   await page.getByRole("button", { name: /Decisions? needs? you/ }).click();
   await expect(page).toHaveURL(/#inbox$/);
+});
+
+test("the payday chart keeps the plot in place while scrubbing with reduced motion", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const forecast = await readForecast();
+  await openSample(page);
+  const slider = page.getByRole("slider", { name: "Cash until payday" });
+  await slider.scrollIntoViewIfNeeded();
+  const before = await slider.boundingBox();
+  expect(before).not.toBeNull();
+  await slider.press("Home");
+  await expect(slider).toHaveAttribute("aria-valuenow", "0");
+  const amount = money(cents(forecast.openingBalance), "CAD");
+  await expect(slider).toHaveAttribute("aria-valuetext", /projected/);
+  const tooltip = slider.locator(".chart-tooltip");
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toContainText(amount);
+  expect((await slider.boundingBox())?.height).toBe(before?.height);
+  await slider.press("End");
+  const end = await slider.getAttribute("aria-valuemax");
+  await expect(slider).toHaveAttribute("aria-valuenow", end!);
+  await slider.press("ArrowLeft");
+  await expect(slider).toHaveAttribute("aria-valuenow", String(Number(end) - 1));
+  await expect(slider.locator(".chart-reveal")).toHaveCSS("animation-name", "none");
+
+  await page.mouse.move(before!.x + before!.width * 0.7, before!.y + before!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(before!.x + before!.width + 30, before!.y + before!.height / 2);
+  await expect(slider).toHaveAttribute("aria-valuenow", end!);
+  await page.mouse.up();
+  expect((await slider.boundingBox())?.height).toBe(before?.height);
 });
 
 test("Inbox dismisses and snoozes findings, which persist after reload", async ({ page }, info) => {

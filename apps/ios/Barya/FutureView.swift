@@ -13,6 +13,7 @@ struct FutureView: View {
     @State private var feedback = 0
     @State private var selected: Trajectory.Point?
     @State private var basis = BasisFilter.all
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private struct Request: Equatable {
         let currency: Currency
@@ -54,7 +55,12 @@ struct FutureView: View {
                 results(forecast)
             } else if problem == nil {
                 // A spinner here makes SwiftUI render on its async thread, where the main-actor color tokens trap.
-                Text("Projecting cash").foregroundStyle(BaryaTokens.muted).orbitalRows()
+                Pane {
+                    Text("Projecting cash").foregroundStyle(BaryaTokens.muted)
+                    RoundedRectangle(cornerRadius: 9).fill(BaryaTokens.surfaceRaised).frame(height: 220).accessibilityHidden(true)
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
             }
         }
         .orbitalList()
@@ -77,23 +83,31 @@ struct FutureView: View {
         .sheet(item: $inspecting) { item in
             NavigationStack { inspection(item) }.presentationDragIndicator(.visible)
         }
+        .onChange(of: currency) { selected = nil }
         .sensoryFeedback(.success, trigger: feedback)
         .sensoryFeedback(.selection, trigger: selected?.civil)
         // Scrubbing across zero is a threshold worth feeling.
         .sensoryFeedback(.warning, trigger: selected.map { $0.cents < 0 } ?? false) { old, new in new && !old }
     }
 
+    private var markLegend: some View {
+        Text("● confirmed  ◆ estimated  ▲ planned")
+            .font(.caption2)
+            .foregroundStyle(BaryaTokens.instrument)
+            .accessibilityHidden(true)
+    }
+
     @ViewBuilder private func results(_ forecast: Forecast) -> some View {
         let trajectory = Trajectory(history: store.wallet?.cashHistory(in: forecast.currency, days: 30) ?? [], forecast: forecast,
                                     code: forecast.currency.rawValue)
         let code = forecast.currency.rawValue
-        let shown = selected ?? trajectory.projection.first
+        let shown = selected.flatMap { point in trajectory.all.first { $0.civil == point.civil } } ?? trajectory.projection.first
         Section {
             if store.wallet?.version != forecast.walletVersion {
                 Label("The wallet changed since this projection. Pull to refresh.", systemImage: "exclamationmark.circle")
                     .foregroundStyle(BaryaTokens.pending)
             }
-            VStack(alignment: .leading, spacing: 10) {
+            Pane(spacing: 10) {
                 if let shown {
                     let day = VStack(alignment: .leading, spacing: 2) {
                         Text(shown.civil == forecast.anchorDate ? "Today, \(displayDay(shown.civil))" : displayDay(shown.civil))
@@ -102,6 +116,8 @@ struct FutureView: View {
                     }
                     let figure = Figure(Int64(shown.cents), code: code, scale: .workspace,
                                         tone: shown.cents < 0 ? BaryaTokens.negative : BaryaTokens.text)
+                        .contentTransition(reduceMotion || selected != nil ? .identity : .numericText(value: Double(shown.cents)))
+                        .animation(reduceMotion || selected != nil ? nil : .smooth(duration: 0.24), value: shown.cents)
                     ViewThatFits(in: .horizontal) {
                         HStack(alignment: .firstTextBaseline) { day.fixedSize(); Spacer(); figure }
                         VStack(alignment: .leading, spacing: 6) { day; figure }
@@ -110,15 +126,14 @@ struct FutureView: View {
                     .accessibilityIdentifier("trajectory-readout")
                 }
                 TrajectoryChart(trajectory: trajectory, height: 220, selection: $selected)
-                HStack(spacing: 12) {
-                    TrajectoryLegend()
-                    Spacer()
-                    Text("● confirmed  ◆ estimated  ▲ planned").font(.caption2).foregroundStyle(BaryaTokens.instrument)
-                        .accessibilityHidden(true)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { TrajectoryLegend().fixedSize(); Spacer(); markLegend.fixedSize() }
+                    VStack(alignment: .leading, spacing: 6) { TrajectoryLegend(); markLegend }
                 }
                 Text("Drag across the chart to read any day.").font(.caption).foregroundStyle(BaryaTokens.muted)
             }
-            .padding(.vertical, 4)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
             if let shown {
                 let dayEvents = forecast.events.enumerated().filter { $0.element.date == shown.civil }
                 ForEach(dayEvents, id: \.offset) { index, event in
@@ -138,7 +153,6 @@ struct FutureView: View {
         } footer: {
             Text("Cash, chequing and savings in \(code). Wallet revision \(forecast.walletVersion) · Rule \(forecast.calculationVersion)")
         }
-        .orbitalRows()
         if let change, change.currency == forecast.currency, change.version == forecast.walletVersion {
             whatChanged(change.comparison, in: forecast)
         }

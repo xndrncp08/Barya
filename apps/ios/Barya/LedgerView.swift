@@ -1,7 +1,7 @@
 import Charts
 import SwiftUI
 
-/// Money: a precision ledger. Accounts read as one aligned readout, entries as dense rows.
+/// Money pairs an account overview with the searchable ledger.
 struct LedgerView: View {
     let store: WalletStore
     let showQueue: () -> Void
@@ -53,13 +53,19 @@ struct LedgerView: View {
                 .contains { $0.localizedStandardContains(search) }
         }
         return List {
-            Section { SyncStatus(store: store, action: showQueue) }.orbitalRows()
+            if search.isEmpty && !wallet.accounts.isEmpty {
+                Section {
+                    PositionReadout(accounts: wallet.accounts, sync: SyncStatus(store: store, action: showQueue))
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
+            } else {
+                Section { SyncStatus(store: store, action: showQueue) }.orbitalRows()
+            }
             if search.isEmpty {
                 Section {
                     if wallet.accounts.isEmpty {
                         Button("Add an account", systemImage: "plus.circle") { edit(.account) }
-                    } else {
-                        PositionReadout(accounts: wallet.accounts)
                     }
                     ForEach(wallet.accounts) { account in
                         NavigationLink {
@@ -127,36 +133,53 @@ struct LedgerView: View {
 /// Totals per currency: cash, chequing and savings against card balances, in exact cents.
 private struct PositionReadout: View {
     let accounts: [Account]
+    let sync: SyncStatus
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let currencies = Currency.allCases.filter { code in accounts.contains { $0.currency == code } }
-        VStack(alignment: .leading, spacing: 10) {
+        let header = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return Pane(spacing: 12) {
+            header {
+                HStack(spacing: 8) {
+                    Image(systemName: "wallet.bifold").foregroundStyle(BaryaTokens.focus).accessibilityHidden(true)
+                    Text("Wallet position")
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .font(.headline)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
+                sync
+            }
             ForEach(currencies) { code in
                 let held = accounts.filter { $0.currency == code }
                 let cash = held.filter { $0.kind != .credit }.reduce(Int64(0)) { $0 + (CostInTime.cents($1.balance) ?? 0) }
                 let credit = held.filter { $0.kind == .credit }.reduce(Int64(0)) { $0 + (CostInTime.cents($1.balance) ?? 0) }
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 16) { cells(code, cash, credit) }
-                    VStack(alignment: .leading, spacing: 8) { cells(code, cash, credit) }
+                VStack(alignment: .leading, spacing: 8) {
+                    InstrumentLabel("Net · \(code.rawValue)")
+                    Figure(cash + credit, code: code.rawValue, scale: .workspace)
+                    header {
+                        cell("Cash", cash, code)
+                        cell("Cards", credit, code, tone: credit < 0 ? BaryaTokens.negative : BaryaTokens.text)
+                    }
                 }
                 .accessibilityElement(children: .combine)
             }
         }
-        .padding(.vertical, 4)
-    }
-
-    @ViewBuilder private func cells(_ code: Currency, _ cash: Int64, _ credit: Int64) -> some View {
-        cell("Cash · \(code.rawValue)", cash, code)
-        cell("Cards", credit, code, tone: credit < 0 ? BaryaTokens.negative : BaryaTokens.text)
-        cell("Net", cash + credit, code)
     }
 
     private func cell(_ title: String, _ cents: Int64, _ code: Currency, tone: Color = BaryaTokens.text) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             InstrumentLabel(title)
-            Figure(cents, code: code.rawValue, scale: .emphasis, tone: tone)
+            Text(FigureText.plain(cents, code: code.rawValue))
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .foregroundStyle(tone)
+                .accessibilityLabel(FigureText.spoken(cents, code: code.rawValue))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(BaryaTokens.surfaceRaised, in: .rect(cornerRadius: 10))
     }
 }
 
@@ -168,7 +191,10 @@ private struct AccountRow: View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
             if !typeSize.isAccessibilitySize {
-                Image(systemName: account.kind.icon).foregroundStyle(BaryaTokens.instrument).frame(width: 24).accessibilityHidden(true)
+                Image(systemName: account.kind.icon).foregroundStyle(BaryaTokens.focus)
+                    .frame(width: 34, height: 34)
+                    .background(BaryaTokens.surfaceRaised, in: .rect(cornerRadius: 9))
+                    .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(account.name).foregroundStyle(BaryaTokens.text)
