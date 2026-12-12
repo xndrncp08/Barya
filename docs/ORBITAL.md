@@ -101,13 +101,33 @@ Web charts use SVG and share `ChartFrame`, with bigint amounts mapped to the plo
 
 Line styles: solid for confirmed or historical, dashed for estimated or projected, dotted for hypothetical. Planned obligations appear as tick markers. Lines use linear interpolation between daily points; smoothing is never used, because it would invent intermediate values.
 
+## Depth
+
+`apps/web/app/depth.css` layers light and material over the tokens; iOS mirrors it in `Shared/Orbital.swift`.
+
+- **Ambient light per workspace.** Each workspace has its own light: Today is first light over the forest (citron, forest, amber), Money is cool jade and parchment, Work is copper, and Future is deep space (blue, violet, a citron star).
+  - On the web, `.desk[data-page]` sets three registered colours, so changing workspace cross-fades the light. Soft radial glows drift on 40–60 second periods over grain and faint orbit field lines.
+  - On iOS, `orbitalLight` is set per tab, and `OrbitalCanvas` draws it as a mesh gradient (iOS 18) whose control points drift.
+- **Surfaces.** Panes stay opaque for legibility. Depth comes from a lit top edge, layered shadows (`--lift-1` to `--lift-3`) and a pointer spotlight (`useSpotlight`).
+- **Glass.** Glass is reserved for floating chrome: the rail, top bar, popovers, dialogs and the sign-in card. It never stacks on other glass.
+- **Heroes.** Each hero has its own composition:
+  - Today's balance sits on forest enamel above a lit planet horizon, with a slow aurora and a satellite tracing an orbit (`OrbitTrace`; `OrbitalField` on iOS).
+  - Future's flight deck is a field of stars in deep space.
+  - Work's period track carries copper light.
+  - Accounts are physical cards: jade chequing, parchment-gold savings, and brushed-carbon credit with a copper glow. Each tilts toward the pointer on springs (`TiltCard`) with a moving specular highlight.
+- **Sign-in.** The Orbit mark sits inside a living field: particle rings on tilted ellipses around a soft core, anchored to the mark, with pointer parallax (`ui/orbit-scene.tsx`, React Three Fiber). The scene loads only on sign-in. Without WebGL the CSS field remains, and Reduce Motion renders one still frame.
+
 ## Motion
 
 - **Durations:** 120ms for state changes, 200ms for panels, 320ms for trajectory redraws.
 - **Easing.** Use a short ease-out for ordered web entrances and a SwiftUI spring for press feedback. Chart scrubbing tracks direct input.
 - **Figures.** Animate display amounts over 240ms and announce the exact amount to assistive technology.
 - **Orbit mark:** draws once at launch and on sign-in, and never loops.
-- **Reduced Motion.** Show amounts, charts and interface states immediately.
+- **Springs.** Motion (`motion/react`) drives interactive springs. The house spring is critically damped (`settle`); a little bounce (`lively`) is used only where a gesture carries momentum, such as the rail's selection pill. CSS uses the same curves as `linear()` easings (`--settle`, `--spring`).
+- **Entrances.** View content materializes in reading order using transform and blur only, so text is never half-transparent while being read or checked for contrast. Dialogs and popovers materialize from glass. Trajectories draw in with a clip reveal that works for solid, dashed and dotted bases alike.
+- **Figures.** Hero amounts count up on entrance, and every amount moves to a new value on a critically damped spring. It never overshoots, so no amount beyond the target is ever displayed.
+- **Scroll.** Where scroll-driven animations are supported, field lines rise and hero orbits sink as the page scrolls.
+- **Reduced Motion.** Show amounts, charts and interface states immediately. Ambient drift, aurora, satellites, parallax, tilt and entrances stop. Reduce Transparency makes the chrome solid and removes the ambient light, and Increase Contrast removes decorative light and draws solid borders.
 
 ## Verification
 

@@ -172,14 +172,14 @@ export function ChartFrame({ label, dates, series, markers = [], currency, index
           <text x={inset - 8} y={y(tick) + 4} textAnchor="end">{compactMoney(tick, currency)}</text>
         </g>)}
         {today !== undefined && <g className="today-rule"><path d={`M${x(today)},${top - 6}V${bottom}`} />{annotation?.index !== today && <text x={x(today) + 5} y={top - 8}>Today</text>}</g>}
-        <g clipPath={`url(#${plot})`}>{series.map((item) => {
+        <g className="series-reveal"><g clipPath={`url(#${plot})`}>{series.map((item) => {
           const { line, area } = chartPaths(item.values, x, y, bottom);
           return line && <g key={item.id}>
             {!item.tone && area && <path d={area} fill={`url(#${fill})`} />}
             <path className={`ln ln-${item.line} tone-${item.tone ?? "text"}`} d={line}
               style={{ d: `path("${line}")`, strokeDasharray: item.dash } as React.CSSProperties} />
           </g>;
-        })}</g>
+        })}</g></g>
         {lane > 0 && <path className="lane" d={`M${inset},${bottom + 0.5}H${width}`} />}
         {shown.map((marker) => <g key={marker.index}><Marker mark={marker.mark} basis={marker.basis} cx={x(marker.index)} cy={bottom + 11} small={false} />
           {marker.count > 1 && <text className="mk-count" x={x(marker.index) + 6} y={bottom + 22}>{marker.count}</text>}</g>)}

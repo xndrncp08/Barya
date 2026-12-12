@@ -2,7 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { ArrowRight } from "lucide-react";
 import { Figure, InstrumentLabel } from "./ui/figure";
-import { OrbitMark, Wordmark } from "./ui/orbit";
+import { OrbitMark, OrbitTrace, Wordmark } from "./ui/orbit";
 import { HeroInstrument, HeroTrajectory, ShiftDemo } from "./landing-demo";
 
 const sheet = [
@@ -14,12 +14,14 @@ const sheet = [
 export default async function Landing() {
   await connection();
   return <main className="landing">
+    <div className="ambient" aria-hidden="true"><span className="glow-a" /><span className="glow-b" /><span className="glow-c" /></div>
     <header className="landing-nav">
       <Link href="/" className="landing-brand" aria-label="Barya home"><OrbitMark size={28} /><Wordmark height={18} /></Link>
       <nav aria-label="Site"><a href="#demonstration" className="text-button">How it works</a><Link className="button button-outline" href="/workspace">Sign in</Link></nav>
     </header>
 
     <section className="landing-hero" aria-labelledby="hero-heading">
+      <OrbitTrace className="hero-orbit landing-orbit" />
       <div className="hero-top">
         <div className="hero-copy">
           <InstrumentLabel as="p">A personal financial operating system</InstrumentLabel>

@@ -6,6 +6,7 @@ import { accountNames, entryNames, type Account, type Draft, type Entry } from "
 import { cents, dateLabel } from "@/lib/money";
 import { Figure, InstrumentLabel } from "../ui/figure";
 import { Button, IconButton, SegmentedControl, useMedia } from "../ui/controls";
+import { TiltCard } from "../ui/motion";
 import { AccountIcon, EntryAmount, EntryRows } from "./figures";
 
 /** One entry with its provenance, and the reversal flow: corrections post a new entry, never an edit. */
@@ -62,11 +63,11 @@ export function Money({ accounts, entries, filter, setFilter, entryFilter, setEn
   return <div className="money">
     <section className="account-strip" aria-labelledby="accounts-heading">
       <h2 id="accounts-heading">Accounts</h2>
-      <ul>{accounts.map((account) => <li key={account.id} data-kind={account.kind}>
+      <ul>{accounts.map((account, index) => <TiltCard key={account.id} index={index} data-kind={account.kind}>
         <span className="strip-kind"><AccountIcon kind={account.kind} size={14} /><InstrumentLabel>{accountNames[account.kind]} · {account.currency}</InstrumentLabel></span>
         <button className="account-link" onClick={() => reconcile(account)} title="Compare with a statement">{account.name}</button>
         <Figure value={cents(account.balance)} currency={account.currency} size="xl" tone={cents(account.balance) < 0n ? "negative" : undefined} />
-      </li>)}
+      </TiltCard>)}
       </ul>
       <Button variant="ghost" icon={Plus} onClick={addAccount} className="strip-add">Add account</Button>
     </section>

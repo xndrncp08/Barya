@@ -11,6 +11,7 @@ import { CountingFigure } from "../ui/counting";
 import { ChartFrame, ChartLegend, type ChartMarker, type ChartSeries } from "../ui/chart";
 import { readLog } from "./queries";
 import { EmptyState, IconButton, SegmentedControl, Skeleton } from "../ui/controls";
+import { OrbitTrace } from "../ui/orbit";
 import { Dialog } from "./forms";
 import { EventRows, markOf } from "./figures";
 
@@ -40,9 +41,10 @@ export function ForecastView({ owner, forecast, wallet, currency, loading, offli
   const shortfall = year ? year.baseline.metrics.firstShortfall : forecast.firstShortfall;
   return <div className="flight-deck">
     <section className="deck-head" aria-labelledby="forecast-heading">
+      <span className="grain" aria-hidden="true" /><OrbitTrace />
       <div className="deck-primary">
         <h2 id="forecast-heading" className="instrument-label">Projected cash on {dateLabel(end)}</h2>
-        <CountingFigure value={ending} currency={currency} size="hero" tone={ending < 0n ? "negative" : undefined} />
+        <CountingFigure value={ending} currency={currency} size="hero" entrance tone={ending < 0n ? "negative" : undefined} />
       </div>
       <dl className="readout deck-readout">
         <div><dt>Today</dt><dd><Figure value={cents(forecast.openingBalance)} currency={currency} /></dd></div>

@@ -8,6 +8,7 @@ import { cents, dateLabel, dayKey, dayLabel, history, money, monthActivity, pros
 import { addDays, beforePayday, daysBetween } from "@/lib/intelligence";
 import { Figure, InstrumentLabel, Provenance, Readout, UnitTag } from "../ui/figure";
 import { CountingFigure } from "../ui/counting";
+import { OrbitTrace } from "../ui/orbit";
 import { ChartFrame, type ChartMarker } from "../ui/chart";
 import { EmptyState } from "../ui/controls";
 import { AccountRows, EntryRows, EventRows, basisNames, eventNames, markOf } from "./figures";
@@ -79,10 +80,11 @@ function Overview({ wallet, currency, forecast, forecastNote, forecastPending, i
   return <div className="today">
     <section className="instrument" aria-labelledby="payday-heading">
       <div className="instrument-main orbital-field">
+        <span className="aurora" aria-hidden="true" /><span className="grain" aria-hidden="true" /><OrbitTrace />
         <h2 id="payday-heading" className="instrument-label">Available before payday <UnitTag tone="estimated">Est</UnitTag></h2>
         {window ? <>
           <button className="instrument-figure" onClick={() => setDrill({ kind: "payday" })} aria-describedby="payday-sentence">
-            <CountingFigure value={window.lowest} currency={currency} size="hero" tone={window.lowest < 0n ? "negative" : undefined} /><ChevronRight size={24} strokeWidth={1.5} aria-hidden="true" />
+            <CountingFigure value={window.lowest} currency={currency} size="hero" entrance tone={window.lowest < 0n ? "negative" : undefined} /><ChevronRight size={24} strokeWidth={1.5} aria-hidden="true" />
           </button>
           <p className="instrument-sentence" id="payday-sentence">{window.lowest < 0n ? "Cash is projected to fall below zero" : "is the most you can spend"} before {window.payday
             ? <>your next paycheque on <strong>{dayLabel(window.payday.date)}</strong></>

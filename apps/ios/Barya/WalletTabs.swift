@@ -31,14 +31,18 @@ struct WalletTabs: View {
                           settings: SettingsView(store: store, deviceLockEnabled: $deviceLockEnabled, showQueue: { showQueue = true }),
                           showInbox: $showInbox, go: go)
             }
+            .environment(\.orbitalLight, .home)
             .tabItem { Label("Home", systemImage: "house") }.tag(Tab.home)
             NavigationStack {
                 LedgerView(store: store, showQueue: { showQueue = true }, edit: open, showAutopilot: $showAutopilot)
             }
+            .environment(\.orbitalLight, .money)
             .tabItem { Label("Money", systemImage: "list.bullet.rectangle") }.tag(Tab.money)
             NavigationStack { WorkView(store: store, route: $workRoute) }
+                .environment(\.orbitalLight, .work)
                 .tabItem { Label("Work", systemImage: "briefcase") }.tag(Tab.work)
             NavigationStack { FutureWorkspace(store: store, mode: $futureMode) }
+                .environment(\.orbitalLight, .future)
                 .tabItem { Label("Future", systemImage: "chart.line.uptrend.xyaxis") }.tag(Tab.future)
         }
         // Enabled Autopilot rules run shortly after each synced revision while Barya is active, as on the web.
@@ -73,6 +77,7 @@ struct WalletTabs: View {
         }
         .sheet(isPresented: $showQueue) { QueueView(store: store).presentationDragIndicator(.visible) }
         .sensoryFeedback(.success, trigger: feedback)
+        .sensoryFeedback(.selection, trigger: selection)
         .onChange(of: phase, initial: true) { openSharedStatement() }
         .onChange(of: store.wallet?.version) { openSharedStatement() }
     }

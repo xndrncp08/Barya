@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import dynamic from "next/dynamic";
+import { MotionConfig, motion } from "motion/react";
+import { lively, useSpotlight } from "../ui/motion";
 import { QueryClient, QueryClientProvider, keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { liveQuery } from "dexie";
 import {
@@ -297,17 +299,18 @@ function Desk({ user, signOut, signInAgain, signedOutWith }: { user: User; signO
   const inboxCount = inbox.data ? attention(inbox.data, queue) : undefined;
   const openCommand = () => { setCommandFilter(""); setModal("command"); };
   const [securityOpen, setSecurityOpen] = useState(false);
+  const spotlight = useSpotlight<HTMLDivElement>();
   const accountTrigger = <button type="button" className="icon-button account-trigger" popoverTarget="account-menu" aria-label="Account"><CircleUserRound size={20} strokeWidth={1.5} aria-hidden="true" /><span className="account-trigger-label">Account</span></button>;
 
-  return <div className="desk">
+  return <MotionConfig reducedMotion="user"><div className="desk" data-page={page} ref={spotlight}>
+    <div className="ambient" aria-hidden="true"><span className="glow-a" /><span className="glow-b" /><span className="glow-c" /></div>
     <a className="skip-link" href="#content">Skip to content</a>
     <div className="rail">
       <a href="/workspace" className="rail-mark" aria-label="Barya overview" onClick={(event) => { event.preventDefault(); go("overview"); }}><OrbitMark size={30} /><Wordmark height={19} /></a>
       <nav aria-label="Workspace" className="rail-nav" style={{ "--index": pageIndex } as React.CSSProperties}>
-        <span className="rail-thumb" aria-hidden="true" />
         {navigation.map(({ key, label, icon: Icon }, index) =>
           <a key={key} href={href(key)} aria-current={page === key ? "page" : undefined} aria-keyshortcuts={String(index + 1)}
-            onClick={(event) => { event.preventDefault(); go(key); }}><Icon size={20} strokeWidth={1.5} aria-hidden="true" /><span className="rail-label">{label}</span><kbd aria-hidden="true">{index + 1}</kbd></a>)}
+            onClick={(event) => { event.preventDefault(); go(key); }}>{page === key && <motion.span layoutId="rail-pill" className="rail-pill" transition={lively} aria-hidden="true" />}<Icon size={20} strokeWidth={1.5} aria-hidden="true" /><span className="rail-label">{label}</span><kbd aria-hidden="true">{index + 1}</kbd></a>)}
       </nav>
       <div className="rail-foot">{user.demo && <span className="unit">Sample</span>}{accountTrigger}</div>
     </div>
@@ -404,7 +407,7 @@ function Desk({ user, signOut, signInAgain, signedOutWith }: { user: User; signO
     {detail && <Dialog title={detail.description} close={() => setModal(undefined)}>
       <EntryInspector key={detail.id} entry={detail} accounts={accounts} entries={entries} day={day} submit={submit} failed={setMessage} />
     </Dialog>}
-  </div>;
+  </div></MotionConfig>;
 }
 
 /** ⌘K: jump to any view, start an action, or search the ledger. ↑/↓ move between results. */

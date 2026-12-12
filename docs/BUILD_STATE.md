@@ -1,5 +1,31 @@
 # Barya build state
 
+## Orbital depth (2026-12-12)
+
+A light, material and motion layer over Orbital on web and iOS. The full description is in [ORBITAL.md](ORBITAL.md#depth).
+- **Light and surfaces:** each workspace has its own ambient light (cross-faded on the web, a drifting mesh gradient on iOS 18). Surfaces stay opaque and gain lit edges, layered shadows and a pointer spotlight. Glass is reserved for the rail, top bar, popovers, dialogs and the sign-in card.
+- **Heroes:**
+  - Today's balance sits on enamel above a lit planet horizon, with an aurora and an orbiting satellite (on web and iOS).
+  - Future's deck is deep space.
+  - Work carries copper light.
+  - Accounts are dimensional cards that tilt on springs.
+- **Sign-in:** a React Three Fiber particle field orbits the Orbit mark. It loads only on sign-in and falls back to the CSS field.
+- **Motion:**
+  - Motion springs drive the rail pill, card tilt and amounts (critically damped, never overshooting).
+  - Entrances use transform and blur only.
+  - Trajectories draw in.
+  - Dialogs materialize.
+  - Where supported, scroll-linked parallax separates the planes.
+- **Accessibility:** Reduce Motion, Reduce Transparency and Increase Contrast each have a path. New dependencies: `motion`, `three`, `@react-three/fiber`.
+- **Verified:**
+  - web check, unit tests (36) and build
+  - Chromium suite: 25 passed, 5 environment-gated skips
+  - design tour, with axe on every view, in light and dark, at desktop and phone widths
+  - the landing and wallet specs (17)
+  - Swift unit tests (75)
+  - the iOS design tour, including its accessibility audit
+- **Not verified:** a physical iPhone, Safari or Firefox rendering of the WebGL scene, and frame-rate measurement on low-end hardware.
+
 ## Current checkpoint (2026-12-07)
 
 Barya connects work, pay, cash, plans and decisions in one versioned model. Shifts become paycheques under published CRA rules. Paycheques reconcile with deposits and pay statements. All of these feed a reproducible forecast, and Multiverse scenarios, Decision Lab, Sentinel and Autopilot run on that forecast without touching the ledger. Everything runs on synthetic data locally. Both clients use the Orbital interface (see [ORBITAL.md](ORBITAL.md)). Production, hosted services and physical devices remain unverified.
