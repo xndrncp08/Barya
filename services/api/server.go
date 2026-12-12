@@ -86,6 +86,8 @@ func (s server) handler() http.Handler {
 		w.Header().Set("X-Request-ID", id)
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		// Debug only, to verify a host's proxy chain before trusting it (BARYA_TRUSTED_PROXY_HOPS): it records addresses.
+		slog.Debug("forwarding", "id", id, "peer", r.RemoteAddr, "forwardedFor", r.Header.Get("X-Forwarded-For"))
 		recorder := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		mux.ServeHTTP(recorder, r)
 		_, pattern := mux.Handler(r)

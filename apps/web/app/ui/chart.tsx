@@ -31,16 +31,31 @@ export function useWidth<T extends HTMLElement>(fallback = 720) {
 
 const compactMoney = (value: bigint, currency: Currency) => money(value, currency).replace(/\.00$/, "");
 
-/** A line path through defined values; gaps start a new segment. Linear only, so no value is invented. */
-function linePath(values: (bigint | undefined)[], x: (index: number) => number, y: (value: bigint) => number) {
-  let d = "";
-  let open = false;
+/** Lines and fills share the same linear segments. Missing dates leave a gap in both. */
+function chartPaths(values: ChartSeries["values"], x: (index: number) => number, y: (value: bigint) => number, bottom: number) {
+  let line = "";
+  let area = "";
+  let segment = "";
+  let first = 0;
+  let last = 0;
+  function closeSegment() {
+    if (segment && first < last) area += `${segment}V${bottom}H${first}Z`;
+    segment = "";
+  }
   values.forEach((value, index) => {
-    if (value === undefined) { open = false; return; }
-    d += `${open ? "L" : "M"}${x(index).toFixed(1)},${y(value).toFixed(1)}`;
-    open = true;
+    if (value === undefined) {
+      closeSegment();
+      return;
+    }
+    const position = x(index);
+    if (!segment) first = position;
+    const point = `${segment ? "L" : "M"}${position.toFixed(1)},${y(value).toFixed(1)}`;
+    line += point;
+    segment += point;
+    last = position;
   });
-  return d;
+  closeSegment();
+  return { line, area };
 }
 
 function Marker({ mark, basis, cx, cy, small }: { mark: Mark; basis: Basis; cx: number; cy: number; small: boolean }) {
@@ -57,17 +72,21 @@ function Marker({ mark, basis, cx, cy, small }: { mark: Mark; basis: Basis; cx: 
  * and shortfall band, event markers by basis, a crosshair that follows the pointer or the keyboard, and a
  * data table for assistive technology. The frame is a slider; the parent renders the readout.
  */
-export function ChartFrame({ label, dates, series, markers = [], currency, index, onIndex, today, height = 280, compactHeight = 200, valueText, caption, annotation, crosshair = true }: {
+export function ChartFrame({ label, dates, series, markers = [], currency, index, onIndex, today, height = 280, compactHeight = 200, valueText, caption, annotation, crosshair = true, tooltipNote }: {
   label: string; dates: string[]; series: ChartSeries[]; markers?: ChartMarker[]; currency: Currency;
   index: number; onIndex: (index: number) => void; today?: number; height?: number; compactHeight?: number;
   valueText: (index: number) => string; caption?: string;
   /** One marked point, such as the low point before payday. */
   annotation?: { index: number; value: bigint; label: string };
   crosshair?: boolean;
+  tooltipNote?: (index: number) => string;
 }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const pattern = useId();
   const plot = useId();
+  const fill = useId();
+  const [pointing, setPointing] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [tableOpen, setTableOpen] = useState(false);
   const narrow = width < 600;
   const h = narrow ? compactHeight : height;
@@ -82,9 +101,17 @@ export function ChartFrame({ label, dates, series, markers = [], currency, index
   const zero = y(0n);
   const selected = Math.min(Math.max(0, index), dates.length - 1);
 
-  const at = (clientX: number) => {
-    const box = ref.current!.getBoundingClientRect();
-    onIndex(Math.min(dates.length - 1, Math.max(0, Math.round((clientX - box.left - inset) / (box.width - inset - 2) * last))));
+  const tooltipWidth = Math.min(220, width * 0.75);
+  const tooltipLeft = Math.max(0, Math.min(x(selected) + 12, width - tooltipWidth));
+  const primary = series.filter((item) => !item.tone).find((item) => item.values[selected] !== undefined);
+  const tooltipValue = primary?.values[selected];
+  const note = tooltipNote?.(selected);
+
+  const at = (event: PointerEvent<HTMLDivElement>, force = false) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const relativeX = (event.clientX - box.left) * width / box.width;
+    const next = Math.min(dates.length - 1, Math.max(0, Math.round((relativeX - inset) / (width - inset - 2) * last)));
+    if (force || next !== selected) onIndex(next);
   };
   const keys = (event: KeyboardEvent) => {
     const steps: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowDown: -1, ArrowUp: 1, PageDown: -30, PageUp: 30 };
@@ -117,12 +144,28 @@ export function ChartFrame({ label, dates, series, markers = [], currency, index
   return <figure className="chart">
     <div ref={ref} className="chart-frame" role="slider" tabIndex={0} aria-label={label} aria-valuemin={0} aria-valuemax={dates.length - 1} aria-valuenow={selected}
       aria-valuetext={valueText(selected)} onKeyDown={keys}
-      onPointerDown={(event: PointerEvent) => { event.currentTarget.setPointerCapture(event.pointerId); at(event.clientX); }}
-      onPointerMove={(event: PointerEvent) => { if (event.buttons) at(event.clientX); }}>
+      data-dragging={dragging || undefined}
+      onPointerEnter={(event) => { if (event.pointerType === "mouse") { setPointing(true); at(event); } }}
+      onPointerLeave={() => setPointing(false)}
+      onPointerDown={(event) => {
+        if (!event.isPrimary || event.button !== 0) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        setDragging(true);
+        at(event, true);
+      }}
+      onPointerMove={(event) => {
+        if (event.isPrimary && (event.pointerType === "mouse" || event.currentTarget.hasPointerCapture(event.pointerId))) at(event);
+      }}
+      onLostPointerCapture={() => setDragging(false)}
+      onPointerCancel={() => setDragging(false)}>
       <svg viewBox={`0 0 ${width} ${h}`} style={{ width: "100%", height: h }} aria-hidden="true">
         <defs><pattern id={pattern} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0,0V6" className="hatch" /></pattern>
-          {/* Lines stay inside the plot even when a series runs past the date axis. */}
-          <clipPath id={plot}><rect x={inset} y={0} width={Math.max(0, width - inset)} height={h} /></clipPath></defs>
+          <linearGradient className="chart-area" id={fill} x2={0} y2={1}>
+            <stop offset={0} /><stop offset={1} />
+          </linearGradient>
+          {/* The clip keeps future points inside the axis and reveals the drawing once per range. */}
+          <clipPath id={plot}><rect key={`${dates[0]}:${dates.at(-1)}`} className="chart-reveal"
+            x={inset} y={0} width={Math.max(0, width - inset)} height={h} /></clipPath></defs>
         {min < 0n && <rect className="shortfall" x={inset} y={zero} width={width - inset} height={Math.max(0, bottom - zero)} fill={`url(#${pattern})`} />}
         {ticks.map((tick) => <g key={String(tick)} className={tick === 0n ? "grid zero" : "grid"}>
           <path d={`M${inset},${y(tick).toFixed(1)}H${width}`} />
@@ -130,9 +173,12 @@ export function ChartFrame({ label, dates, series, markers = [], currency, index
         </g>)}
         {today !== undefined && <g className="today-rule"><path d={`M${x(today)},${top - 6}V${bottom}`} />{annotation?.index !== today && <text x={x(today) + 5} y={top - 8}>Today</text>}</g>}
         <g clipPath={`url(#${plot})`}>{series.map((item) => {
-          const d = linePath(item.values, x, y);
-          return d && <path key={item.id} className={`ln ln-${item.line} tone-${item.tone ?? "text"}`} d={d}
-            style={{ d: `path("${d}")`, ...(item.dash ? { strokeDasharray: item.dash } : {}) } as React.CSSProperties} />;
+          const { line, area } = chartPaths(item.values, x, y, bottom);
+          return line && <g key={item.id}>
+            {!item.tone && area && <path d={area} fill={`url(#${fill})`} />}
+            <path className={`ln ln-${item.line} tone-${item.tone ?? "text"}`} d={line}
+              style={{ d: `path("${line}")`, strokeDasharray: item.dash } as React.CSSProperties} />
+          </g>;
         })}</g>
         {lane > 0 && <path className="lane" d={`M${inset},${bottom + 0.5}H${width}`} />}
         {shown.map((marker) => <g key={marker.index}><Marker mark={marker.mark} basis={marker.basis} cx={x(marker.index)} cy={bottom + 11} small={false} />
@@ -145,6 +191,12 @@ export function ChartFrame({ label, dates, series, markers = [], currency, index
           {series.map((item) => item.values[selected] !== undefined && <circle key={item.id} className={`tone-${item.tone ?? "text"}`} cy={y(item.values[selected]!)} r={3.5} />)}
         </g>}
       </svg>
+      {tooltipValue !== undefined && <div aria-hidden="true" className="chart-tooltip" data-show={pointing || dragging || undefined}
+        style={{ transform: `translateX(${tooltipLeft}px)` }}>
+        <time dateTime={dates[selected]}>{dateLabel(dates[selected])}</time>
+        {money(tooltipValue, currency)}
+        {note && <small>{note}</small>}
+      </div>}
     </div>
     <details className="chart-data" onToggle={(event) => setTableOpen(event.currentTarget.open)}>
       <summary>Data table</summary>

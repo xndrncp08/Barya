@@ -78,7 +78,7 @@ function Overview({ wallet, currency, forecast, forecastNote, inbox, queue, go, 
 
   return <div className="today">
     <section className="instrument" aria-labelledby="payday-heading">
-      <div className="instrument-main">
+      <div className="instrument-main orbital-field">
         <h2 id="payday-heading" className="instrument-label">Available before payday <UnitTag tone="estimated">Est</UnitTag></h2>
         {window ? <>
           <button className="instrument-figure" onClick={() => setDrill({ kind: "payday" })} aria-describedby="payday-sentence">
@@ -216,18 +216,15 @@ function PaydayBand({ forecast, through, lowest, lowestDate }: { forecast: Forec
   const markers: ChartMarker[] = forecast.events.flatMap((event) => positions.has(event.date) ? [{ index: positions.get(event.date)!, mark: markOf(event), basis: event.basis }] : []);
   const low = Math.max(0, dates.indexOf(lowestDate));
   const [cursor, setCursor] = useState<number>();
-  const index = cursor ?? low;
+  const index = Math.min(cursor ?? low, dates.length - 1);
+  const eventNote = (i: number) => forecast.events.filter((event) => event.date === dates[i]).map((event) => event.description).join(" · ") || "No scheduled changes";
   return <div className="payday-band">
-    {cursor !== undefined && <div className="chart-readout band-readout">
-      <InstrumentLabel>{index === 0 ? "Today" : dayLabel(dates[index])}</InstrumentLabel>
-      <Figure value={values[index]} currency={currency} size="m" tone={values[index] < 0n ? "negative" : undefined} />
-      <span className="readout-events">{forecast.events.filter((event) => event.date === dates[index]).map((event) => event.description).join(" · ") || "No scheduled changes"}</span>
-    </div>}
     <ChartFrame label="Cash until payday" dates={dates} currency={currency} index={index} onIndex={setCursor} today={0} height={132} compactHeight={120}
       crosshair={cursor !== undefined} markers={markers}
       annotation={{ index: low, value: lowest, label: `Low ${money(lowest, currency).replace(/\.\d\d$/, "")} · ${low === 0 ? "today" : dayLabel(lowestDate)}` }}
       series={[{ id: "projected", label: "Projected cash", values, line: "dashed" }]}
-      valueText={(i) => `${dateLabel(dates[i])}, ${money(values[i], currency)}, projected`} />
+      tooltipNote={eventNote}
+      valueText={(i) => `${dateLabel(dates[i])}, ${money(values[i], currency)}, projected. ${eventNote(i)}`} />
   </div>;
 }
 

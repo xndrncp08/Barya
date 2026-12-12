@@ -129,6 +129,17 @@ struct API {
         let _: Reply = try await call(path, body: Body(email: email, password: password))
     }
 
+    /// Wakes an idle API (free hosting sleeps after inactivity and takes up to a minute to start) while the sign-in
+    /// screen is open; the answer is not needed.
+    func wake() async {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 60
+        configuration.timeoutIntervalForResource = 60
+        let session = URLSession(configuration: configuration)
+        _ = try? await session.data(from: base.appending(path: "healthz"))
+        session.finishTasksAndInvalidate()
+    }
+
     func verifyLink(tokenHash: String, type: String) async throws -> LinkResult {
         try await call("v1/account/verify", body: ["tokenHash": tokenHash, "type": type])
     }

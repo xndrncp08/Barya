@@ -119,6 +119,12 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
   }
 
   try {
+    // Free hosting puts an idle API to sleep and takes up to a minute to wake it. The sign-in screen asks for this
+    // as it opens, so the API is awake by the time the person submits.
+    if (path === "health" && !write) {
+      const upstream = await fetch(new URL("/healthz", process.env.BARYA_API_URL), { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(55000) });
+      return new NextResponse(null, { status: upstream.ok ? 204 : 503 });
+    }
     const secure = request.nextUrl.protocol === "https:" ||
       process.env.VERCEL === "1" || request.headers.get("x-forwarded-proto") === "https";
     if (path === "session/logout" && write) {
@@ -258,5 +264,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
   }
 }
 
+// Room for the health request to wait out a cold start; every other upstream call stops after 8 seconds.
+export const maxDuration = 60;
 export const GET = handle;
 export const POST = handle;

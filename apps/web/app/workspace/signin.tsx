@@ -31,6 +31,8 @@ export function SignIn({ sampleAvailable, signedIn, expired, logoutNotice, codeR
   sampleAvailable: boolean; signedIn: (user: User) => Promise<void>; expired: boolean; logoutNotice: string; codeRequired?: boolean;
 }) {
   const [mode, setMode] = useState<Mode>(() => codeRequired ? "code" : typeof window !== "undefined" && window.location.hash === "#create-account" ? "signup" : "signin");
+  // Wake an idle API while the person types; the answer is not needed.
+  useEffect(() => { fetch("/api/health").catch(() => undefined); }, []);
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState<Sent>();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -44,7 +46,7 @@ export function SignIn({ sampleAvailable, signedIn, expired, logoutNotice, codeR
   const [title, lede] = titles[mode];
 
   return <main className="signin">
-    <div className="signin-brand" aria-hidden="true">
+    <div className="signin-brand orbital-field" aria-hidden="true">
       <OrbitMark size={220} reveal />
       <p className="signin-motto">Money meets time.</p>
       <p className="signin-brand-note">Your accounts, the hours you work and the cash ahead, on one instrument.</p>
@@ -54,7 +56,7 @@ export function SignIn({ sampleAvailable, signedIn, expired, logoutNotice, codeR
         <Link href="/" className="signin-home" aria-label="Barya home"><OrbitMark size={24} /><Wordmark height={16} /></Link>
       </header>
       <section className="signin-panel" aria-labelledby="signin-heading">
-        <OrbitMark size={56} reveal className="signin-mark" />
+        <div className="signin-mark orbital-field"><OrbitMark size={44} reveal /></div>
         <h1 id="signin-heading" ref={heading} tabIndex={-1}>{title}</h1>
         {lede && <p className="signin-lede">{lede}</p>}
         {mode === "signin" && <SignInForm email={email} setEmail={setEmail} signedIn={signedIn} expired={expired} logoutNotice={logoutNotice}

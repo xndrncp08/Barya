@@ -37,7 +37,7 @@ struct Figure: View {
 
         var points: CGFloat {
             switch self {
-            case .instrument: 56
+            case .instrument: 64
             case .workspace: 32
             case .section: 22
             case .emphasis: 17
@@ -59,7 +59,8 @@ struct Figure: View {
 
         var weight: Font.Weight {
             switch self {
-            case .instrument, .workspace: .semibold
+            case .instrument: .medium
+            case .workspace: .semibold
             case .section, .emphasis: .semibold
             case .body, .caption: .medium
             }
@@ -88,7 +89,7 @@ struct Figure: View {
         Text("\(Text(parts.sign + parts.whole))\(fraction)")
             .font(.system(size: size, weight: scale.weight))
             .monospacedDigit()
-            .tracking(scale.points >= 32 ? -0.035 * size : 0)
+            .tracking(scale.points >= 32 ? -0.05 * size : 0)
             .foregroundStyle(tone)
             // Large type shrinks a long figure to fit its line rather than truncating it.
             .lineLimit(1)
@@ -122,33 +123,74 @@ struct UnitTag: View {
             .tracking(0.6)
             .padding(.horizontal, 4)
             .padding(.vertical, 1)
-            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(tone.opacity(0.7), lineWidth: 1))
+            .overlay(Capsule().strokeBorder(tone.opacity(0.7), lineWidth: 1))
             .foregroundStyle(tone)
     }
 }
 
-/// A continuous surface band closed by a 1px structural rule.
+/// The raised surface used for Today’s separate reading groups.
 struct Pane<Content: View>: View {
     var spacing: CGFloat = 12
+    var illuminated = false
     @ViewBuilder let content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: spacing) { content }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(BaryaTokens.surface)
-            .overlay(alignment: .bottom) { Rectangle().fill(BaryaTokens.border).frame(height: 1) }
+            .background {
+                if illuminated {
+                    OrbitalField().clipShape(.rect(cornerRadius: 24))
+                } else {
+                    RoundedRectangle(cornerRadius: 18).fill(BaryaTokens.surface)
+                        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(BaryaTokens.border.opacity(0.68)) }
+                }
+            }
+            .shadow(color: .black.opacity(illuminated ? 0.16 : 0.05), radius: illuminated ? 15 : 7, y: 5)
     }
 }
 
 extension View {
     /// A workspace list: full-width grouped surfaces on the page canvas.
     func orbitalList() -> some View {
-        listStyle(.grouped).scrollContentBackground(.hidden).background(BaryaTokens.canvas)
+        listStyle(.insetGrouped).scrollContentBackground(.hidden).background(OrbitalCanvas())
     }
 
     /// Rows of a workspace list section.
     func orbitalRows() -> some View {
         listRowBackground(BaryaTokens.surface).listRowSeparatorTint(BaryaTokens.border)
+    }
+}
+
+
+/// Quiet lighting for scrolling content, with an adaptive base and a tint specific to the workspace.
+struct OrbitalCanvas: View {
+    var tint = BaryaTokens.positive
+
+    var body: some View {
+        RadialGradient(colors: [tint.opacity(0.14), BaryaTokens.canvas], center: .topTrailing, startRadius: 0, endRadius: 390)
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
+    }
+}
+
+/// The same forest enamel and etched curves used on the web's balance and account gate.
+struct OrbitalField: View {
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [BaryaTokens.forest, BaryaTokens.obsidian], startPoint: .topLeading, endPoint: .bottomTrailing)
+            RadialGradient(colors: [Color(red: 0.32, green: 0.53, blue: 0.39).opacity(0.47), .clear],
+                           center: .topTrailing, startRadius: 0, endRadius: 310)
+            Canvas { context, size in
+                for offset in 0..<6 {
+                    let distance = Double(offset) * 28
+                    let oval = CGRect(x: size.width * 0.31 - distance, y: -size.height * 0.88 - distance,
+                                      width: size.width * 1.36 + distance * 2, height: size.height * 1.2 + distance * 1.25)
+                    context.stroke(Path(ellipseIn: oval), with: .color(.white.opacity(0.12)), lineWidth: 1)
+                }
+            }
+            .mask { LinearGradient(colors: [.white, .clear], startPoint: .topTrailing, endPoint: .bottomLeading) }
+        }
+        .accessibilityHidden(true)
     }
 }

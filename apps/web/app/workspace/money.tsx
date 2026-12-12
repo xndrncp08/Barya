@@ -61,11 +61,11 @@ export function Money({ accounts, entries, filter, setFilter, entryFilter, setEn
 
   return <div className="money">
     <section className="account-strip" aria-labelledby="accounts-heading">
-      <h2 id="accounts-heading" className="visually-hidden">Accounts</h2>
-      <ul>{accounts.map((account) => <li key={account.id}>
+      <h2 id="accounts-heading">Accounts</h2>
+      <ul>{accounts.map((account) => <li key={account.id} data-kind={account.kind}>
         <span className="strip-kind"><AccountIcon kind={account.kind} size={14} /><InstrumentLabel>{accountNames[account.kind]} · {account.currency}</InstrumentLabel></span>
         <button className="account-link" onClick={() => reconcile(account)} title="Compare with a statement">{account.name}</button>
-        <Figure value={cents(account.balance)} currency={account.currency} size="l" tone={cents(account.balance) < 0n ? "negative" : undefined} />
+        <Figure value={cents(account.balance)} currency={account.currency} size="xl" tone={cents(account.balance) < 0n ? "negative" : undefined} />
       </li>)}
       </ul>
       <Button variant="ghost" icon={Plus} onClick={addAccount} className="strip-add">Add account</Button>

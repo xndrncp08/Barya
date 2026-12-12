@@ -105,6 +105,7 @@ struct SignInView: View {
                 .sensoryFeedback(.success, trigger: sent)
             }
         }
+        .task { await store.api?.wake() }
         .task(id: wait) {
             guard wait > 0 else { return }
             try? await Task.sleep(for: .seconds(1))

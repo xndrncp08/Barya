@@ -12,18 +12,22 @@ struct Dashboard: View {
     @State private var selectedCurrency = Currency.CAD
     @State private var forecasts: [Currency: Forecast] = [:]
     @State private var problem: String?
+    @State private var chartPoint: Trajectory.Point?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                header.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 12)
-                Rectangle().fill(BaryaTokens.border).frame(height: 1)
+            LazyVStack(alignment: .leading, spacing: 14) {
+                header.padding(.top, 6)
                 if let wallet = store.wallet, wallet.accounts.isEmpty {
                     Pane { setup(wallet) }
                 } else if let wallet = store.wallet {
                     let forecast = forecasts[selectedCurrency]
-                    Pane { instrument(wallet, forecast) }
+                    Pane(illuminated: true) {
+                        instrument(wallet, forecast)
+                            .environment(\.colorScheme, .dark)
+                            .tint(BaryaTokens.citron)
+                    }
                     Pane { inboxRow }
                     Pane(spacing: 8) {
                         // The legend drops below the label when larger text leaves no room beside it.
@@ -39,7 +43,7 @@ struct Dashboard: View {
                             }
                         }
                         TrajectoryChart(trajectory: Trajectory(history: wallet.cashHistory(in: selectedCurrency, days: 30),
-                                                               forecast: forecast, code: selectedCurrency.rawValue))
+                                                               forecast: forecast, code: selectedCurrency.rawValue), selection: $chartPoint)
                     }
                     if let forecast {
                         Pane { TodayBriefCard(brief: TodayBrief(forecast), currency: selectedCurrency) }
@@ -54,10 +58,12 @@ struct Dashboard: View {
                     WalletUnavailable(store: store).padding(16)
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 16)
             .frame(maxWidth: 740)
             .frame(maxWidth: .infinity)
         }
-        .background(BaryaTokens.canvas)
+        .background(OrbitalCanvas())
         .foregroundStyle(BaryaTokens.text)
         .toolbar(.hidden, for: .navigationBar)
         .scrollDismissesKeyboard(.interactively)
@@ -69,6 +75,8 @@ struct Dashboard: View {
         .task(id: ForecastKey(version: store.wallet?.version, currency: selectedCurrency)) { await loadForecasts() }
         .task(id: store.wallet?.version) { await store.refreshInbox() }
         .navigationDestination(isPresented: $showInbox) { InboxView(store: store, go: go) }
+        .onChange(of: selectedCurrency) { chartPoint = nil }
+        .sensoryFeedback(.selection, trigger: chartPoint?.civil)
         .onChange(of: availableCurrencies, initial: true) { _, values in
             if !values.contains(selectedCurrency) { selectedCurrency = values[0] }
         }
@@ -115,7 +123,7 @@ struct Dashboard: View {
         HStack(spacing: 10) {
             Image("Orbit").resizable().scaledToFit().frame(width: 28, height: 28).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
-                Text("Today").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                Text("Today").font(.title.weight(.semibold)).tracking(-0.8).accessibilityAddTraits(.isHeader)
                 Text(Date.now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
                     .font(.caption.monospaced()).foregroundStyle(BaryaTokens.instrument)
             }
@@ -129,7 +137,9 @@ struct Dashboard: View {
             HStack(spacing: 12) {
                 Image(systemName: count > 0 ? "tray.full" : "tray")
                     .font(.title3).foregroundStyle(count > 0 ? BaryaTokens.focus : BaryaTokens.instrument)
-                    .symbolEffect(.bounce, value: count)
+                    .padding(8)
+                    .background(BaryaTokens.surfaceRaised, in: .rect(cornerRadius: 9))
+                    .symbolEffect(.bounce, value: reduceMotion ? 0 : count)
                 VStack(alignment: .leading, spacing: 2) {
                     InstrumentLabel("Inbox")
                     Text(inboxSummary(store.local, offline: store.connection != .current || (store.local.inbox == nil && store.inboxProblem != nil)))
@@ -202,18 +212,16 @@ struct Dashboard: View {
 
     @ViewBuilder private func instrument(_ wallet: Wallet, _ forecast: Forecast?) -> some View {
         let balance = Trajectory.cents(wallet.cashHistory(in: selectedCurrency, days: 1).last?.balance ?? 0)
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            InstrumentLabel("Available before payday").accessibilityAddTraits(.isHeader)
-            UnitTag("Est")
-            Spacer(minLength: 8)
-            currencyPicker
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) { instrumentTitle.fixedSize(); Spacer(); currencyPicker }
+            VStack(alignment: .leading, spacing: 6) { instrumentTitle; currencyPicker }
         }
         if let forecast, let available = AvailableBeforePayday(forecast) {
             VStack(alignment: .leading, spacing: 10) {
                 Figure(available.cents, code: selectedCurrency.rawValue, scale: .instrument,
                        tone: available.cents < 0 ? BaryaTokens.negative : BaryaTokens.text)
-                    .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(available.cents)))
-                    .animation(reduceMotion ? nil : .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.24), value: available.cents)
+                    .contentTransition(reduceMotion ? .identity : .numericText(value: Double(available.cents)))
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: available.cents)
                     .accessibilityIdentifier("available-before-payday")
                 Text(horizon(available, forecast)).font(.subheadline).foregroundStyle(BaryaTokens.muted)
                 change(available, forecast)
@@ -225,7 +233,12 @@ struct Dashboard: View {
         } else if let problem {
             Label(problem, systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(BaryaTokens.negative)
         } else {
-            Text("Projecting cash").font(.subheadline).foregroundStyle(BaryaTokens.muted)
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Projecting cash").font(.subheadline).foregroundStyle(BaryaTokens.muted)
+                Capsule().fill(BaryaTokens.surfaceRaised).frame(width: 166, height: 36).accessibilityHidden(true)
+                Capsule().fill(BaryaTokens.surfaceRaised).frame(width: 122, height: 9).accessibilityHidden(true)
+            }
+            .frame(minHeight: 130, alignment: .topLeading)
         }
         Rectangle().fill(BaryaTokens.border).frame(height: 1)
         HStack(alignment: .firstTextBaseline) {
@@ -235,6 +248,13 @@ struct Dashboard: View {
                 .accessibilityIdentifier("available-balance")
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private var instrumentTitle: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text("Available before payday").font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            UnitTag("Est")
+        }
     }
 
     private func horizon(_ available: AvailableBeforePayday, _ forecast: Forecast) -> String {

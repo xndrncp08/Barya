@@ -7,6 +7,7 @@ import { api, type Account, type Currency, type Draft, type Forecast, type Multi
 import { cents, dateLabel, dayKey, dayLabel, history, money, proseDates } from "@/lib/money";
 import { daysBetween, earlierProjection, pastForecast } from "@/lib/intelligence";
 import { Figure, InstrumentLabel, Provenance, UnitTag } from "../ui/figure";
+import { CountingFigure } from "../ui/counting";
 import { ChartFrame, ChartLegend, type ChartMarker, type ChartSeries } from "../ui/chart";
 import { readLog } from "./queries";
 import { EmptyState, IconButton, SegmentedControl, Skeleton } from "../ui/controls";
@@ -41,7 +42,7 @@ export function ForecastView({ owner, forecast, wallet, currency, loading, offli
     <section className="deck-head" aria-labelledby="forecast-heading">
       <div className="deck-primary">
         <h2 id="forecast-heading" className="instrument-label">Projected cash on {dateLabel(end)}</h2>
-        <Figure value={ending} currency={currency} size="xl" tone={ending < 0n ? "negative" : undefined} />
+        <CountingFigure value={ending} currency={currency} size="hero" tone={ending < 0n ? "negative" : undefined} />
       </div>
       <dl className="readout deck-readout">
         <div><dt>Today</dt><dd><Figure value={cents(forecast.openingBalance)} currency={currency} /></dd></div>

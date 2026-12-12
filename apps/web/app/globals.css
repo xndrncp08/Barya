@@ -1106,3 +1106,313 @@ input.time-price { height: 48px; font: 500 22px/1 var(--sans); font-variant-nume
 .scan-steps { display: grid; gap: 4px; padding-left: 18px; font-size: 14px; }
 .scan-qr { width: 176px; height: 176px; padding: 8px; background: #FFFFFF; border: 1px solid var(--rule); }
 .setup-key { font: 500 13px/1.4 var(--mono); letter-spacing: .04em; overflow-wrap: anywhere; }
+
+/* Orbital materials. The shell recedes, while cash, accounts, and time each get their own surface. */
+:root {
+  --rail: 172px;
+  --material: color-mix(in srgb, var(--barya-surface) 90%, var(--barya-canvas));
+  --edge: color-mix(in srgb, var(--barya-text) 11%, transparent);
+  --lift: 0 1px 2px rgb(8 18 14 / .06), 0 10px 32px rgb(8 18 14 / .07);
+  --rim: inset 0 1px 0 rgb(255 255 255 / .08);
+  --curve: 18px;
+  --chart-line: var(--barya-positive);
+  --chart-fill: var(--barya-positive);
+}
+.desk, .signin-main {
+  background:
+    radial-gradient(ellipse at 88% 0%, color-mix(in srgb, var(--barya-positive) 9%, transparent), transparent 560px),
+    var(--barya-canvas);
+}
+.rail {
+  align-items: stretch;
+  padding: 20px 11px 16px;
+  background: linear-gradient(180deg, var(--barya-surface), var(--material));
+}
+.rail-mark { display: flex; align-items: center; justify-content: flex-start; gap: 9px; width: auto; padding-inline: 12px; margin-bottom: 28px; }
+.rail-nav a {
+  display: flex;
+  gap: 12px;
+  padding-inline: 13px;
+  border-radius: 12px;
+}
+.rail-label { font-size: 14px; }
+.rail-nav a[aria-current] { color: var(--barya-text); }
+.rail-nav a[aria-current] .rail-label { font-weight: 650; }
+.rail-nav kbd { top: 20px; right: 10px; }
+.rail-thumb {
+  width: 100%;
+  height: 56px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--barya-positive) 13%, var(--barya-surface));
+  box-shadow: inset 3px 0 var(--barya-positive), var(--rim);
+}
+.rail-foot { justify-items: start; padding-inline: 6px; }
+.rail-foot .account-trigger { display: flex; align-items: center; justify-content: flex-start; gap: 9px; width: 100%; height: 44px; padding-inline: 6px; font-size: 13px; }
+
+.topbar {
+  background: color-mix(in srgb, var(--barya-canvas) 89%, transparent);
+  backdrop-filter: blur(18px);
+  border-color: var(--edge);
+}
+.topbar h1 { font: 630 24px/1 var(--sans); letter-spacing: -.04em; }
+.topbar .topbar-date { font-family: var(--sans); }
+.tabs a { font-weight: 550; }
+.tabs-bar { border-radius: 2px 2px 0 0; }
+.content { padding-top: 24px; max-width: 1368px; }
+
+.pane { border-color: var(--edge); border-radius: var(--curve); box-shadow: var(--lift), var(--rim); }
+.pane-head { min-height: 56px; border-color: var(--edge); }
+.pane-head h2, .pane-title { font: 630 17px/1.25 var(--sans); letter-spacing: -.025em; }
+:is(.today-deck, .today-log, .work-grid, .autopilot-grid, .multiverse, .chronos-view, .ledger-layout, .decision-lab) {
+  gap: 16px;
+  background: transparent;
+  border: 0;
+}
+:is(.today-deck, .today-log, .work-grid, .autopilot-grid, .multiverse, .chronos-view) > .pane { border: 1px solid var(--edge); }
+.button, .text-button, .icon-button, .segmented, .search-trigger, .search-field { border-radius: 9px; }
+.segmented-thumb { border-radius: 7px; box-shadow: var(--lift); }
+.button-primary { box-shadow: var(--rim), 0 3px 10px rgb(8 18 14 / .14); }
+input:not([type=checkbox], [type=radio], [type=range], [type=file]), select, textarea { border-radius: 9px; }
+.dialog, .popover { border-radius: var(--curve); }
+.dialog > header h2 { font: 640 21px/1.2 var(--sans); letter-spacing: -.025em; }
+.account-menu { min-width: 264px; max-width: calc(100% - 24px); padding: 18px; gap: 4px; }
+.account-menu h2 { font: 630 23px/1.2 var(--sans); letter-spacing: -.04em; }
+.account-menu .text-button { justify-self: stretch; margin: 6px 0 0; min-height: 40px; background: var(--barya-surface-raised); }
+.security section { padding: clamp(12px, 3vw, 20px); border-radius: 14px; background: var(--barya-canvas); }
+.security .record-list { min-width: 0; }
+.empty-state > svg { box-sizing: content-box; padding: 10px; border-radius: 12px; background: var(--barya-surface-raised); }
+.skeleton span { height: 12px; border-radius: 8px; animation-iteration-count: 2; }
+.status-pending .status-dot { animation-iteration-count: 2; }
+.setup { max-width: 900px; background: radial-gradient(ellipse at 95% 0%, var(--hero-field), transparent 65%), var(--barya-surface); }
+.setup-index { border-radius: 50%; }
+:is(.opening, .forecast-loading) { min-block-size: 250px; align-content: center; }
+
+/* The orbit's sweep appears in the lighting around the balance and on the account gate. */
+.orbital-field {
+  --field-light: #234b39;
+  --field-deep: #0c211a;
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse farthest-side at 75% 0%, var(--field-light), transparent),
+    linear-gradient(150deg, #183c2e, var(--field-deep) 76%);
+}
+.orbital-field::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: repeating-radial-gradient(ellipse 88% 66% at 93% -13%, transparent 0 35px, rgb(197 228 190 / .13) 36px, transparent 37px 67px);
+  mask-image: linear-gradient(232deg, #000, transparent 61%);
+}
+.instrument {
+  grid-template-columns: minmax(0, 1fr) minmax(216px, 27%);
+  gap: 12px;
+  border: 0;
+  background: none;
+}
+.instrument-main {
+  --barya-text: #f3f7ed;
+  --barya-muted: #c3d6c9;
+  --barya-instrument: #becfc3;
+  --barya-positive: #a1edbb;
+  --barya-negative: #ffaaa0;
+  --barya-warning: #ffda91;
+  --barya-focus: #d2f48b;
+  --barya-surface: #163326;
+  --barya-surface-raised: #284b3a;
+  --barya-border: #648272;
+  --chart-line: #d2f48b;
+  --chart-fill: #99cf9b;
+  --wash: rgb(255 255 255 / .07);
+  padding: clamp(20px, 2.5vw, 34px);
+  color: var(--barya-text);
+  border-radius: 24px;
+  box-shadow: 0 12px 24px rgb(9 32 22 / .19), var(--rim);
+}
+.instrument-label { font: 560 15px/1.3 var(--sans); color: var(--barya-muted); }
+.instrument-figure .fig, .deck-primary .fig { text-decoration: none; }
+.instrument-figure .fig { font-size: clamp(46px, 6.8vw, 92px); letter-spacing: -.065em; }
+.instrument-figure > svg { margin-inline-start: 5px; }
+.instrument-side { border: 1px solid var(--edge); border-radius: var(--curve); background: var(--barya-surface); box-shadow: var(--lift); }
+.instrument-side > div { padding: 13px 20px; }
+.instrument-side dt, .readout dt { font: 500 13px/1.3 var(--sans); }
+.instrument-side .fig-l { font-weight: 600; font-size: 24px; letter-spacing: -.04em; }
+.instrument-facts { --rule: rgb(210 235 214 / .23); }
+.today-links { border-radius: 14px; }
+.agenda-date strong { font-weight: 640; }
+
+/* Account surfaces, continuous work track, and forecast readout. */
+.account-strip { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.account-strip h2 { font: 630 23px/1.2 var(--sans); letter-spacing: -.04em; }
+.account-strip ul { grid-column: 1 / -1; grid-row: 2; gap: 12px; border: 0; }
+.account-strip li {
+  flex-basis: 180px;
+  padding: 16px 20px;
+  gap: 7px;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  background: radial-gradient(ellipse at 115% -20%, var(--account-tint, var(--hero-field)), transparent 79%), var(--barya-surface);
+  box-shadow: var(--lift), var(--rim);
+}
+.account-strip li[data-kind="savings"] { --account-tint: color-mix(in srgb, var(--barya-hypothetical) 13%, transparent); }
+.account-strip li[data-kind="credit"] { --account-tint: color-mix(in srgb, var(--barya-copper) 22%, transparent); }
+.account-strip .fig { font-weight: 600; letter-spacing: -.045em; }
+.strip-kind svg { box-sizing: content-box; padding: 6px; border-radius: 8px; color: var(--barya-text); background: var(--barya-surface-raised); }
+.ledger-panel { border: 1px solid var(--edge); border-radius: var(--curve); box-shadow: var(--lift), var(--rim); }
+.ledger-panel .toolbar { padding: 12px 16px; }
+.work-job {
+  position: relative;
+  padding: clamp(16px, 3vw, 30px);
+  border: 1px solid var(--edge);
+  border-radius: var(--curve);
+  background: linear-gradient(110deg, var(--barya-surface) 35%, color-mix(in srgb, var(--barya-copper) 16%, var(--barya-surface)));
+  box-shadow: var(--lift), var(--rim);
+}
+.work-job h2 { font-size: clamp(25px, 3.8vw, 45px); line-height: 1.1; letter-spacing: -.047em; }
+.work-job .job-meta { margin-top: 8px; }
+.employer-switch button { border-radius: 999px; }
+.period-track { padding-top: 18px; }
+.period-span { rx: 8; }
+.seg.worked { fill: var(--barya-positive); rx: 3; }
+.deck-head {
+  align-items: center;
+  border-radius: 22px;
+  background: radial-gradient(ellipse at 0 10%, color-mix(in srgb, var(--barya-hypothetical) 13%, transparent), transparent 72%), var(--barya-surface);
+  box-shadow: var(--lift), var(--rim);
+}
+.deck-primary .fig { font-size: clamp(39px, 5.4vw, 68px); overflow-wrap: anywhere; white-space: normal; }
+.deck-readout dd .fig { font-weight: 600; }
+.deck-readout > div { margin-left: 0; }
+.deck-readout > div:first-child { border-left: 0; }
+.chart-readout { min-height: 48px; }
+.chart-frame { touch-action: pan-y pinch-zoom; }
+.chart .ln { stroke-width: 2.25; }
+.chart .tone-text { stroke: var(--chart-line); }
+.chart-area stop { stop-color: var(--chart-fill); }
+.chart-area stop:first-child { stop-opacity: .28; }
+.chart-area stop:last-child { stop-opacity: 0; }
+.chart-tooltip {
+  position: absolute;
+  z-index: 2;
+  top: 3px;
+  left: 0;
+  width: max-content;
+  max-width: min(220px, 75%);
+  padding: 7px 10px;
+  pointer-events: none;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  box-shadow: var(--lift);
+  background: var(--barya-surface);
+  color: var(--barya-text);
+  font: 550 12px/1.4 var(--sans);
+  opacity: 0;
+  visibility: hidden;
+}
+.chart-tooltip[data-show] { opacity: 1; visibility: visible; }
+.chart-tooltip time { display: block; font-weight: 400; color: var(--barya-muted); }
+.chart-tooltip small { display: block; color: var(--barya-muted); overflow-wrap: anywhere; }
+
+/* Auth uses the same enamel surface and orbital light as Today's instrument. */
+.signin { grid-template-columns: minmax(0, 1fr) minmax(440px, 48%); }
+.signin-single { grid-template-columns: minmax(0, 1fr); }
+.signin-brand { padding-inline: clamp(32px, 7vw, 120px); }
+.signin-brand::before { background-size: 133% 126%; }
+.signin-brand .orbit { margin-bottom: 10px; }
+.signin-motto { font-size: clamp(48px, 6vw, 96px); max-width: 7ch; }
+.signin-panel {
+  align-self: center;
+  width: min(480px, calc(100% - 32px));
+  margin-block: 12px 72px;
+  padding: clamp(22px, 4vw, 38px);
+  border: 1px solid var(--edge);
+  border-radius: 24px;
+  background: var(--barya-surface);
+  box-shadow: var(--lift), var(--rim);
+}
+.signin h1 { font-size: clamp(30px, 4vw, 41px); line-height: 1.04; letter-spacing: -.055em; }
+.signin .field input { height: 48px; }
+.signin .form-actions .button, .signin-form > .button { height: 46px; }
+.signin-mark {
+  place-items: center;
+  width: 74px;
+  height: 74px;
+  color: #f3f7ed;
+  border-radius: 20px;
+  --orbit-back: #DAD6C6;
+  --orbit-front: #F7F1DF;
+  --orbit-star: #C7EF59;
+}
+.landing-hero { background: radial-gradient(ellipse at 85% 0%, var(--hero-field), transparent 76%), var(--barya-canvas); }
+.landing .hero-instrument .fig { text-decoration: none; }
+
+@media (max-width: 1023px) {
+  :root { --rail: 80px; }
+  .rail-mark { justify-content: center; padding: 0; }
+  .rail-mark .wordmark, .account-trigger-label { display: none; }
+  .rail-nav a { display: grid; gap: 3px; padding: 0; }
+  .rail-label { font-size: 12px; }
+  .rail-nav kbd { top: 3px; }
+  .rail-foot { justify-items: center; }
+  .rail-foot .account-trigger { justify-content: center; }
+  .instrument, .signin { grid-template-columns: minmax(0, 1fr); }
+  .instrument-side > div { padding: 12px 16px; }
+  .signin-mark { display: grid; }
+}
+@media (max-width: 767px) {
+  .rail {
+    inset: auto 8px calc(6px + env(safe-area-inset-bottom)) 8px;
+    width: auto;
+    height: 60px;
+    padding: 2px;
+    border: 1px solid var(--edge);
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--barya-surface) 92%, transparent);
+    backdrop-filter: blur(16px);
+    box-shadow: var(--lift);
+  }
+  .rail-mark { display: none; }
+  .rail-foot { display: none; }
+  .rail-thumb { width: 25%; box-shadow: var(--rim); }
+  .topbar h1 { font-size: 20px; }
+  .topbar .currency-picker { margin-left: 0; }
+  .content { padding: 14px 12px 38px; }
+  .instrument-main { border-radius: 20px; }
+  .instrument-side .fig { white-space: normal; overflow-wrap: anywhere; }
+  .instrument-side .fig-l { font-size: 20px; }
+  .account-strip li { flex: 1 1 145px; padding: 12px; }
+  .deck-readout { flex-basis: 100%; }
+  .deck-readout > div { flex-basis: 46%; padding-inline: 0 10px; border: 0; }
+  .deck-head { padding: 16px; gap: 12px; }
+  .signin-panel { margin-block: 10px 32px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.button, .icon-button, .instrument-figure):not(:disabled):active { transform: scale(.97); }
+  .rail-thumb, .segmented-thumb { transition-timing-function: cubic-bezier(.2, .9, .28, 1.05); }
+  .view { animation: none; }
+  .view > :first-child { animation: rise var(--panel) var(--ease) both; }
+  .view :is(.instrument-side, .deck-readout, .account-strip li:nth-child(2)) { animation: rise var(--panel) 45ms var(--ease) both; }
+  .chart-reveal { transform-box: fill-box; animation: chart-scan var(--draw) var(--ease) both; }
+  .chart-tooltip { transition: opacity var(--fast) var(--ease), visibility var(--fast), transform 80ms var(--ease); }
+  .chart-frame[data-dragging] :is(.chart-tooltip, .crosshair) { transition: none; }
+  @supports (animation-timeline: view()) {
+    .landing .demonstration > * {
+      animation: orbital-scroll-reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 45%;
+    }
+    .landing .hero-instrument {
+      animation: orbital-parallax linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0px 460px;
+    }
+  }
+}
+@keyframes chart-scan { from { transform: scaleX(0); } }
+@keyframes orbital-scroll-reveal { from { opacity: .6; transform: translateY(14px); } }
+@keyframes orbital-parallax { to { transform: translateY(24px); } }
+.chart-frame:focus-visible .chart-tooltip { opacity: 1; visibility: visible; }
+.chart-reveal { transform-origin: left center; }

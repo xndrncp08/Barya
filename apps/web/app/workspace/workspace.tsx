@@ -11,7 +11,7 @@ import {
 import { ApiError, api, currencies, emptyPlans, type Account, type Currency, type Draft, type Entry, type Forecast, type Mutation, type User, type Wallet } from "@/lib/model";
 import { dateLabel, dayKey } from "@/lib/money";
 import { enqueue, getRecord, getSession, replay, resolveQueue, setSession, synchronizeWallet } from "@/lib/offline";
-import { OrbitMark } from "../ui/orbit";
+import { OrbitMark, Wordmark } from "../ui/orbit";
 import { Skeleton, StatusIndicator, Tabs, type SyncState } from "../ui/controls";
 import { AddForm, Dialog } from "./forms";
 import { Reconciliation } from "./reconciliation";
@@ -296,12 +296,12 @@ function Desk({ user, signOut, signInAgain, signedOutWith }: { user: User; signO
   const inboxCount = inbox.data ? attention(inbox.data, queue) : undefined;
   const openCommand = () => { setCommandFilter(""); setModal("command"); };
   const [securityOpen, setSecurityOpen] = useState(false);
-  const accountTrigger = <button type="button" className="icon-button account-trigger" popoverTarget="account-menu" aria-label="Account"><CircleUserRound size={20} strokeWidth={1.5} aria-hidden="true" /></button>;
+  const accountTrigger = <button type="button" className="icon-button account-trigger" popoverTarget="account-menu" aria-label="Account"><CircleUserRound size={20} strokeWidth={1.5} aria-hidden="true" /><span className="account-trigger-label">Settings</span></button>;
 
   return <div className="desk">
     <a className="skip-link" href="#content">Skip to content</a>
     <div className="rail">
-      <a href="/workspace" className="rail-mark" aria-label="Barya overview" onClick={(event) => { event.preventDefault(); go("overview"); }}><OrbitMark size={28} /></a>
+      <a href="/workspace" className="rail-mark" aria-label="Barya overview" onClick={(event) => { event.preventDefault(); go("overview"); }}><OrbitMark size={30} /><Wordmark height={19} /></a>
       <nav aria-label="Workspace" className="rail-nav" style={{ "--index": pageIndex } as React.CSSProperties}>
         <span className="rail-thumb" aria-hidden="true" />
         {navigation.map(({ key, label, icon: Icon }, index) =>
@@ -311,6 +311,7 @@ function Desk({ user, signOut, signInAgain, signedOutWith }: { user: User; signO
       <div className="rail-foot">{user.demo && <span className="unit">Sample</span>}{accountTrigger}</div>
     </div>
     <div id="account-menu" popover="auto" className="popover account-menu">
+      <h2>Settings</h2>
       <p className="inst">Signed in{user.demo ? " to the sample workspace" : ""}</p>
       {user.email && <p className="account-email">{user.email}</p>}
       {!user.demo && <button type="button" className="text-button" onClick={() => { document.getElementById("account-menu")?.hidePopover(); setSecurityOpen(true); }}>
