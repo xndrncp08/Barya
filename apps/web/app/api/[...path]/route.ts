@@ -230,7 +230,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
         !((path === "account/mfa/enroll" || path === "account/mfa/remove") && write) &&
         !((path === "wallet/mutations" || path === "scenarios/preview" || path === "wallet/reconciliation/preview" || path === "forecast" ||
           path === "paycheques/review" || path === "statements/parse" ||
-          path === "multiverse/evaluate" || path === "decisions/evaluate" || path === "black-box" || path === "flight-plan" || path === "inbox" || path === "autopilot/run") && write)) {
+          path === "multiverse/evaluate" || path === "decisions/evaluate" || path === "pulse" || path === "black-box" || path === "flight-plan" || path === "inbox" || path === "autopilot/run") && write)) {
       return error("not_found", "This route is unavailable.", 404);
     }
     const owner = request.cookies.get(ownerCookie)?.value;

@@ -13,7 +13,7 @@ import "./black-box.css";
 
 type Event = Recording["events"][number];
 type Props = {
-  owner: string; wallet: Wallet; offline: boolean; pending: boolean; cached?: Recording;
+  initial?: number; owner: string; wallet: Wallet; offline: boolean; pending: boolean; cached?: Recording;
   chooseEntry: (entry: Entry) => void;
   go: (to: "gravity" | "goals" | "flight-plan" | "inbox" | "multiverse" | "paycheques", node?: Event["path"][number]) => void;
 };
@@ -57,10 +57,13 @@ export function BlackBox(props: Props) {
   </div>;
 }
 
-function Playback({data, wallet, go, chooseEntry}: Props & {data: Recording}) {
+function Playback({data, wallet, go, chooseEntry, initial}: Props & {data: Recording}) {
   const reduce = useReducedMotion();
   const events = data.events;
-  const [index, select] = useState(events.length - 1);
+  const [index, select] = useState(() => {
+    const target = events.findIndex(e => e.version === initial);
+    return target < 0 ? events.length - 1 : target;
+  });
   const timeline = useRef<HTMLOListElement>(null);
   function choose(i: number) {
     select(i);

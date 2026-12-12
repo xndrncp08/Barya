@@ -29,6 +29,7 @@ export type Branch = components["schemas"]["Branch"];
 export type MultiverseResult = components["schemas"]["MultiverseResult"];
 export type DecisionResult = components["schemas"]["DecisionResult"];
 export type GravityID = components["schemas"]["GravityID"];
+export type PulseReport = components["schemas"]["Pulse"];
 export type Recording = components["schemas"]["Recording"];
 export type FlightPlan = components["schemas"]["FlightPlan"];
 export type Inbox = components["schemas"]["Inbox"];
