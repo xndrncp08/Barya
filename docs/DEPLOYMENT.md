@@ -1,6 +1,6 @@
 # Deployment
 
-Nothing in this repository deploys itself. Every step below needs the owner's explicit authorization. Prepare and verify in **staging** first; production uses the same steps with separate projects, keys and secrets.
+Nothing in this repository deploys itself. Every step below needs the owner's explicit authorization. Prepare and verify in **staging** first; production uses the same steps with separate projects, keys and secrets. [STAGING.md](STAGING.md) is the ordered checklist, split into automated steps and settings that need approval.
 
 ## Environments
 
@@ -17,23 +17,23 @@ Staging and production never share a database, Supabase project, secret key or p
 1. Create the project, and enable asymmetric JWT signing keys (the default for new projects). The API verifies access tokens locally against `/auth/v1/.well-known/jwks.json`.
 2. Enable IP address forwarding (`security_sb_forwarded_for_enabled`) in Auth settings or through the Management API, and use a server-side `sb_secret_` API key for requests carrying `Sb-Forwarded-For`. [Supabase forwarding requirements](https://supabase.com/docs/guides/auth/rate-limits#ip-address-forwarding)
 3. Apply migrations in filename order as the migration owner. Then record each applied file's SHA-256 in `supabase/migrations/applied.sha256` and commit it.
-4. Create the runtime login and grants as described in [supabase/README.md](../supabase/README.md), including the `auth.sessions` grant for session checks.
+4. Create the runtime login as described in [supabase/README.md](../supabase/README.md). It needs no grants on the `auth` schema: session and authenticator checks go through the `auth_checks` migration's functions. `scripts/rehearse-staging.sh` runs this sequence against a local Supabase stack.
 5. Keep the `barya` and `barya_ops` schemas out of the Data API's exposed schemas.
 6. Configure self-service accounts to match `supabase/config.toml`:
    - Allow email sign-ups with email confirmation required, and enable secure password change.
-   - Set a minimum password length of 12, requiring lower-case, upper-case letters and digits.
    - Enable refresh-token rotation.
    - Set the Site URL to the web origin, and add `<origin>/auth/confirm` to the redirect allow list.
-   - Install the confirmation and recovery templates from `supabase/templates/`. They link to `/auth/confirm` with a token hash, so verification runs through the API and never in the email client.
-   - Use a custom SMTP provider, because the built-in sender is for testing only.
+   - Install the confirmation and recovery templates from `supabase/templates/`, with the subjects in `config.toml`. They link to `/auth/confirm` with a token hash, so verification runs through the API (or the iOS app) and never in the email client.
+   - Turn on the security notifications for password changes and for authenticators added or removed, using the matching templates in `supabase/templates/`.
+   - Use a custom SMTP provider, because the built-in sender is for testing only. The provider needs a verified sending domain (SPF, DKIM and DMARC). Send as `Barya <no-reply@…>`.
    - Review the hosted email and verification rate limits alongside the API's own per-address and per-recipient limits.
 7. Configure account security to match `supabase/config.toml` and NIST SP 800-63B:
    - Enable TOTP multi-factor enrollment and verification.
    - Set the minimum password length to 15 with no character-class requirements.
    - Turn on leaked-password protection, which screens new passwords against known breaches.
    - Keep secure password change on.
-   - Grant the runtime login read access to `auth.mfa_factors` (see `supabase/README.md`), so two-step enforcement reads factors from the database alongside the session check.
-   - Decide who handles authenticator-loss requests: support verifies the account email and identity, then removes the factor with the Auth admin API.
+   - Two-step enforcement reads authenticators through `barya.has_verified_factor`; no extra grant is needed.
+   - Handle lost authenticators with [ACCOUNT_RECOVERY.md](ACCOUNT_RECOVERY.md). The product has no self-service bypass.
 
 ## API (Render)
 
@@ -45,7 +45,7 @@ The staging Blueprint `render.yaml` builds `services/api/Dockerfile` with manual
 | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Auth endpoints and the public API key |
 | `SUPABASE_SECRET_KEY` | Used only for token grants carrying `Sb-Forwarded-For` |
 | `BARYA_PROXY_SECRET` | At least 32 random characters, shared with Vercel; signs the visitor address the web proxy forwards |
-| `BARYA_TRUSTED_PROXY_HOPS` | Leave unset (0) for Render unless the ingress chain and the source networks for its proxies are both verified |
+| `BARYA_TRUSTED_PROXY_HOPS` | Leave unset (0) for Render unless the ingress chain and the source networks for its proxies are both verified. With 0, requests the iOS app sends straight to Render share the address of Render's proxy, so per-address sign-in limits apply to all iOS clients together; requests through the web proxy carry the signed visitor address |
 | `BARYA_TRUSTED_PROXY_CIDRS` | With a nonzero hop count, supply comma-separated CIDRs dedicated to trusted ingress. The TCP peer and each intervening proxy must belong to these networks |
 | `BARYA_SESSION_CHECK` | `supabase`: reject signed-out sessions immediately (fails closed) |
 | `BARYA_LOG_LEVEL` | `info` (default) or `debug` |
@@ -74,12 +74,13 @@ Set the project root to `apps/web` and allow files outside the root directory.
 | `BARYA_API_URL` | The API origin (server-only) |
 | `BARYA_PROXY_SECRET` | Same value as the API |
 | `BARYA_SITE_URL` | Canonical public URL, if different from the deployment URL |
+| `BARYA_IOS_APP_IDS` | `<team ID>.<bundle ID>` values, comma-separated, served in `/.well-known/apple-app-site-association` so email links open the iOS app and it shares this site's saved passwords. Leave unset to serve no association |
 
 [Vercel](https://vercel.com/docs/headers/request-headers#x-forwarded-for) overwrites `X-Forwarded-For` and `X-Real-IP` at its edge, which is why the proxy may sign the visitor address it reads from them. On any platform that does not overwrite those headers, leave `BARYA_PROXY_SECRET` unset.
 
 ## iOS
 
-Release builds require HTTPS, and read the API origin from the `BARYA_API_URL` build setting. TestFlight and App Store distribution need a paid developer team and separate authorization. Physical-device development builds are covered in [DEVICE_TESTING.md](DEVICE_TESTING.md).
+Release builds require HTTPS, and read the API origin from the `BARYA_API_URL` build setting. `BARYA_LINK_DOMAIN` names the web host whose email links the app accepts. With a paid team, `BARYA_APP_ENTITLEMENTS = Barya/BaryaLinks.entitlements` adds the associated domain; the web project then lists the app in `BARYA_IOS_APP_IDS`. Universal links are delivered only for that HTTPS host; the `barya://` scheme never carries account links. TestFlight and App Store distribution need a paid developer team and separate authorization. Physical-device development builds are covered in [DEVICE_TESTING.md](DEVICE_TESTING.md).
 
 ## Releasing
 

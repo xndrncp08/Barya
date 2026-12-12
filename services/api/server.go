@@ -119,9 +119,13 @@ func (s server) ready(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.auth.sessions != nil {
-		// Exercise the runtime login's column grants without inspecting a real session.
+		// Exercise the session and authenticator checks without inspecting a real account.
 		const probeID = "00000000-0000-0000-0000-000000000000"
-		if _, err := s.auth.sessions(r.Context(), probeID, probeID); err != nil {
+		_, err := s.auth.sessions(r.Context(), probeID, probeID)
+		if err == nil && s.auth.factorCheck != nil {
+			_, err = s.auth.factorCheck(r.Context(), probeID)
+		}
+		if err != nil {
 			writeProblem(w, http.StatusServiceUnavailable, "not_ready", "session storage is not ready")
 			return
 		}

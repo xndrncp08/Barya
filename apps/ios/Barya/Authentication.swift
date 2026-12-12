@@ -423,3 +423,178 @@ struct PasswordInput: View {
         }
     }
 }
+
+/// An email link delivered as a universal link: https://<link domain>/auth/confirm?token_hash=…&type=signup|recovery.
+/// Only the configured web host is accepted, never the custom URL scheme, which any app or page can open.
+struct AuthLink: Identifiable, Equatable {
+    enum Kind: String { case signup, recovery }
+    let tokenHash: String
+    let kind: Kind
+    var id: String { tokenHash }
+
+    static var domain: String? {
+        #if DEBUG
+        if let override = ProcessInfo.processInfo.environment["BARYA_LINK_DOMAIN"] { return override }
+        #endif
+        return Bundle.main.object(forInfoDictionaryKey: "BaryaLinkDomain") as? String
+    }
+
+    static func parse(_ url: URL, domain: String?) -> AuthLink? {
+        guard let domain, !domain.isEmpty, url.scheme == "https", url.port == nil, url.user == nil,
+              url.host?.lowercased() == domain.lowercased(), url.path == "/auth/confirm",
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+              let token = items.first(where: { $0.name == "token_hash" })?.value, (1...256).contains(token.count),
+              token.unicodeScalars.allSatisfy({ CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_").contains($0) }),
+              let kind = items.first(where: { $0.name == "type" })?.value.flatMap(Kind.init(rawValue:)) else { return nil }
+        return AuthLink(tokenHash: token, kind: kind)
+    }
+}
+
+/// Completes an email link in the app. The one-time token is spent only when the person taps the button, and a
+/// reset session stays in memory: it can choose a new password, never open the wallet or reach the keychain.
+struct EmailLinkView: View {
+    let link: AuthLink
+    let store: WalletStore
+    @State private var step = Step.ready
+    @State private var verified: Session?
+    @State private var problem: String?
+    @State private var busy = false
+    @State private var code = ""
+    @State private var password = ""
+    @State private var again = ""
+    @Environment(\.dismiss) private var dismiss
+
+    enum Step { case ready, confirmed, code, password, changed, expired }
+
+    private var email: String { verified?.user.email ?? "" }
+
+    private var copy: (String, String) {
+        switch step {
+        case .ready: link.kind == .signup ? ("Confirm your email", "Confirm this address to finish creating your Barya account.")
+            : ("Reset your password", "Continue to choose a new password for your Barya account.")
+        case .confirmed: ("Email confirmed", "This link was for \(email). Open the wallet if that’s your account.")
+        case .code: ("Enter your code", "Your account uses two-step verification. Enter the six-digit code from your authenticator app.")
+        case .password: ("Choose a new password", "For \(email). This signs out your other devices; then you sign in with the new password.")
+        case .changed: ("Password updated", "Sign in with your new password. Your other devices were signed out.")
+        case .expired: ("This link has expired", "Links work once and for one hour. Request a new one from the sign-in screen.")
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            AccountGate(title: copy.0, detail: copy.1) {
+                VStack(alignment: .leading, spacing: 16) {
+                    controls
+                    if let problem {
+                        Label(problem, systemImage: "exclamationmark.triangle")
+                            .font(.subheadline).foregroundStyle(BaryaTokens.negative)
+                    }
+                }
+                .sensoryFeedback(.error, trigger: problem) { _, new in new != nil }
+                .sensoryFeedback(.success, trigger: step) { (_: Step, new: Step) in new == Step.changed || new == Step.confirmed }
+            }
+            .toolbar {
+                if step != .changed { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { Task { await leave() } } } }
+            }
+        }
+        .interactiveDismissDisabled(busy)
+    }
+
+    @ViewBuilder private var controls: some View {
+        switch step {
+        case .ready:
+            Button { Task { await open() } } label: {
+                Text(busy ? "Checking…" : link.kind == .signup ? "Confirm email address" : "Continue")
+            }
+            .buttonStyle(PrimaryAction()).disabled(busy)
+        case .confirmed:
+            Button { Task { await openWallet() } } label: { Text(busy ? "Opening…" : "Open my wallet") }
+                .buttonStyle(PrimaryAction()).disabled(busy)
+            Button("Not my account") { Task { await leave() } }.font(.subheadline)
+        case .code:
+            AuthField(title: "Verification code", error: nil) {
+                TextField("123456", text: $code)
+                    .textContentType(.oneTimeCode).keyboardType(.numberPad).font(.title2.monospacedDigit())
+                    .onChange(of: code) { _, value in code = String(value.filter(\.isNumber).prefix(6)) }
+                    .accessibilityLabel("Verification code")
+            }
+            Button { Task { await submitCode() } } label: { Text(busy ? "Checking…" : "Continue") }
+                .buttonStyle(PrimaryAction()).disabled(busy || code.count != 6)
+            Text("Lost your authenticator? A reset link never removes two-step verification. Use another device where you set up Barya, or contact support from this address.")
+                .font(.footnote).foregroundStyle(BaryaTokens.muted)
+        case .password:
+            passwordForm
+        case .changed, .expired:
+            Button { dismiss() } label: { Text(step == .changed ? "Back to sign in" : "Close") }.buttonStyle(PrimaryAction())
+        }
+    }
+
+    @ViewBuilder private var passwordForm: some View {
+        AuthField(title: "New password", error: nil) { PasswordInput(title: "New password", text: $password, content: .newPassword) }
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(PasswordPolicy.checks(password, email: email), id: \.label) { check in
+                Label(check.label, systemImage: check.met ? "checkmark.circle.fill" : "circle")
+                    .font(.caption).foregroundStyle(check.met ? BaryaTokens.positive : BaryaTokens.muted)
+                    .accessibilityLabel("\(check.label), \(check.met ? "done" : "not yet")")
+            }
+        }
+        AuthField(title: "Confirm new password", error: nil) { PasswordInput(title: "Confirm new password", text: $again, content: .newPassword) }
+        Button { Task { await change() } } label: { Text(busy ? "Changing…" : "Change password") }
+            .buttonStyle(PrimaryAction()).disabled(busy)
+    }
+
+    private func run(_ fallback: String, _ work: () async throws -> Void) async {
+        guard !busy else { return }
+        busy = true
+        problem = nil
+        defer { busy = false }
+        do { try await work() }
+        catch let error as APIError where error.status == 410 || error.code == "link_expired" { verified = nil; step = .expired }
+        catch { problem = SignInView.explain(error, fallback: fallback) }
+    }
+
+    private func open() async {
+        await run("Barya could not check this link.") {
+            guard let api = store.api else { throw APIError(code: "unavailable", message: "This build needs a Barya server address.") }
+            let result = try await api.verifyLink(tokenHash: link.tokenHash, type: link.kind.rawValue)
+            verified = result.session
+            step = !result.recovery ? .confirmed : result.user.mfa == "required" ? .code : .password
+        }
+    }
+
+    private func openWallet() async {
+        guard let verified else { return }
+        busy = true
+        defer { busy = false }
+        if case .message(let text)? = await store.openConfirmed(verified) { problem = text; self.verified = nil } else { dismiss() }
+    }
+
+    private func submitCode() async {
+        await run("Barya could not check the code.") {
+            guard let api = store.api, let verified else { return }
+            do { self.verified = try await api.verifyCode(code, factorId: nil, token: verified.accessToken) }
+            catch { code = ""; throw error }
+            step = .password
+        }
+    }
+
+    private func change() async {
+        if let issue = PasswordPolicy.problem(password, email: email) { problem = issue; return }
+        guard password == again else { problem = "The passwords do not match."; return }
+        await run("Barya could not change your password.") {
+            guard let api = store.api, let verified else { return }
+            try await api.changePassword(password, token: verified.accessToken)
+            self.verified = nil
+            // Every session ended on the server, this device's included when it was signed in to the same account.
+            if store.session?.user.id == verified.user.id { await store.signOut(revoke: false) }
+            step = .changed
+        }
+    }
+
+    /// Leaving ends a session the link opened but did not use.
+    private func leave() async {
+        if let verified, let api = store.api { try? await api.revoke(verified) }
+        verified = nil
+        dismiss()
+    }
+}

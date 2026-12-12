@@ -7,20 +7,7 @@ create role barya_runtime login noinherit;
 grant barya_api to barya_runtime;
 ```
 
-To reject signed-out or revoked sessions before their access tokens expire, set `BARYA_SESSION_CHECK=supabase` on the API and give the runtime login read access to Supabase's session records:
-
-```sql
-grant usage on schema auth to barya_runtime;
-grant select (id, user_id, not_after) on auth.sessions to barya_runtime;
-```
-
-With the check enabled, a session that cannot be confirmed is refused (the API fails closed). The same setting reads verified authenticators for two-step enforcement:
-
-```sql
-grant select (user_id, status) on auth.mfa_factors to barya_runtime;
-```
-
-Without the database check, each request from a session below assurance level 2 asks Supabase Auth for the account's factors.
+To reject signed-out or revoked sessions before their access tokens expire, set `BARYA_SESSION_CHECK=supabase` on the API. The runtime then asks the database whether each session still exists and whether the account has a verified authenticator. It uses `barya.session_active` and `barya.has_verified_factor` from the `auth_checks` migration, which each answer yes or no for one user. These security-definer functions belong to the migration owner, who can read `auth.sessions` and `auth.mfa_factors` on Supabase but cannot grant the `auth` schema to another role. The runtime login therefore needs no grants on `auth`, and `/readyz` fails until both checks answer. With the check enabled, a session that cannot be confirmed is refused (the API fails closed). Without it, each request from a session below assurance level 2 asks Supabase Auth for the account's factors.
 
 Use your provider's secure credential configuration to set the runtime password and provide that connection string as `DATABASE_URL`. Use TLS with certificate verification for hosted connections. The migration owner must have permission to create roles.
 

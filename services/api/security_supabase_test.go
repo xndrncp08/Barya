@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha1"
 	"encoding/base32"
@@ -15,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // totp computes an RFC 6238 code (SHA-1, 30-second steps, six digits), as an authenticator app does.
@@ -35,6 +38,7 @@ type localAuth struct {
 	api     *httptest.Server
 	mailpit string
 	lastUse int64
+	pool    *pgxpool.Pool // set in hosted mode
 }
 
 func newLocalAuth(t *testing.T, window time.Duration) *localAuth {
@@ -42,12 +46,24 @@ func newLocalAuth(t *testing.T, window time.Duration) *localAuth {
 	if base == "" || mailpit == "" {
 		t.Skip("set SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY and MAILPIT_URL for a local Supabase stack")
 	}
+	// With BARYA_HOSTED_DATABASE_URL (the runtime login on a Supabase database with Barya's migrations), the API runs
+	// as on staging: tokens verified against the published signing keys; sessions, authenticators and limits read
+	// from the database. Otherwise each request asks Supabase Auth for the user.
+	database := os.Getenv("BARYA_HOSTED_DATABASE_URL")
 	auth, err := newAuthenticator(base, publishable, "")
 	if err == nil {
-		auth, err = auth.hosting(secret, "", 0, false)
+		auth, err = auth.hosting(secret, "", 0, database != "")
 	}
 	if err != nil {
 		t.Fatal(err)
+	}
+	var pool *pgxpool.Pool
+	if database != "" {
+		if pool, err = pgxpool.New(context.Background(), database); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(pool.Close)
+		auth = auth.shared(pool, true)
 	}
 	auth.recentWindow = window
 	// The flow signs in and verifies codes more often than the production limits allow in five minutes.
@@ -55,7 +71,7 @@ func newLocalAuth(t *testing.T, window time.Duration) *localAuth {
 	auth.accounts = newLimiter(100, time.Minute, time.Now)
 	auth.targets = newLimiter(100, time.Minute, time.Now)
 	auth.signIns = newLimiter(100, time.Minute, time.Now)
-	l := &localAuth{t: t, api: httptest.NewServer(server{auth: auth}.handler()), mailpit: mailpit}
+	l := &localAuth{t: t, api: httptest.NewServer(server{auth: auth}.handler()), mailpit: mailpit, pool: pool}
 	t.Cleanup(l.api.Close)
 	return l
 }
@@ -84,7 +100,7 @@ func (l *localAuth) post(path, token string, body any) (int, map[string]any) {
 	return l.call(http.MethodPost, path, token, body)
 }
 
-// link waits for the newest email of a kind and returns its token hash.
+// link waits for the newest email of a kind among those after the first `after` and returns its token hash.
 func (l *localAuth) link(address, kind string, after int) (string, int) {
 	pattern := regexp.MustCompile(`token_hash=([A-Za-z0-9_-]+)(?:&amp;|&)type=(signup|recovery)`)
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(300 * time.Millisecond) {
@@ -98,15 +114,18 @@ func (l *localAuth) link(address, kind string, after int) (string, int) {
 		if len(found.Messages) <= after {
 			continue
 		}
-		message, err := http.Get(l.mailpit + "/api/v1/message/" + found.Messages[0].ID)
-		if err != nil {
-			l.t.Fatal(err)
-		}
-		var content struct{ HTML string }
-		_ = json.NewDecoder(message.Body).Decode(&content)
-		message.Body.Close()
-		if match := pattern.FindStringSubmatch(content.HTML); match != nil && match[2] == kind {
-			return match[1], len(found.Messages)
+		// Security notifications arrive alongside link emails, so check each new message, newest first.
+		for _, latest := range found.Messages[:len(found.Messages)-after] {
+			message, err := http.Get(l.mailpit + "/api/v1/message/" + latest.ID)
+			if err != nil {
+				l.t.Fatal(err)
+			}
+			var content struct{ HTML string }
+			_ = json.NewDecoder(message.Body).Decode(&content)
+			message.Body.Close()
+			if match := pattern.FindStringSubmatch(content.HTML); match != nil && match[2] == kind {
+				return match[1], len(found.Messages)
+			}
 		}
 	}
 	l.t.Fatalf("no %s email reached %s", kind, address)

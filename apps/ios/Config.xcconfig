@@ -5,4 +5,10 @@ BARYA_API_URL =
 BARYA_DEMO_TOKEN =
 BARYA_BUNDLE_PREFIX = com.barya.ios
 BARYA_APP_GROUP = group.$(BARYA_BUNDLE_PREFIX)
+// The web host whose email links open the app (for example staging.example.com). Associated domains need a paid
+// developer team: set BARYA_APP_ENTITLEMENTS = Barya/BaryaLinks.entitlements alongside it. Development builds add
+// BARYA_LINK_MODE = ?mode=developer to fetch the association directly instead of through Apple's CDN.
+BARYA_LINK_DOMAIN =
+BARYA_LINK_MODE =
+BARYA_APP_ENTITLEMENTS = Barya/Barya.entitlements
 #include? "Signing.local.xcconfig"

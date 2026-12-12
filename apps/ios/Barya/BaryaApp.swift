@@ -6,6 +6,7 @@ struct BaryaApp: App {
     @State private var store = WalletStore.shared
     @State private var live = LiveSessionController.shared
     @State private var locked = true
+    @State private var emailLink: AuthLink?
     @AppStorage("deviceLockEnabled") private var deviceLockEnabled = false
     @Environment(\.scenePhase) private var phase
 
@@ -44,6 +45,20 @@ struct BaryaApp: App {
                 if value == .background { CalendarSync.scheduleBackgroundRefresh(store: store) }
                 if value != .active { live.markSeen() }
             }
+            .onOpenURL { url in
+                if let link = AuthLink.parse(url, domain: AuthLink.domain) { emailLink = link }
+            }
+            // Email links wait behind the device lock.
+            .sheet(item: Binding(get: { deviceLockEnabled && locked ? nil : emailLink }, set: { emailLink = $0 })) { link in
+                EmailLinkView(link: link, store: store)
+            }
+            #if DEBUG
+            .task {
+                if let raw = ProcessInfo.processInfo.environment["BARYA_TEST_LINK"], let url = URL(string: raw) {
+                    emailLink = AuthLink.parse(url, domain: AuthLink.domain)
+                }
+            }
+            #endif
             .onChange(of: deviceLockEnabled) { _, enabled in
                 if enabled && phase == .active { locked = false }
             }

@@ -115,6 +115,22 @@ final class WalletStore {
         }
     }
 
+    /// Opens the wallet with the session from a confirmation link, unless this device belongs to another account.
+    func openConfirmed(_ result: Session) async -> SignInProblem? {
+        guard let api else { return .message("This build needs a Barya server address.") }
+        if let session {
+            try? await api.revoke(result)
+            return session.user.id == result.user.id ? nil : .message("This link belongs to another account. Sign out on this device first.")
+        }
+        // A fresh account has no authenticator; anything else signs in the usual way, with its code.
+        if result.user.mfa == "required" {
+            try? await api.revoke(result)
+            return .message("Sign in with your password and authenticator code to continue.")
+        }
+        do { try activate(result, demo: false) } catch { return .message(error.localizedDescription) }
+        return nil
+    }
+
     /// Finishes a sign-in with the authenticator code.
     func completeSignIn(code: String) async -> SignInProblem? {
         guard let api, let pending = pendingSignIn, !authenticating else { return .message("Sign in again to continue.") }

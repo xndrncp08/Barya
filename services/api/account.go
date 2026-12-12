@@ -326,7 +326,7 @@ func writeAccountError(w http.ResponseWriter, err error) {
 	case errors.Is(err, errLinkExpired):
 		writeProblem(w, http.StatusGone, "link_expired", "This link has expired or was already used. Request a new one.")
 	case errors.Is(err, errWeakPassword):
-		writeProblem(w, http.StatusBadRequest, "weak_password", "Choose a stronger password: at least 12 characters with upper- and lower-case letters and a digit.")
+		writeProblem(w, http.StatusBadRequest, "weak_password", "That password has appeared in a data breach or is too easy to guess. Choose a different one.")
 	case errors.Is(err, errSamePassword):
 		writeProblem(w, http.StatusBadRequest, "same_password", "Choose a password you have not used for this account.")
 	case errors.Is(err, errInvalidCode):

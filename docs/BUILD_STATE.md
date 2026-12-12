@@ -20,6 +20,32 @@ Barya connects work, pay, cash, plans and decisions in one versioned model. Shif
 
 [Feature parity](FEATURE_PARITY.md) maps each capability to its clients and checks.
 
+## Staging preparation (2026-12-11)
+
+Nothing hosted exists for Barya yet; the read-only inventory and the ordered checklist are in [STAGING.md](STAGING.md). Nothing was created, deployed or migrated.
+
+- **Auth checks without `auth` grants:** a staging rehearsal on a real Supabase stack showed that the migration owner (`postgres`) cannot grant the `auth` schema, so the documented runtime grants could not work. The new `auth_checks` migration adds `barya.session_active` and `barya.has_verified_factor`, security-definer functions that each answer yes or no for one user. The API calls them as `barya_api`. Readiness now probes both, and the schema check requires the new migration.
+- **Rehearsal:** `scripts/rehearse-staging.sh` runs a local Supabase stack with ES256 signing keys. It applies migrations as `postgres`, provisions the runtime login exactly as documented, starts the API binary in hosted mode until `/readyz` passes, and runs the Supabase tests in hosted mode. Those tests cover ES256 tokens verified against the published keys, a tampered token refused, no CORS headers, a revoked session refused through the database check, two-step enforcement through the database check, and the shared rate limiter.
+- **Emails:** branded Orbital templates for confirmation and reset, plus security notifications for password changes and for authenticators added or removed. They use inline styles, no web fonts or tracking, and a phishing reminder. Verified in Mailpit and rendered at desktop and phone widths.
+- **Universal links:**
+  - The web serves `/.well-known/apple-app-site-association` from `BARYA_IOS_APP_IDS`. It covers `/auth/confirm` with a token hash, plus `webcredentials` for password AutoFill.
+  - iOS accepts only HTTPS links to `BARYA_LINK_DOMAIN`, never the custom scheme. A signup link shows whose account it opened before opening the wallet. A reset link keeps its session in memory, asks for the authenticator code when needed, then sets the password and signs the device out.
+  - The associated-domains entitlement is a separate file selected by `BARYA_APP_ENTITLEMENTS`, so Personal Team builds still sign.
+- **Device testing against staging:** `scripts/configure-device-staging.sh` writes HTTPS-only settings with no local servers. DEVICE_TESTING.md has the staging table.
+- **Checks and runbook:** `scripts/check-staging.sh` runs read-only checks against a deployment (verified locally). [ACCOUNT_RECOVERY.md](ACCOUNT_RECOVERY.md) is the lost-authenticator runbook: identity evidence beyond the mailbox, a 7-day hold with notice, two-person confirmation, and removal plus session revocation. There is no product bypass.
+- **Fixes:**
+  - The weak-password message from Supabase (leaked-password screening) no longer cites the old 12-character rule.
+  - DEPLOYMENT.md no longer lists the old composition rules.
+  - The test email helpers on all three platforms now skip security notifications.
+- **Verification:**
+  - `supabase/tests/local-postgres.sh`: 44 tests, including the new catalog check on the functions' grants
+  - rehearsal passes
+  - Supabase-backed Go tests, web auth journeys and iOS UI tests pass (account creation, two-step verification and email links)
+  - Swift unit tests: 75
+  - Chromium suite: 23 passed, 4 environment-gated skips
+  - Once, run right after the Go Supabase suite, the web two-step journey failed and Supabase Auth logged a 429. Its local sign-in limit of 30 per five minutes is shared by every test. The journey passed on an isolated rerun.
+- **Not verified:** any hosted service, real SMTP delivery, universal-link association on a device, and Render's forwarded-address chain.
+
 ## Account security (2026-12-11)
 
 Two-step verification uses Supabase Auth TOTP factors on both clients.
@@ -73,7 +99,7 @@ Remaining audit findings:
 People can now create an account, confirm their email, sign in and reset a forgotten password on web and iOS. Every check runs again on the server.
 
 - **API:** `POST /v1/account`, `/account/resend`, `/account/recover`, `/account/verify` and `/account/password` broker Supabase Auth.
-  - Passwords need 12 characters with upper- and lower-case letters and a digit, at most 72 bytes, and must not contain the email's name. Email addresses are checked the same way on the server and both clients.
+  - (Superseded by the NIST policy under Account security.) Passwords need 12 characters with upper- and lower-case letters and a digit, at most 72 bytes, and must not contain the email's name. Email addresses are checked the same way on the server and both clients.
   - Sign-up, resend and recovery answer "check your email" for any address. Supabase's per-address email limit is reported as accepted, because it would otherwise reveal recently emailed accounts.
   - Signing in to an unconfirmed account with the correct password asks for confirmation; a wrong password stays generic.
   - Email links are single-use; an expired or reused link answers 410.

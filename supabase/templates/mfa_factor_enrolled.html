@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>Two-step verification added</title>
+</head>
+<!-- Orbital email layout: inline styles and tables only, no web fonts, scripts or tracking. Colours from packages/design-tokens. -->
+<body style="margin:0;padding:0;background:#F5F6F7;color:#101214;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
+<div style="display:none;max-height:0;overflow:hidden;">An authenticator was added to your Barya account.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F5F6F7;">
+<tr><td align="center" style="padding:32px 16px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;">
+<tr><td style="padding:0 0 20px;">
+<img src="{{ .SiteURL }}/brand/icons/icon-192.png" width="32" height="32" alt="" style="vertical-align:middle;border-radius:8px;">
+<span style="vertical-align:middle;margin-left:8px;font-size:19px;font-weight:600;letter-spacing:-0.02em;color:#101214;">barya</span>
+</td></tr>
+<tr><td style="background:#FFFFFF;border:1px solid #D9DDE1;border-radius:12px;padding:32px 28px;">
+<p style="margin:0 0 12px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#5F6973;">Security · Two-step verification</p>
+<h1 style="margin:0 0 12px;font-size:24px;line-height:1.2;letter-spacing:-0.02em;font-weight:600;color:#101214;">An authenticator was added</h1>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.55;color:#525A62;">An authenticator app was added to your Barya account. Signing in now asks for its code.</p>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.55;color:#525A62;">If you did not add it, reset your password now and contact Barya support from this address.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 24px;"><tr><td style="background:#101214;border-radius:8px;"><a href="{{ .SiteURL }}/workspace" style="display:inline-block;padding:13px 22px;font-size:15px;font-weight:600;color:#C7EF59;text-decoration:none;">Review security</a></td></tr></table>
+
+</td></tr>
+<tr><td style="padding:20px 4px 0;font-size:12px;line-height:1.5;color:#525A62;">
+Barya never asks for your password or authenticator code by email. Sent to {{ .Email }}.
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

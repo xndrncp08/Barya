@@ -32,6 +32,12 @@ begin
     if missing is not null then
         raise exception 'The runtime role can rewrite versioned history: %', missing;
     end if;
+    -- Supabase Auth records are reachable only through the yes-or-no checks, and only by the runtime role.
+    if has_function_privilege('public', 'barya.session_active(uuid, uuid)', 'execute')
+        or has_function_privilege('public', 'barya.has_verified_factor(uuid)', 'execute')
+        or not has_function_privilege('barya_api', 'barya.has_verified_factor(uuid)', 'execute') then
+        raise exception 'The Supabase Auth checks have the wrong execute grants';
+    end if;
     -- Operational state is reachable only through barya.take_token, never directly.
     if has_schema_privilege('barya_api', 'barya_ops', 'usage') then
         raise exception 'The runtime role can read operational state directly';

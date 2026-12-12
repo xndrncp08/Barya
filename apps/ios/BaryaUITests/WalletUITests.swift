@@ -478,20 +478,113 @@ final class WalletUITests: XCTestCase {
         return String(format: "%06d", number % 1_000_000)
     }
 
-    private static func latestLink(mailpit: String, email: String) async throws -> String {
+    /// The token hash from the newest email of a kind; security notifications arrive alongside link emails.
+    private static func latestLink(mailpit: String, email: String, type: String = "signup") async throws -> String {
         for _ in 0..<60 {
             var search = URLComponents(string: mailpit + "/api/v1/search")!
             search.queryItems = [URLQueryItem(name: "query", value: "to:\"\(email)\"")]
             let (data, _) = try await URLSession.shared.data(from: search.url!)
-            if let found = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let id = (found["messages"] as? [[String: Any]])?.first?["ID"] as? String {
+            let messages = ((try JSONSerialization.jsonObject(with: data) as? [String: Any])?["messages"] as? [[String: Any]]) ?? []
+            for id in messages.compactMap({ $0["ID"] as? String }) {
                 let (message, _) = try await URLSession.shared.data(from: URL(string: mailpit + "/api/v1/message/" + id)!)
                 let html = (try JSONSerialization.jsonObject(with: message) as? [String: Any])?["HTML"] as? String ?? ""
-                if let match = html.firstMatch(of: /token_hash=([A-Za-z0-9_-]+)/) { return String(match.1) }
+                if let match = html.firstMatch(of: /token_hash=([A-Za-z0-9_-]+)(?:&amp;|&)type=([a-z]+)/), match.2 == type { return String(match.1) }
             }
             try await Task.sleep(for: .milliseconds(300))
         }
         throw URLError(.timedOut)
+    }
+
+    /// Email links open in the app as universal links: confirming an address opens the wallet after showing whose it
+    /// is, and a reset link asks for the authenticator code before a new password, then signs this device out.
+    @MainActor func testEmailLinksOpenInTheApp() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an API in Supabase mode.")
+        let mailpit = try XCTUnwrapOrSkip(env["BARYA_TEST_MAILPIT"], "Provide the local Mailpit address.")
+        let email = "ios-link-\(Int(Date().timeIntervalSince1970))@barya.test"
+        let password = "orbit lantern river 2026", next = "harbour signal meadow 2027"
+        func post(_ path: String, _ token: String?, _ body: [String: String]) async throws -> [String: Any] {
+            var request = URLRequest(url: URL(string: address)!.appending(path: path))
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            let (data, _) = try await URLSession.shared.data(for: request)
+            return (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+        }
+        func launch(_ link: String?) -> XCUIApplication {
+            let app = XCUIApplication()
+            app.launchEnvironment["BARYA_API_URL"] = address
+            app.launchEnvironment["BARYA_LINK_DOMAIN"] = "links.barya.test"
+            if let link { app.launchEnvironment["BARYA_TEST_LINK"] = link }
+            app.launch()
+            return app
+        }
+
+        // A session left by an earlier test signs out first, so the link opens on a signed-out device.
+        var app = launch(nil)
+        if !app.textFields["Email"].waitForExistence(timeout: 5) {
+            app.tabBars.buttons["Home"].tap()
+            app.buttons["Settings"].tap()
+            app.buttons["Sign out on this device"].tap()
+            app.buttons["Sign out"].tap()
+            XCTAssertTrue(app.textFields["Email"].waitForExistence(timeout: 15), app.debugDescription)
+        }
+        app.terminate()
+
+        _ = try await post("v1/account", nil, ["email": email, "password": password])
+        let confirm = try await Self.latestLink(mailpit: mailpit, email: email)
+        app = launch("https://links.barya.test/auth/confirm?token_hash=\(confirm)&type=signup")
+        XCTAssertTrue(app.staticTexts["Confirm your email"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Confirm email address"].tap()
+        XCTAssertTrue(app.staticTexts["Email confirmed"].waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", email)).firstMatch.exists, app.debugDescription)
+        keepScreenshot(of: app, named: "link-confirmed")
+        app.buttons["Open my wallet"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 20), app.debugDescription)
+        app.terminate()
+
+        // Two-step verification on, then a reset link while this device is still signed in to the account.
+        let session = try await post("v1/session", nil, ["email": email, "password": password])
+        let token = try XCTUnwrap(session["accessToken"] as? String)
+        let enrollment = try await post("v1/account/mfa/enroll", token, [:])
+        let secret = try XCTUnwrap(enrollment["secret"] as? String)
+        _ = try await post("v1/account/mfa/verify", token, ["factorId": try XCTUnwrap(enrollment["factorId"] as? String), "code": try await Self.code(secret)])
+        _ = try await post("v1/account/recover", nil, ["email": email])
+        let recovery = try await Self.latestLink(mailpit: mailpit, email: email, type: "recovery")
+        app = launch("https://links.barya.test/auth/confirm?token_hash=\(recovery)&type=recovery")
+        XCTAssertTrue(app.staticTexts["Reset your password"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(app.staticTexts["Enter your code"].waitForExistence(timeout: 15), app.debugDescription)
+        let field = app.textFields["Verification code"]
+        field.tap()
+        field.typeText("000000")
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'That code didn'")).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        field.tap()
+        field.typeText(try await Self.code(secret))
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(app.staticTexts["Choose a new password"].waitForExistence(timeout: 15), app.debugDescription)
+        keepScreenshot(of: app, named: "link-new-password")
+        app.secureTextFields["New password"].tap()
+        app.secureTextFields["New password"].typeText(next)
+        app.secureTextFields["Confirm new password"].tap()
+        app.secureTextFields["Confirm new password"].typeText(next)
+        app.buttons["Change password"].tap()
+        XCTAssertTrue(app.staticTexts["Password updated"].waitForExistence(timeout: 15), app.debugDescription)
+        app.buttons["Back to sign in"].tap()
+
+        // This device was signed out with every other session; the new password and a code sign back in.
+        XCTAssertTrue(app.textFields["Email"].waitForExistence(timeout: 15), app.debugDescription)
+        app.textFields["Email"].tap()
+        app.textFields["Email"].typeText(email)
+        app.secureTextFields["Password"].tap()
+        app.secureTextFields["Password"].typeText(next)
+        app.buttons["Sign in"].tap()
+        XCTAssertTrue(app.staticTexts["Enter your code"].waitForExistence(timeout: 15), app.debugDescription)
+        app.textFields["Verification code"].tap()
+        app.textFields["Verification code"].typeText(try await Self.code(secret))
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 20), app.debugDescription)
     }
 
     /// A design review tour of every primary screen on the sample wallet. Run with BARYA_TOUR set; it keeps a screenshot

@@ -9,8 +9,9 @@ test.skip(!mailpit, "Set MAILPIT_URL and run the API in BARYA_LOCAL_AUTH=supabas
 async function latestLink(email: string, type: "signup" | "recovery", after = 0) {
   for (let attempt = 0; attempt < 60; attempt++) {
     const search = await (await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`)).json() as { messages: { ID: string }[] };
-    if (search.messages.length > after) {
-      const message = await (await fetch(`${mailpit}/api/v1/message/${search.messages[0].ID}`)).json() as { HTML: string };
+    // Security notifications arrive alongside link emails, so check each new message, newest first.
+    for (const { ID } of search.messages.slice(0, search.messages.length - after)) {
+      const message = await (await fetch(`${mailpit}/api/v1/message/${ID}`)).json() as { HTML: string };
       const match = /token_hash=([A-Za-z0-9_-]+)(?:&amp;|&)type=(signup|recovery)/.exec(message.HTML);
       if (match && match[2] === type) return { path: `/auth/confirm?token_hash=${match[1]}&type=${type}`, count: search.messages.length };
     }

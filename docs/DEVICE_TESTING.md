@@ -33,6 +33,33 @@ Barya builds for a physical iPhone with a free Apple Personal Team or a paid dev
    `xcrun devicectl list devices` shows the UDID.
 3. On the first install, open Settings > General > VPN & Device Management, choose your developer certificate, and tap **Trust**. The first launch also asks to allow Barya to find devices on your local network; allow it so the app can reach your Mac.
 
+## Test against hosted staging
+
+Once staging is deployed (see [STAGING.md](STAGING.md)), the iPhone talks to it directly. Nothing runs on the Mac and the phone needs no shared Wi-Fi.
+
+1. Write the staging settings, replacing any local ones:
+
+   ```sh
+   BARYA_TEAM=<team ID> BARYA_BUNDLE_PREFIX=com.<yourname>.barya \
+   BARYA_STAGING_API=https://<staging API host> BARYA_STAGING_WEB=https://<staging web host> \
+   BARYA_LINKS=1 scripts/configure-device-staging.sh
+   ```
+
+   - Only HTTPS origins are accepted.
+   - Leave out `BARYA_LINKS=1` with a Personal Team, which cannot use associated domains. Email links then open the web app in Safari, which works the same way.
+2. With `BARYA_LINKS=1`, set `BARYA_IOS_APP_IDS=<team ID>.<bundle prefix>` on the staging web project (the script prints it). Then on the iPhone, turn on Settings > Developer > Associated Domains Development.
+3. Build and run as above. Create an account in the app with an address you can read on the phone. Use only synthetic money data.
+
+| Area | What to do | Expected |
+| --- | --- | --- |
+| Email confirmation link | Create an account, open the email in Mail and tap the button | Barya opens to "Confirm your email". After you confirm, it shows the address and opens the wallet. |
+| Password reset link | Forgot password, then tap the emailed link | Barya opens to "Reset your password". It asks for the authenticator code when two-step verification is on, then a new password, then signs out every device. |
+| Two-step verification | Settings > Security > Set up authenticator app > Add to Passwords | Passwords stores the code. Signing in again asks for it, and AutoFill offers it. |
+| Password AutoFill | Sign in, choose to save the password | The password is saved for the staging web host and offered on the web sign-in too. |
+| Security notifications | Change the password; add and remove an authenticator | Branded notification emails arrive for each change. |
+| Sessions | Security > Sign out everywhere | The web workspace signs out at its next request, and the app returns to sign-in. |
+| Cold start | Leave staging idle for 20 minutes, then open the app | Free instances can take up to a minute to wake. The first request may time out; a retry succeeds. |
+
 ## Personal Team limits
 
 - Provisioning profiles expire after 7 days. Run again from Xcode to renew.

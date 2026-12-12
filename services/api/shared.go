@@ -58,22 +58,30 @@ func (s *sharedLimiter) take(ctx context.Context, key string) error {
 // session stops working before its access token expires.
 type sessionChecker func(ctx context.Context, userID, sessionID string) (bool, error)
 
-// supabaseSessions reads auth.sessions with the runtime login's own grant (see supabase/README.md).
+// authCheck answers one yes-or-no question about Supabase Auth records through a function from the auth_checks
+// migration, as barya_api: the runtime login needs no access to the auth schema itself.
+func authCheck(ctx context.Context, pool *pgxpool.Pool, query string, args ...any) (bool, error) {
+	var answer bool
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "set local role barya_api"); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, query, args...).Scan(&answer)
+	})
+	return answer, err
+}
+
+// supabaseSessions confirms a session still exists in Supabase Auth.
 func supabaseSessions(pool *pgxpool.Pool) sessionChecker {
 	return func(ctx context.Context, userID, sessionID string) (bool, error) {
-		var active bool
-		err := pool.QueryRow(ctx, `select exists (select 1 from auth.sessions where id = $1::uuid and user_id = $2::uuid
-			and (not_after is null or not_after > now()))`, sessionID, userID).Scan(&active)
-		return active, err
+		return authCheck(ctx, pool, "select barya.session_active($1::uuid, $2::uuid)", sessionID, userID)
 	}
 }
 
-// supabaseFactors reads verified factors from auth.mfa_factors with the runtime login's grant (see supabase/README.md).
+// supabaseFactors reports whether the user has a verified authenticator.
 func supabaseFactors(pool *pgxpool.Pool) func(ctx context.Context, userID string) (bool, error) {
 	return func(ctx context.Context, userID string) (bool, error) {
-		var found bool
-		err := pool.QueryRow(ctx, `select exists (select 1 from auth.mfa_factors where user_id = $1::uuid and status = 'verified')`, userID).Scan(&found)
-		return found, err
+		return authCheck(ctx, pool, "select barya.has_verified_factor($1::uuid)", userID)
 	}
 }
 

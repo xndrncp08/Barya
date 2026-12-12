@@ -749,3 +749,30 @@ struct PasswordPolicyTests {
         }
     }
 }
+
+struct AuthLinkTests {
+    /// Only HTTPS links to the configured web host's confirmation path, with a well-formed token, are accepted.
+    @Test func acceptsOnlyTheConfiguredEmailLink() {
+        let domain = "staging.barya.test"
+        let parse = { (text: String) in AuthLink.parse(URL(string: text)!, domain: domain) }
+        #expect(parse("https://staging.barya.test/auth/confirm?token_hash=ab12_-CD&type=signup") == AuthLink(tokenHash: "ab12_-CD", kind: .signup))
+        #expect(parse("https://STAGING.barya.test/auth/confirm?type=recovery&token_hash=ff00") == AuthLink(tokenHash: "ff00", kind: .recovery))
+        for rejected in [
+            "http://staging.barya.test/auth/confirm?token_hash=ab&type=signup",
+            "barya://auth/confirm?token_hash=ab&type=signup",
+            "https://evil.test/auth/confirm?token_hash=ab&type=signup",
+            "https://staging.barya.test.evil.test/auth/confirm?token_hash=ab&type=signup",
+            "https://staging.barya.test:8443/auth/confirm?token_hash=ab&type=signup",
+            "https://user@staging.barya.test/auth/confirm?token_hash=ab&type=signup",
+            "https://staging.barya.test/auth/confirmx?token_hash=ab&type=signup",
+            "https://staging.barya.test/auth/confirm?token_hash=ab&type=magiclink",
+            "https://staging.barya.test/auth/confirm?token_hash=a%20b&type=signup",
+            "https://staging.barya.test/auth/confirm?type=signup",
+            "https://staging.barya.test/auth/confirm?token_hash=\(String(repeating: "a", count: 257))&type=signup",
+        ] {
+            #expect(parse(rejected) == nil, "\(rejected)")
+        }
+        #expect(AuthLink.parse(URL(string: "https://staging.barya.test/auth/confirm?token_hash=ab&type=signup")!, domain: "") == nil)
+        #expect(AuthLink.parse(URL(string: "https://staging.barya.test/auth/confirm?token_hash=ab&type=signup")!, domain: nil) == nil)
+    }
+}

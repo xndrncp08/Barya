@@ -773,7 +773,7 @@
 			baseConfigurationReference = 971A692295755ABC1C9A58C6 /* Config.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = Barya/Barya.entitlements;
+				CODE_SIGN_ENTITLEMENTS = "$(BARYA_APP_ENTITLEMENTS)";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = Barya/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -907,7 +907,7 @@
 			baseConfigurationReference = 971A692295755ABC1C9A58C6 /* Config.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = Barya/Barya.entitlements;
+				CODE_SIGN_ENTITLEMENTS = "$(BARYA_APP_ENTITLEMENTS)";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = Barya/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (

@@ -14,6 +14,7 @@
  <key>BaryaAPIURL</key><string>$(BARYA_API_URL)</string>
  <key>BaryaDemoToken</key><string>$(BARYA_DEMO_TOKEN)</string>
  <key>BaryaAppGroup</key><string>$(BARYA_APP_GROUP)</string>
+ <key>BaryaLinkDomain</key><string>$(BARYA_LINK_DOMAIN)</string>
  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
  <key>NSLocalNetworkUsageDescription</key><string>Barya connects to a development server on your local network when you test it from a Mac.</string>
  <key>LSRequiresIPhoneOS</key><true/>

@@ -49,5 +49,21 @@ content_path = "./supabase/templates/confirmation.html"
 subject = "Reset your Barya password"
 content_path = "./supabase/templates/recovery.html"
 
+# Security notifications tell the account owner about changes they may not have made.
+[auth.email.notification.password_changed]
+enabled = true
+subject = "Your Barya password was changed"
+content_path = "./supabase/templates/password_changed.html"
+
+[auth.email.notification.mfa_factor_enrolled]
+enabled = true
+subject = "Two-step verification added to your Barya account"
+content_path = "./supabase/templates/mfa_factor_enrolled.html"
+
+[auth.email.notification.mfa_factor_unenrolled]
+enabled = true
+subject = "Two-step verification removed from your Barya account"
+content_path = "./supabase/templates/mfa_factor_unenrolled.html"
+
 [local_smtp]
 enabled = true

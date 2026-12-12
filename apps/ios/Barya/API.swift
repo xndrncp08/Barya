@@ -7,6 +7,17 @@ struct User: Codable, Equatable, Identifiable {
     var mfa: String?
 }
 
+/// The result of opening an email link: a session, which for a password reset is usable only to choose a new password.
+struct LinkResult: Decodable {
+    let accessToken: String
+    let refreshToken: String?
+    let expiresIn: Int?
+    let user: User
+    let recovery: Bool
+
+    var session: Session { Session(accessToken: accessToken, refreshToken: refreshToken, expiresIn: expiresIn, user: user) }
+}
+
 struct SecurityInfo: Decodable, Equatable {
     let email: String
     var mfa: String?
@@ -116,6 +127,10 @@ struct API {
         struct Body: Encodable { let email: String; let password: String? }
         struct Reply: Decodable { let status: String }
         let _: Reply = try await call(path, body: Body(email: email, password: password))
+    }
+
+    func verifyLink(tokenHash: String, type: String) async throws -> LinkResult {
+        try await call("v1/account/verify", body: ["tokenHash": tokenHash, "type": type])
     }
 
     func security(token: String) async throws -> SecurityInfo {
