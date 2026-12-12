@@ -1,0 +1,45 @@
+.black-box { display:grid; grid-template-columns:minmax(0,1fr); gap:20px; min-width:0; }
+.bb-head,.bb-controls,.bb-line,.bb-readout,.bb-impact>div {display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+.bb-head,.bb-impact>div {justify-content:space-between}
+.bb-head h2 {font:580 clamp(31px,3.6vw,46px)/1.2 var(--sans); letter-spacing:-.055em}
+.bb-head p,.bb-controls>span,.black-box small,.bb-info time,.bb-note {font:12px/1.6 var(--mono);color:var(--barya-muted)}
+.bb-deck {position:relative;min-width:0;isolation:isolate;color:#f6f8ff;padding:clamp(16px,2.4vw,30px);border-radius:var(--curve);background:radial-gradient(ellipse at 85% 0,#663e305e,transparent 56%),radial-gradient(ellipse at 0 0,#174047,transparent 65%),linear-gradient(155deg,#172334,#080f19);box-shadow:inset 0 1px 1px #ffffff54,var(--lift-2)}
+.bb-deck::before {content:"";position:absolute;inset:0;z-index:-1;background:var(--orbit-lines) right center/cover;opacity:.6;border-radius:inherit}
+.bb-line,.bb-readout,.bb-total small,.bb-plot span {font:12px/1.6 var(--mono);color:#d7e3ec}
+.bb-line svg {color:#ffb789}
+.bb-total {line-height:1.25; margin-top:8px;font-size:clamp(28px,4vw,48px);font-weight:530;letter-spacing:-.05em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.bb-total small {display:inline-block;letter-spacing:normal}
+.bb-plot {display:flex;height:clamp(120px,16vw,192px);margin:18px 0 36px;background:repeating-linear-gradient(transparent 0 calc(25% - 1px),#ffffff18 calc(25% - 1px) 25%);border-top:1px solid #ffffff18}
+.bb-plot button {position:relative;touch-action:manipulation; flex:1;min-width:0;padding:0;border-right:1px dashed #ffffff20}
+.bb-plot button:focus-visible {outline:2px solid #e0ff81}
+.bb-plot button[aria-pressed=true] {background:linear-gradient(#ffffff0a,#d9ff7733);box-shadow:inset 0 -2px #d9ff77}
+.bb-plot span {position:absolute;left:50%;transform:translateX(-50%);top:calc(100% + 4px)}
+.bb-plot i {position:absolute;left:0;width:50%;border-top:1px dashed #a4b7cb}
+.bb-plot i+i {left:50%}
+.bb-plot b {position:absolute;left:24%;width:52%;min-height:3px;border-radius:4px;box-shadow:inset 0 1px #ffffff9e,0 4px 12px #0004;background:linear-gradient(95deg,#85e0bd,#5cae97);transform-origin:bottom}
+.bb-plot .down {background:linear-gradient(95deg,#ffbc91,#ea8857);transform-origin:top}
+.bb-plot .flat {background:#c5d6e6}
+.bb-readout {border-top:1px solid #ffffff2e;padding-top:12px}
+.bb-readout strong {margin-left:auto;font-size:16px;color:white}
+.bb-body {min-width:0;display:grid;grid-template-columns:minmax(260px,2fr) minmax(0,3fr);gap:clamp(16px,3vw,42px);align-items:start}
+.bb-events {position:relative;list-style:none;display:grid;padding:0;margin:0;gap:4px;min-width:0}
+.bb-events button {width:100%;height:100%;display:grid;text-align:left;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:14px;gap:4px 10px;border-left:2px solid var(--edge);border-radius:0 14px 14px 0}
+.bb-events span {overflow-wrap:anywhere;font-weight:550}
+.bb-events b {font:13px var(--mono);grid-area:1/2/3/3}
+.bb-events [aria-current] {background:var(--barya-surface);border-color:var(--barya-focus);box-shadow:inset 0 1px var(--lit),var(--lift-2)}
+.bb-info {padding:clamp(16px,2vw,28px);min-width:0;overflow-wrap:anywhere}
+.bb-info h3 {font-size:clamp(21px,2.3vw,28px);letter-spacing:-.04em;margin:6px 0}
+.bb-info p {margin:12px 0;line-height:1.5}
+.bb-info details,.bb-impact {border-top:1px solid var(--edge)}
+.bb-info summary {padding:15px 0;font-weight:550;cursor:pointer}
+.bb-impact {padding:12px 0;display:grid;gap:6px;font-size:14px;font-variant-numeric:tabular-nums}
+.bb-impact>div+div {font-family:var(--mono);font-size:13px}
+.bb-impact p,.bb-info details>p {font-size:13px;color:var(--barya-muted);margin:0 0 8px}
+@media (hover:hover) { .bb-events button:hover {background:var(--chrome)} .bb-plot button:hover {background-color:#ffffff12} }
+@media(max-width:840px) {
+ .bb-body {display:flex;flex-direction:column;align-items:stretch}
+ .bb-events {display:flex;overflow:auto;scroll-snap-type:x proximity;padding-bottom:8px}
+ .bb-events li {min-width:min(230px,80%);scroll-snap-align:start}
+ .bb-controls button {min-height:44px}
+ .bb-plot span {font-size:10px}
+}

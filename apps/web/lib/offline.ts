@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from "dexie";
-import { ApiError, api, type Draft, type FlightPlan, type Mutation, type MultiverseResult, type User, type Wallet, type WalletFeedPage } from "./model";
+import { ApiError, api, type Draft, type FlightPlan, type Recording, type Mutation, type MultiverseResult, type User, type Wallet, type WalletFeedPage } from "./model";
 import { mergeWalletFeed, parseWalletFeed } from "./wallet-feed";
 
 export type Pending = {
@@ -7,7 +7,7 @@ export type Pending = {
   issue?: { code: string; message: string };
 };
 
-type Record = { id: string; wallet?: Wallet; goalForecast?: MultiverseResult; flightPlan?: FlightPlan; queue: Pending[] };
+type Record = { id: string; wallet?: Wallet; goalForecast?: MultiverseResult; flightPlan?: FlightPlan; recording?: Recording; queue: Pending[] };
 type SessionState = { slot: "active"; user?: User };
 const db = new Dexie("barya-wallet") as Dexie & {
   workspaces: EntityTable<Record, "id">;

@@ -8,9 +8,9 @@ import { QueryClient, QueryClientProvider, keepPreviousData, useQuery, useQueryC
 import { liveQuery } from "dexie";
 import {
   ArrowRight, BookOpen, BriefcaseBusiness, CalendarRange, CircleAlert, CircleUserRound, FlaskConical, GitBranch, Inbox as InboxIcon, LogOut, Newspaper,
-  Orbit, Network, Route, Plus, ReceiptText, Search, ShieldCheck, Sun, TrendingUp, Wallet as WalletIcon, Workflow,
+  Orbit, Network, Radio, Route, Plus, ReceiptText, Search, ShieldCheck, Sun, TrendingUp, Wallet as WalletIcon, Workflow,
 } from "lucide-react";
-import { ApiError, api, currencies, emptyPlans, type Account, type Currency, type Draft, type Entry, type Forecast, type Mutation, type User, type Wallet } from "@/lib/model";
+import { ApiError, api, currencies, emptyPlans, type Account, type Currency, type Draft, type Entry, type Forecast, type GravityID, type Mutation, type User, type Wallet } from "@/lib/model";
 import { cents, money, dateLabel, dayKey } from "@/lib/money";
 import { enqueue, getRecord, getSession, replay, resolveQueue, setSession, synchronizeWallet } from "@/lib/offline";
 import { OrbitMark, Wordmark } from "../ui/orbit";
@@ -32,6 +32,7 @@ const loading = () => <Skeleton lines={4} label="Loading view" />;
 const Chronos = dynamic(() => import("./chronos").then((module) => module.Chronos), { loading });
 const Multiverse = dynamic(() => import("./multiverse").then((module) => module.Multiverse), { loading });
 const DecisionLab = dynamic(() => import("./decisions").then((module) => module.DecisionLab), { loading });
+const BlackBox = dynamic(() => import("./black-box").then(module => module.BlackBox), { loading });
 const FlightPlan = dynamic(() => import("./flight-plan").then((module) => module.FlightPlan), { loading });
 const Gravity = dynamic(() => import("./gravity").then((module) => module.Gravity), { loading });
 const Goals = dynamic(() => import("./goals").then((module) => module.Goals), { loading });
@@ -52,7 +53,7 @@ const views = {
   wallet: [{ key: "wallet", label: "Ledger", icon: BookOpen }, { key: "autopilot", label: "Autopilot", icon: Workflow }],
   work: [{ key: "work", label: "Jobs", icon: BriefcaseBusiness }, { key: "paycheques", label: "Paycheques", icon: ReceiptText }],
   future: [
-    { key: "future", label: "Forecast", icon: TrendingUp }, { key: "flight-plan", label: "Flight Plan", icon: Route }, { key: "gravity", label: "Gravity", icon: Network }, { key: "goals", label: "Goals", icon: Orbit }, { key: "chronos", label: "Chronos", icon: CalendarRange },
+    { key: "future", label: "Forecast", icon: TrendingUp }, { key: "flight-plan", label: "Flight Plan", icon: Route }, { key: "black-box", label: "Black Box", icon: Radio }, { key: "gravity", label: "Gravity", icon: Network }, { key: "goals", label: "Goals", icon: Orbit }, { key: "chronos", label: "Chronos", icon: CalendarRange },
     { key: "multiverse", label: "Multiverse", icon: GitBranch }, { key: "decisions", label: "Decision Lab", icon: FlaskConical },
   ],
 } as const;
@@ -149,6 +150,7 @@ function Desk({ user, signOut, signInAgain, signedOutWith }: { user: User; signO
   const [record, setRecord] = useState<Awaited<ReturnType<typeof getRecord>>>();
   const [cacheError, setCacheError] = useState(false);
   const [destination, setDestination] = useState<Destination>("overview");
+  const [trace, setTrace] = useState<GravityID>();
   const [flight, setFlight] = useState<{ id: string; target: Destination }>();
   const milestone = flight && (destination === flight.target || destination === "flight-plan") &&
     record?.flightPlan?.walletVersion === record?.wallet?.version && record?.flightPlan?.anchorDate === dayKey()
@@ -170,6 +172,7 @@ function Desk({ user, signOut, signInAgain, signedOutWith }: { user: User; signO
     const subscription = liveQuery(() => getRecord(user.id)).subscribe({ next: setRecord, error: () => setCacheError(true) });
     const fromHash = () => {
       const next = window.location.hash.slice(1);
+      if (next !== "gravity") setTrace(undefined);
       setFlight(current => current && (next === current.target || next === "flight-plan") ? current : undefined);
       setDestination(destinations.find(({ key }) => key === next)?.key ?? "overview");
     };
@@ -340,7 +343,7 @@ function Desk({ user, signOut, signInAgain, signedOutWith }: { user: User; signO
           <h1>{active.label}</h1>
           <time className="topbar-date inst" dateTime={day}>{new Intl.DateTimeFormat("en-CA", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`))}</time>
           <span className="topbar-spacer" />
-          {(page === "overview" || page === "future") && destination !== "inbox" && destination !== "flight-plan" && <label className="currency-picker"><span className="inst" aria-hidden="true">Currency</span>
+          {(page === "overview" || page === "future") && destination !== "inbox" && destination !== "flight-plan" && destination !== "black-box" && <label className="currency-picker"><span className="inst" aria-hidden="true">Currency</span>
             <select aria-label="Currency" value={currency} onChange={(event) => setCurrency(event.target.value as Currency)}>{currencies.map((unit) => <option key={unit}>{unit}</option>)}</select></label>}
           <StatusIndicator state={syncState} label={syncLabel} pending={pending} />
           <button className="search-trigger" onClick={openCommand} aria-keyshortcuts="Meta+K Control+K">
@@ -388,9 +391,11 @@ function Desk({ user, signOut, signInAgain, signedOutWith }: { user: User; signO
           {destination === "inbox" && <InboxView inbox={inbox.data} loading={inbox.isFetching} failed={inbox.isError || offline} wallet={wallet} queue={queue}
             labels={queue.map(({ mutation }) => pendingLabel(mutation))} submit={submit} go={go} chooseEntry={setModal} review={(decision) => void review(decision)} />}
           {destination === "autopilot" && <Autopilot owner={user.id} wallet={wallet} offline={offline} submit={submit} />}
+          {destination === "black-box" && <BlackBox owner={user.id} wallet={wallet} pending={queue.length > 0} offline={offline}
+            cached={record?.recording} chooseEntry={setModal} go={(next, node) => { setTrace(node); setCurrency("CAD"); go(next); }} />}
           {destination === "flight-plan" && <FlightPlan owner={user.id} wallet={wallet} pending={queue.length > 0} offline={offline}
             cached={record?.flightPlan} initial={milestone?.id} submit={submit} go={(next, id) => { setFlight({id, target:next}); setCurrency("CAD"); go(next); }} />}
-          {destination === "gravity" && <Gravity initial={milestone?.gravityNode} owner={user.id} wallet={wallet} currency={currency} offline={offline} pending={queue.length > 0} />}
+          {destination === "gravity" && <Gravity initial={trace ?? milestone?.gravityNode} owner={user.id} wallet={wallet} currency={currency} offline={offline} pending={queue.length > 0} />}
           {destination === "goals" && <Goals owner={user.id} wallet={wallet} pending={queue.map(({ mutation }) => mutation)} offline={offline} cached={record?.goalForecast} submit={submit} />}
           {destination === "decisions" && <DecisionLab owner={user.id} wallet={wallet} currency={currency} offline={offline} submit={submit}
             payday={currentForecast?.events.find((event) => event.kind === "paycheck")?.date} />}
