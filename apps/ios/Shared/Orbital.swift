@@ -101,11 +101,22 @@ struct Figure: View {
 /// A sentence-case label in the instrument colour.
 struct InstrumentLabel: View {
     let text: String
+    @Environment(\.onEnamel) private var onEnamel
     init(_ text: String) { self.text = text }
 
     var body: some View {
-        Text(text).font(.footnote.weight(.medium)).foregroundStyle(BaryaTokens.instrument)
+        Text(text).font(.footnote.weight(.medium)).foregroundStyle(onEnamel ? BaryaTokens.enamelInstrument : BaryaTokens.instrument)
     }
+}
+
+extension EnvironmentValues {
+    /// True on hero enamel, where the instrument grey is too dim; labels use a light sage there instead.
+    @Entry var onEnamel = false
+}
+
+extension BaryaTokens {
+    /// Instrument labels on forest, deep-space and copper enamel (about 9:1 on forest).
+    static let enamelInstrument = Color(red: 0.8, green: 0.86, blue: 0.82)
 }
 
 /// A short monospaced unit or basis tag, such as EST or V42. Text, not colour, carries the meaning.
@@ -117,8 +128,11 @@ struct UnitTag: View {
         self.tone = tone
     }
 
+    @Environment(\.onEnamel) private var onEnamel
+
     var body: some View {
-        Text(text.uppercased())
+        let tone = onEnamel && self.tone == BaryaTokens.instrument ? BaryaTokens.enamelInstrument : self.tone
+        return Text(text.uppercased())
             .font(.caption2.monospaced().weight(.semibold))
             .tracking(0.6)
             .padding(.horizontal, 4)
@@ -141,6 +155,7 @@ struct Pane<Content: View>: View {
         VStack(alignment: .leading, spacing: spacing) { content }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .environment(\.onEnamel, illuminated)
             .background {
                 if illuminated {
                     OrbitalField().clipShape(.rect(cornerRadius: 24))
@@ -202,11 +217,13 @@ struct OrbitalCanvas: View {
 
     var body: some View {
         let primary = tint ?? light.primary, secondary = light.secondary
-        let strength = scheme == .dark ? 1.0 : 0.75
+        // Lighter in light mode, where muted text and section headers sit directly on the canvas.
+        let strength = scheme == .dark ? 1.0 : 0.55
         ZStack {
             BaryaTokens.canvas
             if #available(iOS 18.0, *) {
-                TimelineView(.animation(minimumInterval: 1.0 / 20, paused: reduceMotion)) { timeline in
+                // The drift runs on 40–60 second periods, so 15 frames a second is indistinguishable and cheaper.
+                TimelineView(.animation(minimumInterval: 1.0 / 15, paused: reduceMotion)) { timeline in
                     let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
                     MeshGradient(width: 3, height: 3, points: Self.points(at: t), colors: [
                         .clear, primary.opacity(0.16 * strength), primary.opacity(0.32 * strength),
@@ -256,20 +273,24 @@ struct OrbitalField: View {
             .mask { LinearGradient(colors: [.white, .clear], startPoint: .topTrailing, endPoint: .bottomLeading) }
             GeometryReader { proxy in
                 let size = proxy.size
-                let horizon = CGRect(x: size.width * 0.38 - size.width * 0.95, y: size.height * 0.86, width: size.width * 1.9, height: size.height * 1.1)
-                Ellipse().fill(RadialGradient(colors: [BaryaTokens.accent.opacity(0.3), .clear], center: .top, startRadius: 0, endRadius: size.height * 0.7))
+                let horizon = CGRect(x: size.width * 0.38 - size.width * 0.95, y: size.height * 0.92, width: size.width * 1.9, height: size.height * 1.1)
+                Ellipse().fill(RadialGradient(colors: [BaryaTokens.accent.opacity(0.18), .clear], center: .top, startRadius: 0, endRadius: size.height * 0.6))
                     .frame(width: horizon.width, height: horizon.height).position(x: horizon.midX, y: horizon.midY)
-                Ellipse().stroke(LinearGradient(colors: [.clear, limb.opacity(0.75), .clear], startPoint: .leading, endPoint: .trailing), lineWidth: 1.2)
+                Ellipse().stroke(LinearGradient(colors: [.clear, limb.opacity(0.55), .clear], startPoint: .leading, endPoint: .trailing), lineWidth: 1.2)
                     .frame(width: horizon.width, height: horizon.height).position(x: horizon.midX, y: horizon.midY)
                     .shadow(color: BaryaTokens.accent.opacity(0.7), radius: 8)
             }
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 24, paused: reduceMotion)) { timeline in
                 Canvas { context, size in
                     let orbit = CGRect(x: size.width * 0.28, y: size.height * 0.06, width: size.width * 0.86, height: size.height * 0.5)
                     context.stroke(Path(ellipseIn: orbit), with: .color(.white.opacity(0.2)), lineWidth: 1)
                     guard !reduceMotion else { return }
                     let angle = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 28) / 28 * 2 * .pi
                     let point = CGPoint(x: orbit.midX + cos(angle) * orbit.width / 2, y: orbit.midY + sin(angle) * orbit.height / 2)
+                    // The satellite fades out over the left side, where the hero's text sits.
+                    let clear = min(1, max(0, (point.x / size.width - 0.58) / 0.14))
+                    guard clear > 0 else { return }
+                    context.opacity = clear
                     context.addFilter(.shadow(color: BaryaTokens.accent, radius: 7))
                     context.fill(Path(ellipseIn: CGRect(x: point.x - 3, y: point.y - 3, width: 6, height: 6)), with: .color(limb))
                 }
@@ -312,6 +333,7 @@ struct HeroStage<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .foregroundStyle(BaryaTokens.text)
             .environment(\.colorScheme, .dark)
+            .environment(\.onEnamel, true)
             .tint(BaryaTokens.citron)
             .background(alignment: .top) {
                 Enamel(style: style)
@@ -334,6 +356,7 @@ struct EnamelPane<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .foregroundStyle(BaryaTokens.text)
             .environment(\.colorScheme, .dark)
+            .environment(\.onEnamel, true)
             .tint(BaryaTokens.citron)
             .background {
                 Enamel(style: style).clipShape(.rect(cornerRadius: 28))
@@ -382,6 +405,11 @@ extension View {
     /// Content settles into place as it scrolls in, by scale and offset only (never transparency, so text keeps its
     /// contrast). Reduce Motion presents it at rest.
     func scrollReveal() -> some View { modifier(ScrollReveal()) }
+
+    /// Sheets share one presentation: a visible grabber and the larger Orbital corner radius.
+    func orbitalSheet() -> some View {
+        presentationDragIndicator(.visible).presentationCornerRadius(30)
+    }
 
     /// A floating surface: Liquid Glass on iOS 26, a regular material before it.
     @ViewBuilder func glassSurface(cornerRadius: CGFloat = 22) -> some View {
@@ -469,7 +497,7 @@ struct OrbitRings: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: reduceMotion)) { timeline in
             let time = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
             Canvas { context, size in
                 let center = CGPoint(x: size.width * 0.72, y: size.height * 0.4)
@@ -501,5 +529,33 @@ struct OrbitRings: View {
             }
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// A settings row title with a tinted icon tile, as in the system Settings app. The tile scales with Dynamic Type
+/// and is hidden from VoiceOver, which reads the title alone.
+struct SettingsLabel: View {
+    let title: String
+    let symbol: String
+    let tint: Color
+    @ScaledMetric(relativeTo: .body) private var tile: CGFloat = 29
+
+    init(_ title: String, symbol: String, tint: Color) {
+        self.title = title
+        self.symbol = symbol
+        self.tint = tint
+    }
+
+    var body: some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: tile, height: tile)
+                .background(tint.gradient, in: .rect(cornerRadius: tile * 0.24))
+                .accessibilityHidden(true)
+        }
     }
 }

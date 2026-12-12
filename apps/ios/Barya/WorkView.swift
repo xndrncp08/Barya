@@ -58,7 +58,7 @@ struct WorkView: View {
                     if let employment { EarningForm(employment: employment, save: save) }
                 }
             }
-            .presentationDragIndicator(.visible)
+            .orbitalSheet()
         }
         .confirmationDialog("Remove \(removing?.name ?? "employer")?", isPresented: Binding(
             get: { removing != nil }, set: { if !$0 { removing = nil } }

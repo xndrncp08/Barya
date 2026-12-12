@@ -77,11 +77,11 @@ struct FutureView: View {
         }
         .sheet(isPresented: $addingBill) {
             if let wallet = store.wallet {
-                ObligationForm(wallet: wallet, currency: currency, save: save).presentationDragIndicator(.visible)
+                ObligationForm(wallet: wallet, currency: currency, save: save).orbitalSheet()
             }
         }
         .sheet(item: $inspecting) { item in
-            NavigationStack { inspection(item) }.presentationDragIndicator(.visible)
+            NavigationStack { inspection(item) }.orbitalSheet()
         }
         .onChange(of: currency) { selected = nil }
         .sensoryFeedback(.success, trigger: feedback)

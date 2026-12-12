@@ -174,7 +174,6 @@ private struct PositionReadout: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
-        .scrollReveal()
     }
 
     private func cell(_ title: String, _ cents: Int64, _ code: Currency, tone: Color = BaryaTokens.text) -> some View {
@@ -182,6 +181,7 @@ private struct PositionReadout: View {
             InstrumentLabel(title)
             Text(FigureText.plain(cents, code: code.rawValue))
                 .font(.subheadline.weight(.semibold).monospacedDigit())
+                .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(tone)
                 .accessibilityLabel(FigureText.spoken(cents, code: code.rawValue))
         }

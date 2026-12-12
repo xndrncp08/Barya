@@ -40,6 +40,9 @@ struct MutationForm: View {
                         date: ledgerDay(date), accountId: selectedAccount.id, counterpartyId: kind == .transfer ? destination : nil)
     }
 
+    @FocusState private var amountFocused: Bool
+    private var invalidAmount: Bool { !trimmedAmount.isEmpty && wireAmount == nil }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -53,6 +56,16 @@ struct MutationForm: View {
             .navigationTitle(kind.title)
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
+            .scrollContentBackground(.hidden)
+            .background(OrbitalCanvas())
+            // The decimal pad has no return key, so the keyboard carries its own Done.
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { amountFocused = false }.fontWeight(.semibold)
+                }
+            }
+            .sensoryFeedback(.warning, trigger: invalidAmount) { old, new in new && !old }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -133,10 +146,11 @@ struct MutationForm: View {
             HStack {
                 TextField(title, text: $amount)
                     .keyboardType(kind == .account ? .numbersAndPunctuation : .decimalPad)
+                    .focused($amountFocused)
                     .monospacedDigit().accessibilityLabel(title).accessibilityIdentifier("entry-amount")
                 Text(currency.rawValue).font(.caption.monospaced()).foregroundStyle(BaryaTokens.muted)
             }
-            if !trimmedAmount.isEmpty && wireAmount == nil {
+            if invalidAmount {
                 Text(kind == .account ? "Use up to 12 whole digits and two decimal places." : "Enter a positive amount with up to 12 whole digits and two decimal places.")
                     .font(.caption).foregroundStyle(BaryaTokens.negative)
             }

@@ -1,5 +1,29 @@
 # Barya build state
 
+## Native finish (2026-12-12)
+
+Codex's `feat/black-box` (including Flight Plan) is merged in, and the remaining native gaps are closed (see [ORBITAL.md](ORBITAL.md#iphone)).
+- **Screens:**
+  - Settings opens on an enamel account card, with tinted icon tiles that scale with Dynamic Type.
+  - Inbox leads with an enamel Sentinel summary.
+  - Every sheet shares `orbitalSheet()`.
+  - The transaction form sits on the workspace light, adds a Done key to the decimal pad, and gives a warning haptic when an amount turns invalid.
+- **Accessibility:**
+  - On enamel, instrument labels and unit tags use a light sage (`onEnamel`).
+  - The hero satellite fades out behind text, and the horizon is softer.
+  - Light-mode ambient is lighter.
+  - The Money readout wraps instead of clipping.
+  - Audit totals against the start of the native work (iPhone 18 Pro): contrast failures in light 43 → 40 and in dark 49 → 37; "Dynamic Type unsupported" 2 → 0; clipped text steady at 6. The 18 small-hit-area findings are unchanged.
+- **Performance** (simulator, optimized build with the development configuration): the sign-in orbit used 4.9% CPU and 54 MB, and Today at rest 12.3% CPU and 61 MB. The 8-second trace recorded no hangs or hang risks.
+  - The mesh drift now runs at 15 fps and the satellite and orbit at 24 fps. Today's CPU change was within simulator noise.
+  - Time Profiler sampling is unavailable for simulator processes, so this records CPU, footprint and hang detection only.
+- **Verified:**
+  - Swift unit tests
+  - design tours passing in light, dark and accessibility-extra-large on the iPhone 18 Pro, and in light on the iPhone 17e
+  - native Supabase journeys against local Supabase Auth: account creation and confirmation, two-step sign-in and Security, and email-link confirmation plus recovery with MFA
+  - web check after the merge
+- **Not verified:** a physical iPhone, and Instruments on a device.
+
 ## Black Box (2026-12-12, local)
 
 Future → Black Box (`/workspace#black-box`, `barya://future/black-box`) replays up to eight consecutive revisions per page. Select a waterfall step or timeline event to see its original timestamp, supporting records, exact account impacts, estimated pay, projected savings and cash risk. The [replay model](ARCHITECTURE.md#black-box) uses one 90-day CAD forecast anchor. Other account currencies stay separate. Gravity opens on the relevant node in the current plan. The latest visited page ending at the synced revision is available offline.

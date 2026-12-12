@@ -196,7 +196,7 @@ struct WorkSessionPanel: View {
                 StartSessionSheet(employment: employment) { end in
                     if live.start(employment, plannedEnd: end) { feedback += 1 }
                 }
-                .presentationDragIndicator(.visible)
+                .orbitalSheet()
             }
         }
         .confirmationDialog("Record this session as a shift?", isPresented: $confirmingEnd, titleVisibility: .visible) {

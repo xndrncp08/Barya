@@ -124,6 +124,13 @@ The native app is composed for one-handed reading, not scaled from the web. The 
 - **`EnamelPane`.** Raised instruments in enamel. On Future, the readout and chart form one deep-space instrument; on Work, the pay period sits on copper.
 - **Money.** Net position is the page's hero, with glass chips for cash and cards. Accounts are physical cards in a snapping carousel: jade chequing, parchment-gold savings, and carbon credit with a copper glow, carbon in both appearances. Each card turns slightly as it passes, ticks a haptic, and zooms into its statement comparison (iOS 18).
 - **`EditorialSection`.** A headline with a citron tick over a hairline. Sections settle in by scale and offset as they scroll in (`scrollReveal`), never by transparency.
+- **Settings and Inbox.**
+  - Settings opens on a forest-enamel account card. Its rows carry system-style tinted icon tiles (`SettingsLabel`) that scale with Dynamic Type, and VoiceOver reads only the titles.
+  - Inbox opens on an enamel summary of Sentinel's findings.
+- **Sheets and forms.**
+  - Every sheet uses `orbitalSheet()`: a visible grabber and a 30-point corner radius.
+  - The transaction form sits on the workspace light, and its decimal pad gets a Done key.
+  - An amount turning invalid shows inline and gives a warning haptic.
 - **Charts.** To scrub, touch and hold, then slide. A vertical swipe always scrolls the page, a tap selects one day, each day ticks a selection haptic, and crossing zero warns. VoiceOver uses the Audio Graph.
 
 ## Depth

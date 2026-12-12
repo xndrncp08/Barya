@@ -161,6 +161,7 @@ struct AccountGate<Content: View>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .foregroundStyle(BaryaTokens.text)
                     .environment(\.colorScheme, .dark)
+                    .environment(\.onEnamel, true)
                     .background(alignment: .top) {
                         ZStack { OrbitalField(); OrbitRings() }
                             .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 36, bottomTrailingRadius: 36))
