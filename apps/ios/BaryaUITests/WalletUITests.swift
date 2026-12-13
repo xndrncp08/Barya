@@ -2,6 +2,48 @@ import CryptoKit
 import XCTest
 
 final class WalletUITests: XCTestCase {
+    @MainActor func testReplay() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API.")
+        let token = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+        let initial: WalletRecords = try await request(address, "/v1/wallet", token: token)
+        let cash = try XCTUnwrap(initial.accounts.first { $0.name == "Everyday Chequing" })
+        let updated: WalletRecords = try await request(address, "/v1/wallet/mutations", token: token, body: [
+            "id": UUID().uuidString, "kind": "expense", "expectedVersion": initial.version, "accountId": cash.id.uuidString,
+            "amount": "81.43", "description": "Repair", "date": day(offset: 0)
+        ])
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = address
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Future"].tap()
+        app.buttons["Replay"].tap()
+        let latest = app.buttons["event-\(updated.version)"]
+        XCTAssertTrue(latest.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(latest.isSelected)
+        XCTAssertTrue(element(app, containing: "81.43").exists)
+        keepScreenshot(of: app, named: "Replay")
+        app.buttons["Previous revision"].tap()
+        XCTAssertTrue(app.buttons["event-\(updated.version - 1)"].isSelected)
+        app.buttons["Next revision"].tap()
+        XCTAssertTrue(latest.isSelected)
+        app.buttons["Spending · 30d"].tap()
+        XCTAssertTrue(app.buttons["Spending · 30d"].isSelected)
+        app.buttons["Play"].tap()
+        let pause = app.buttons["Pause"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 4))
+        pause.tap()
+        XCTAssertFalse(latest.isSelected)
+        XCTAssertTrue(app.buttons["Play"].exists)
+        app.buttons["Older"].tap()
+        let older = app.buttons["event-\(updated.version - 8)"]
+        XCTAssertTrue(older.waitForExistence(timeout: 15))
+        XCTAssertTrue(older.isSelected)
+        let after: WalletRecords = try await request(address, "/v1/wallet", token: token)
+        XCTAssertEqual(after.version, updated.version)
+    }
+
     @MainActor func testPulse() async throws {
         let env = ProcessInfo.processInfo.environment
         let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API.")

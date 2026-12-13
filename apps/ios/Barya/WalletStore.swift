@@ -305,6 +305,22 @@ final class WalletStore {
         try await authorizedPreview { api, token in try await api.previewScenario(request, token: token) }
     }
 
+    func replay(_ request: ReplayRequest) async throws -> ReplayPage {
+        guard let owner = session?.user.id else { throw CancellationError() }
+        let result = try await authorizedPreview { api, token in try await api.replay(request, token: token) }
+        try Task.checkCancellation()
+        guard session?.user.id == owner else { throw CancellationError() }
+        guard result.walletVersion == wallet?.version else {
+            throw APIError(code: "version_conflict", message: "Sync this wallet to update Replay.")
+        }
+        if !result.frames.isEmpty {
+            var next = local
+            next.playback = result
+            try persist(next)
+        }
+        return result
+    }
+
     func refreshPulse() async throws {
         guard let owner = session?.user.id else { return }
         let request = ReviewRequest(anchorDate: ledgerDay(.now))

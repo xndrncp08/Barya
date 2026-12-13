@@ -137,6 +137,14 @@ struct WalletTests {
         #expect(metric.change(points[1]) == nil)
         #expect(metric.lastChange == points[2])
         #expect(metric.change(points[2]) == Money.label("-0.02", currency: .CAD) + " vs v1")
+        let impact = WalletRecording.Impact(label: "Cash", basis: "estimated", before: "0.01", after: "-0.01",
+            change: "-0.02", detail: "", currency: .CAD, sourceId: nil)
+        let event = WalletRecording.Event(id: UUID(), version: 2, submittedAt: "2026-12-04T10:00:00Z", kind: "expense",
+            title: "synthetic-replay", basis: "confirmed", explanation: "", forecast: impact, impacts: [], records: [], path: [])
+        let frame = ReplayPage.Frame(date: "2026-12-04", event: event, values: ["cash": "-0.01"], indicators: [metric],
+            nodes: [], milestones: [], sources: [], targetDate: "2027-01-03", expected: "1234.56", actual: "1225.55")
+        #expect(frame.difference == Money.label("-9.01", currency: .CAD))
+        local.playback = ReplayPage(walletVersion: 2, generatedAt: "2027-01-04T10:00:00Z", frames: [frame])
         let enqueued = local.enqueue(Mutation(kind: .expense, description: marker))
         #expect(enqueued)
         try disk.save(local)
@@ -147,6 +155,7 @@ struct WalletTests {
         let file = directory.appending(path: SecureWallet.digest(scopes[0]) + ".sqlite3")
         let bytes = try Data(contentsOf: file)
         #expect(bytes.range(of: Data(marker.utf8)) == nil)
+        #expect(bytes.range(of: Data(event.title.utf8)) == nil)
         #expect(bytes.range(of: Data(points[2].note.utf8)) == nil)
     }
 

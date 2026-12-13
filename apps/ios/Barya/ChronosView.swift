@@ -18,7 +18,7 @@ struct FutureWorkspace: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum Mode: String, CaseIterable, Identifiable {
-        case forecast = "Forecast", pulse = "Pulse", flightPlan = "Flight Plan", blackBox = "Black Box", gravity = "Gravity", goals = "Goals", history = "History", multiverse = "Multiverse", decisions = "Decisions"
+        case forecast = "Forecast", replay = "Replay", pulse = "Pulse", flightPlan = "Flight Plan", blackBox = "Black Box", gravity = "Gravity", goals = "Goals", history = "History", multiverse = "Multiverse", decisions = "Decisions"
         var id: Self { self }
     }
 
@@ -29,6 +29,7 @@ struct FutureWorkspace: View {
             } else {
                 switch mode {
                 case .forecast: FutureView(store: store)
+                case .replay: ReplayView(store: store).id(store.session?.user.id)
                 case .pulse: PulseView(store: store, mode: $mode, trace: $trace, flightID: $flightID, revision: $pulseRevision, openInbox: openInbox)
                 case .flightPlan: FlightPlanView(store: store, mode: $mode, go: go, openInbox: openInbox, selected: $flightID)
                 case .blackBox: BlackBoxView(store: store, mode: $mode, trace: $trace, go: go, openInbox: openInbox, initial: pulseRevision)

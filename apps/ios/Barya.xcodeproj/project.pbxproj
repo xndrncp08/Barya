@@ -71,6 +71,7 @@
 		85D69ED1DA491CBC390C94B5 /* GravityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAA7C138A6D95068F5814AB2 /* GravityView.swift */; };
 		54E5BB7657424B00ADA4582E /* FlightPlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA74D5CE591347249AFCDABE /* FlightPlanView.swift */; };
 		E73815D404C346DF86A0432C /* BlackBoxView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85BDA2C8399746D9B1C21D79 /* BlackBoxView.swift */; };
+		AF2E6970A4704B63C9B365AB /* ReplayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF0B1DA6258B72BBDA1A9D38 /* ReplayView.swift */; };
 		A75B45CB6CBE4F72B339A795 /* PulseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82DC8E7BB8CA48D192CECE9B /* PulseView.swift */; };
 		EFDC2BFAAF7B3438D64E0BB1 /* BaryaWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E7888A87433E34AA780F4378 /* BaryaWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		F63BD9C828E22D6C0823325E /* LedgerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08D9CC4B51056DA375827324 /* LedgerView.swift */; };
@@ -130,6 +131,7 @@
 		AAA7C138A6D95068F5814AB2 /* GravityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GravityView.swift; sourceTree = "<group>"; };
 		FA74D5CE591347249AFCDABE /* FlightPlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlightPlanView.swift; sourceTree = "<group>"; };
 		85BDA2C8399746D9B1C21D79 /* BlackBoxView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlackBoxView.swift; sourceTree = "<group>"; };
+		EF0B1DA6258B72BBDA1A9D38 /* ReplayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayView.swift; sourceTree = "<group>"; };
 		82DC8E7BB8CA48D192CECE9B /* PulseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulseView.swift; sourceTree = "<group>"; };
 		06BC4F3001471CA22C9BA3FE /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		08D9CC4B51056DA375827324 /* LedgerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerView.swift; sourceTree = "<group>"; };
@@ -335,6 +337,7 @@
 				AAA7C138A6D95068F5814AB2 /* GravityView.swift */,
 				FA74D5CE591347249AFCDABE /* FlightPlanView.swift */,
 				85BDA2C8399746D9B1C21D79 /* BlackBoxView.swift */,
+				EF0B1DA6258B72BBDA1A9D38 /* ReplayView.swift */,
 				82DC8E7BB8CA48D192CECE9B /* PulseView.swift */,
 				4B7A30584EB8891DD32DBB61 /* Dashboard.swift */,
 				B944195EC5360F1AE0F4B0D4 /* FutureView.swift */,
@@ -585,6 +588,7 @@
 				85D69ED1DA491CBC390C94B5 /* GravityView.swift in Sources */,
 				54E5BB7657424B00ADA4582E /* FlightPlanView.swift in Sources */,
 				E73815D404C346DF86A0432C /* BlackBoxView.swift in Sources */,
+				AF2E6970A4704B63C9B365AB /* ReplayView.swift in Sources */,
 				A75B45CB6CBE4F72B339A795 /* PulseView.swift in Sources */,
 				7332902DD7FB14FCED86DCE9 /* Dashboard.swift in Sources */,
 				2D1977FE7F4C3116D9A7C5E2 /* FutureView.swift in Sources */,
