@@ -325,7 +325,7 @@ private struct ReplayPlayer: View {
             Text(event.explanation)
             DisclosureGroup("Before and after") {
                 ForEach(Array(([event.forecast] + event.impacts).enumerated()), id: \.offset) { _, item in
-                    Text(item.label + " · " + item.basis + " · " + item.currency.rawValue + " " + item.comparison + " " + item.detail)
+                    Text(verbatim: "\(item.label) · \(item.basis) · \(item.currency.rawValue) \(item.comparison) \(item.detail)")
                 }
                 ForEach(event.records, id: \.self) { Text($0) }
             }
@@ -340,19 +340,20 @@ private struct ReplayPlayer: View {
             Text("This estimate uses current rules on records known then. Only CAD cash recorded by the end of that UTC day counts. Missing imports can affect the result.").font(.footnote)
             DisclosureGroup("Gravity · dependencies") {
                 ForEach(current.nodes) { node in
-                    Text(node.id + " · " + node.label(.CAD) + (node.inputs.isEmpty ? "" : " ← " + node.inputs.joined(separator: ", ")) + "\n" + node.detail)
+                    let inputs = node.inputs.isEmpty ? "" : " ← \(node.inputs.joined(separator: ", "))"
+                    Text(verbatim: "\(node.id) · \(node.label(.CAD))\(inputs)\n\(node.detail)")
                 }
             }
             DisclosureGroup("Pulse · indicators") {
                 ForEach(current.indicators) { metric in
                     if let point = metric.points.first {
-                        Text(metric.name + " · " + point.status + " · " + metric.display(point) + "\n" + point.note + " " + metric.threshold)
+                        Text(verbatim: "\(metric.name) · \(point.status) · \(metric.display(point))\n\(point.note) \(metric.threshold)")
                     }
                 }
             }
             DisclosureGroup("Flight Plan · milestones") {
                 ForEach(current.milestones) { step in
-                    Text(step.date + " · " + step.title + " · " + step.basis + "\n" + step.action + " " + step.dependency)
+                    Text(verbatim: "\(step.date) · \(step.title) · \(step.basis)\n\(step.action) \(step.dependency)")
                 }
             }
             DisclosureGroup("How Replay works") {
