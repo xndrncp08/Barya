@@ -32,6 +32,7 @@ export function Goals({ owner, wallet, pending, offline, cached, submit }: {
   const body = { currency: "CAD", anchorDate: today, days: 365, scenarioIds: [] } as const;
   const baseline = useQuery({
     queryKey: ["goals", owner, wallet.version, today],
+    staleTime: 60_000,
     enabled: !offline && goals.size > 0,
     queryFn: async ({ signal }) => {
       const result = await api<MultiverseResult>("multiverse/evaluate", { owner, body, signal });

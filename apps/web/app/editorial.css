@@ -222,3 +222,17 @@
   .agenda-row:hover { transform: none; }
   .chart-frame:hover .mk { transform: none; }
 }
+
+/* Keep the forecast and current tool visible at phone widths. */
+.tool-trigger { flex: none; white-space: nowrap; }
+.topbar-sub:has(.tool-trigger) .tabs { -webkit-mask-image: none; }
+.future-tools { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 22px 12px; padding: 12px 0; }
+.future-tools h3 { padding: 0 10px 6px; }
+.future-tools a { display: flex; align-items: center; gap: 10px; min-height: 46px; border-radius: 12px; padding: 8px 10px; font-weight: 520; }
+.future-tools a[aria-current], .future-tools a:hover { background: var(--barya-surface-raised); }
+.forecast-tools { display: flex; flex-wrap: wrap; gap: 4px 22px; }
+.forecast-tools a { padding: 10px 0; font-size: 14px; text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 420px) {
+  .topbar-sub:has(.tool-trigger) .tabs a { padding-inline: 7px; }
+  .future-tools a { padding-inline: 4px; gap: 6px; font-size: 14px; }
+}

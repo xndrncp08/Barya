@@ -41,7 +41,9 @@ export function BlackBox(props: Props) {
   const data = query.data ?? saved;
   return <div className="black-box">
     <header className="bb-head">
-      <div><h2>Black Box</h2><p>Revision history · 90-day CAD outlook</p></div>
+      <div><h2>Black Box</h2><p>Revision history · 90-day CAD outlook</p>
+        {wallet.version > 0 && <a className="text-button" href="#replay">Explore history in Replay</a>}
+      </div>
       {wallet.version > 0 && <div className="bb-controls">
         <Button disabled={!fromVersion || offline} aria-label="Earlier revisions" onClick={() => setEnd(fromVersion)}><ChevronLeft size={17} /></Button>
         <span>v{fromVersion} → v{toVersion}</span>

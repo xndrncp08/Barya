@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from "dexie";
-import { ApiError, api, type Draft, type FlightPlan, type PulseReport, type Recording, type Mutation, type MultiverseResult, type User, type Wallet, type WalletFeedPage } from "./model";
+import { ApiError, api, type Draft, type FlightPlan, type PulseReport, type ReplayPage, type Recording, type Mutation, type MultiverseResult, type User, type Wallet, type WalletFeedPage } from "./model";
 import { mergeWalletFeed, parseWalletFeed } from "./wallet-feed";
 
 export type Pending = {
@@ -7,8 +7,8 @@ export type Pending = {
   issue?: { code: string; message: string };
 };
 
-type Record = { id: string; wallet?: Wallet; goalForecast?: MultiverseResult; flightPlan?: FlightPlan; recording?: Recording; pulse?: PulseReport; queue: Pending[] };
-type SessionState = { slot: "active"; user?: User };
+type Record = { id: string; wallet?: Wallet; goalForecast?: MultiverseResult; flightPlan?: FlightPlan; recording?: Recording; pulse?: PulseReport; playback?: ReplayPage; queue: Pending[] };
+type SessionState = { slot: "active"; user?: User; challenge?: true };
 const db = new Dexie("barya-wallet") as Dexie & {
   workspaces: EntityTable<Record, "id">;
   sessions: EntityTable<SessionState, "slot">;
@@ -16,7 +16,10 @@ const db = new Dexie("barya-wallet") as Dexie & {
 db.version(1).stores({ workspaces: "&id", sessions: "&slot" });
 
 export async function getSession() { return db.sessions.get("active"); }
-export async function setSession(user?: User) { await db.sessions.put({ slot: "active", user }); }
+export async function setSession(user?: User) {
+  // A challenge replaces the sign-out marker so reload can recheck /me. It never authorizes offline access.
+  await db.sessions.put(user?.mfa === "required" ? { slot: "active", challenge: true } : { slot: "active", user });
+}
 
 export async function getRecord(id: string): Promise<Record> {
   return await db.workspaces.get(id) ?? { id, queue: [] };

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -507,5 +508,54 @@ func TestShiftChangesPropagateToForecast(t *testing.T) {
 	m := pulse("intruder").Indicators
 	if m[2].Points[7].Value != "0.00" || m[2].Points[7].State != "healthy" || m[3].Points[6].Value != "9.91" || m[3].Points[6].State != "caution" || m[3].Points[7].Value != "0.00" || m[4].Points[6].Value != "19.90" || m[4].Points[7].Value != "9.99" {
 		t.Fatal(m[2:5])
+	}
+	readReplay := func(token, req string) replayPage {
+		t.Helper()
+		response := perform(h, http.MethodPost, "/v1/replay", token, req)
+		ok(response)
+		var data replayPage
+		if err := json.Unmarshal(response.Body.Bytes(), &data); err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	latest := readReplay("worker", "{}")
+	if latest.WalletVersion != afterPostings.Version || len(latest.Frames) != 8 {
+		t.Fatal("missing revisions")
+	}
+	purchase := latest.Frames[5]
+	if purchase.Event.Forecast.Change != "-1.09" || purchase.Values["cash"] != purchase.Indicators[0].Points[0].Value || purchase.Values["forecast"] != purchase.Event.Forecast.After || purchase.Actual != "" || len(purchase.Nodes) == 0 || len(purchase.Milestones) == 0 {
+		t.Fatal("inconsistent position", purchase.Values, purchase.Event.Forecast)
+	}
+	req := fmt.Sprintf(`{"toVersion":%d}`, base+3)
+	if perform(h, http.MethodPost, "/v1/replay", "intruder", req).Code != http.StatusConflict || perform(h, http.MethodPost, "/v1/replay", "worker", `{"throughDate":"2026-01-01","toVersion":2}`).Code != 400 {
+		t.Fatal("invalid replay range accepted")
+	}
+	for _, invalid := range []string{`{"toVersion":0}`, `{"throughDate":"9999-12-31"}`, `{"throughDate":"2026-02-29"}`} {
+		if perform(h, http.MethodPost, "/v1/replay", "worker", invalid).Code != http.StatusBadRequest {
+			t.Fatal("invalid replay cursor", invalid)
+		}
+	}
+	other := readReplay("intruder", "{}")
+	if other.WalletVersion != 9 || other.Frames[6].Values["debt"] != "19.90" || other.Frames[7].Values["debt"] != "9.99" || len(readReplay("worker", `{"throughDate":"2000-01-01"}`).Frames) != 0 || current().Version != afterPostings.Version {
+		t.Fatal("unexpected history or write")
+	}
+	// A later backdated deposit must not enter a previously reconstructed estimate.
+	ok(submit("worker", 850, afterPostings.Version, fmt.Sprintf(`"kind":"income","accountId":%q,"amount":"17.42","date":"2026-12-02","description":"Late import"`, account)))
+	againPage := readReplay("worker", req)
+	if !reflect.DeepEqual(againPage.Frames[7], purchase) {
+		t.Fatal("past position changed")
+	}
+	ctx := context.Background()
+	tx, err := (walletStore{pool: pool}).begin(ctx, testID(701), pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if seen, err := observedCash(ctx, tx, testID(701), afterPostings.Version, againPage.WalletVersion, "2026-12-02"); err != nil || seen != "" {
+		t.Fatal("late entry leaked into observation", seen, err)
+	}
+	if seen, err := observedCash(ctx, tx, testID(701), afterPostings.Version, againPage.WalletVersion, purchase.Date); err != nil || seen != readReplay("worker", "{}").Frames[7].Values["cash"] {
+		t.Fatal("wrong observed cash", seen, err)
 	}
 }

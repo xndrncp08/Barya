@@ -454,6 +454,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Up to eight historical positions through an inclusive UTC date or revision. Omit both for the latest revisions. */
+        post: operations["replay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/pulse": {
         parameters: {
             query?: never;
@@ -1184,6 +1201,92 @@ export interface components {
             /** Format: date */
             snoozedUntil?: string;
         };
+        PulseIndicator: {
+            /** @enum {string} */
+            id: "liquidity" | "runway" | "stability" | "spending" | "debt" | "savings" | "bills";
+            name: string;
+            /** @enum {string} */
+            unit: "CAD" | "days";
+            /** @enum {string} */
+            basis: "confirmed" | "estimated" | "planned";
+            formula: string;
+            threshold: string;
+            gravityNode: components["schemas"]["GravityID"];
+            alert?: string;
+            milestoneId?: string;
+            recommendation?: string;
+            points: {
+                version: number;
+                /** @enum {string} */
+                state: "healthy" | "caution" | "critical" | "insufficient";
+                /** @description Exact CAD decimal or integer day count. Omitted for insufficient history. */
+                value?: string;
+                note: string;
+            }[];
+        };
+        RecordedEvent: {
+            /** Format: uuid */
+            id: string;
+            version: number;
+            /** Format: date-time */
+            submittedAt: string;
+            kind: string;
+            title: string;
+            /** @enum {string} */
+            basis: "confirmed" | "planned" | "hypothetical";
+            explanation: string;
+            forecast: components["schemas"]["RecorderImpact"];
+            impacts: components["schemas"]["RecorderImpact"][];
+            records: string[];
+            path: components["schemas"]["GravityID"][];
+        };
+        FlightMilestone: {
+            id: string;
+            /** Format: date */
+            date: string;
+            gravityNode: components["schemas"]["GravityID"];
+            /** @enum {string} */
+            kind: "paycheck" | "obligation" | "scheduled" | "shortfall" | "opportunity" | "goal" | "debt" | "sentinel";
+            /** @enum {string} */
+            basis: "confirmed" | "planned" | "estimated";
+            title: string;
+            action: string;
+            dependency: string;
+            attention: boolean;
+            metric?: string;
+            amount?: components["schemas"]["Amount"];
+            /** Format: uuid */
+            goalId?: string;
+            /** Format: date */
+            proposedDeadline?: string;
+        };
+        ReplayPage: {
+            walletVersion: number;
+            /** Format: date-time */
+            generatedAt: string;
+            frames: {
+                /** Format: date */
+                date: string;
+                event: components["schemas"]["RecordedEvent"];
+                /** @description CAD values where recorded. Income and spending cover the trailing 30 days. Forecast and virtual goals are day 90 estimates. */
+                values: {
+                    cash?: components["schemas"]["Amount"];
+                    income?: components["schemas"]["Amount"];
+                    spending?: components["schemas"]["Amount"];
+                    debt?: components["schemas"]["Amount"];
+                    goals?: components["schemas"]["Amount"];
+                    forecast?: components["schemas"]["Amount"];
+                };
+                indicators: components["schemas"]["PulseIndicator"][];
+                nodes: components["schemas"]["GravityNode"][];
+                milestones: components["schemas"]["FlightMilestone"][];
+                sources: string[];
+                /** Format: date */
+                targetDate: string;
+                expected?: components["schemas"]["Amount"];
+                actual?: components["schemas"]["Amount"];
+            }[];
+        };
         Pulse: {
             walletVersion: number;
             /** Format: date */
@@ -1192,29 +1295,7 @@ export interface components {
             generatedAt: string;
             calculationVersion: string;
             sources: string[];
-            indicators: {
-                /** @enum {string} */
-                id: "liquidity" | "runway" | "stability" | "spending" | "debt" | "savings" | "bills";
-                name: string;
-                /** @enum {string} */
-                unit: "CAD" | "days";
-                /** @enum {string} */
-                basis: "confirmed" | "estimated" | "planned";
-                formula: string;
-                threshold: string;
-                gravityNode: components["schemas"]["GravityID"];
-                alert?: string;
-                milestoneId?: string;
-                recommendation?: string;
-                points: {
-                    version: number;
-                    /** @enum {string} */
-                    state: "healthy" | "caution" | "critical" | "insufficient";
-                    /** @description Exact CAD decimal or integer day count. Omitted for insufficient history. */
-                    value?: string;
-                    note: string;
-                }[];
-            }[];
+            indicators: components["schemas"]["PulseIndicator"][];
         };
         RecorderImpact: {
             label: string;
@@ -1233,22 +1314,7 @@ export interface components {
             anchorDate: string;
             calculationVersion: string;
             sources: string[];
-            events: {
-                /** Format: uuid */
-                id: string;
-                version: number;
-                /** Format: date-time */
-                submittedAt: string;
-                kind: string;
-                title: string;
-                /** @enum {string} */
-                basis: "confirmed" | "planned" | "hypothetical";
-                explanation: string;
-                forecast: components["schemas"]["RecorderImpact"];
-                impacts: components["schemas"]["RecorderImpact"][];
-                records: string[];
-                path: components["schemas"]["GravityID"][];
-            }[];
+            events: components["schemas"]["RecordedEvent"][];
         };
         FlightPlan: {
             walletVersion: number;
@@ -1262,26 +1328,7 @@ export interface components {
                 balance: components["schemas"]["Amount"];
                 change: components["schemas"]["Amount"];
             }[];
-            milestones: {
-                id: string;
-                /** Format: date */
-                date: string;
-                gravityNode: components["schemas"]["GravityID"];
-                /** @enum {string} */
-                kind: "paycheck" | "obligation" | "scheduled" | "shortfall" | "opportunity" | "goal" | "debt" | "sentinel";
-                /** @enum {string} */
-                basis: "confirmed" | "planned" | "estimated";
-                title: string;
-                action: string;
-                dependency: string;
-                attention: boolean;
-                metric?: string;
-                amount?: components["schemas"]["Amount"];
-                /** Format: uuid */
-                goalId?: string;
-                /** Format: date */
-                proposedDeadline?: string;
-            }[];
+            milestones: components["schemas"]["FlightMilestone"][];
         };
         Inbox: {
             walletVersion: number;
@@ -2299,6 +2346,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DecisionResult"];
+                };
+            };
+            default: components["responses"]["ApiError"];
+        };
+    };
+    replay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    toVersion?: number;
+                    /** Format: date */
+                    throughDate?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Read-only historical positions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayPage"];
                 };
             };
             default: components["responses"]["ApiError"];

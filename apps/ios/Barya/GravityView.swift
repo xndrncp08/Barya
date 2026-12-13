@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct GravityNode: Decodable, Identifiable {
+struct GravityNode: Codable, Equatable, Identifiable {
     let id, value, detail: String
     let inputs: [String]
 

@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Circle, Eye, EyeOff, Info, MailCheck } from "lucide-react";
 import { ApiError, api, type User } from "@/lib/model";
 import { emailProblem, passwordChecks, passwordProblem, passwordRules } from "@/lib/auth";
+import { setSession } from "@/lib/offline";
 import { useMedia } from "../ui/controls";
 import { OrbitMark, Wordmark } from "../ui/orbit";
 
@@ -68,7 +69,7 @@ export function SignIn({ sampleAvailable, signedIn, expired, logoutNotice, codeR
         {lede && <p className="signin-lede">{lede}</p>}
         {mode === "signin" && <SignInForm email={email} setEmail={setEmail} signedIn={signedIn} expired={expired} logoutNotice={logoutNotice}
           forgot={() => go("forgot")} confirmLater={(address) => { setSent({ email: address, kind: "signup" }); go("sent"); }} needsCode={() => go("code")} />}
-        {mode === "code" && <CodeForm signedIn={signedIn} leave={async () => { await api("session/logout", { body: {} }).catch(() => undefined); go("signin"); }} />}
+        {mode === "code" && <CodeForm signedIn={signedIn} leave={async () => { await api("session/logout", { body: {} }).catch(() => undefined); await setSession(); go("signin"); }} />}
         {mode === "signup" && <SignUpForm email={email} setEmail={setEmail} done={(address) => { setSent({ email: address, kind: "signup" }); go("sent"); }} />}
         {mode === "forgot" && <ForgotForm email={email} setEmail={setEmail} done={(address) => { setSent({ email: address, kind: "recovery" }); go("sent"); }} />}
         {mode === "sent" && sent && <CheckEmail sent={sent} back={() => go(sent.kind === "signup" ? "signup" : "forgot")} signIn={() => go("signin")} />}
@@ -107,7 +108,8 @@ function SignInForm({ email, setEmail, signedIn, expired, logoutNotice, forgot, 
     setUnconfirmed("");
     try {
       const user = await api<User>("session", { body: { email: address, password } });
-      if (user.mfa === "required") needsCode(); else await signedIn(user);
+      await signedIn(user);
+      if (user.mfa === "required") needsCode();
     }
     catch (error) {
       if (error instanceof ApiError && error.code === "email_not_confirmed") setUnconfirmed(address);

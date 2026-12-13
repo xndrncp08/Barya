@@ -521,6 +521,28 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/DecisionResult'}
         default: {$ref: '#/components/responses/ApiError'}
+  /v1/replay:
+    post:
+      operationId: replay
+      description: Up to eight historical positions through an inclusive UTC date or revision. Omit both for the latest revisions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              maxProperties: 1
+              additionalProperties: false
+              properties:
+                toVersion: {type: integer, minimum: 1}
+                throughDate: {type: string, format: date}
+      responses:
+        '200':
+          description: Read-only historical positions
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReplayPage'}
+        default: {$ref: '#/components/responses/ApiError'}
   /v1/pulse:
     post:
       operationId: pulse
@@ -1312,6 +1334,96 @@ components:
               label: {type: string}
         status: {type: string, enum: [open, dismissed, snoozed, resolved]}
         snoozedUntil: {type: string, format: date}
+    PulseIndicator:
+      type: object
+      required: [id, name, unit, basis, formula, threshold, gravityNode, points]
+      properties:
+        id: {type: string, enum: [liquidity, runway, stability, spending, debt, savings, bills]}
+        name: {type: string}
+        unit: {type: string, enum: [CAD, days]}
+        basis: {type: string, enum: [confirmed, estimated, planned]}
+        formula: {type: string}
+        threshold: {type: string}
+        gravityNode: {$ref: '#/components/schemas/GravityID'}
+        alert: {type: string}
+        milestoneId: {type: string}
+        recommendation: {type: string}
+        points:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            type: object
+            required: [version, state, note]
+            properties:
+              version: {type: integer}
+              state: {type: string, enum: [healthy, caution, critical, insufficient]}
+              value: {type: string, description: Exact CAD decimal or integer day count. Omitted for insufficient history.}
+              note: {type: string}
+    RecordedEvent:
+      type: object
+      required: [id, version, submittedAt, kind, title, basis, explanation, forecast, impacts, records, path]
+      properties:
+        id: {type: string, format: uuid}
+        version: {type: integer}
+        submittedAt: {type: string, format: date-time}
+        kind: {type: string}
+        title: {type: string}
+        basis: {type: string, enum: [confirmed, planned, hypothetical]}
+        explanation: {type: string}
+        forecast: {$ref: '#/components/schemas/RecorderImpact'}
+        impacts: {type: array, items: {$ref: '#/components/schemas/RecorderImpact'}}
+        records: {type: array, items: {type: string}}
+        path: {type: array, items: {$ref: '#/components/schemas/GravityID'}}
+    FlightMilestone:
+      type: object
+      required: [id, date, kind, basis, title, action, dependency, attention, gravityNode]
+      properties:
+        id: {type: string}
+        date: {type: string, format: date}
+        gravityNode: {$ref: '#/components/schemas/GravityID'}
+        kind: {type: string, enum: [paycheck, obligation, scheduled, shortfall, opportunity, goal, debt, sentinel]}
+        basis: {type: string, enum: [confirmed, planned, estimated]}
+        title: {type: string}
+        action: {type: string}
+        dependency: {type: string}
+        attention: {type: boolean}
+        metric: {type: string}
+        amount: {$ref: '#/components/schemas/Amount'}
+        goalId: {type: string, format: uuid}
+        proposedDeadline: {type: string, format: date}
+    ReplayPage:
+      type: object
+      required: [walletVersion, generatedAt, frames]
+      properties:
+        walletVersion: {type: integer}
+        generatedAt: {type: string, format: date-time}
+        frames:
+          type: array
+          maxItems: 8
+          items:
+            type: object
+            required: [date, event, values, indicators, nodes, milestones, sources, targetDate]
+            properties:
+              date: {type: string, format: date}
+              event: {$ref: '#/components/schemas/RecordedEvent'}
+              values:
+                type: object
+                description: CAD values where recorded. Income and spending cover the trailing 30 days. Forecast and virtual goals are day 90 estimates.
+                properties:
+                  cash: {$ref: '#/components/schemas/Amount'}
+                  income: {$ref: '#/components/schemas/Amount'}
+                  spending: {$ref: '#/components/schemas/Amount'}
+                  debt: {$ref: '#/components/schemas/Amount'}
+                  goals: {$ref: '#/components/schemas/Amount'}
+                  forecast: {$ref: '#/components/schemas/Amount'}
+              indicators: {type: array, items: {$ref: '#/components/schemas/PulseIndicator'}}
+              nodes: {type: array, items: {$ref: '#/components/schemas/GravityNode'}}
+              milestones: {type: array, items: {$ref: '#/components/schemas/FlightMilestone'}}
+              sources: {type: array, items: {type: string}}
+              targetDate: {type: string, format: date}
+              expected: {$ref: '#/components/schemas/Amount'}
+              actual: {$ref: '#/components/schemas/Amount'}
     Pulse:
       type: object
       required: [walletVersion, anchorDate, generatedAt, calculationVersion, sources, indicators]
@@ -1324,32 +1436,7 @@ components:
         indicators:
           type: array
           minItems: 7
-          items:
-            type: object
-            required: [id, name, unit, basis, formula, threshold, gravityNode, points]
-            properties:
-              id: {type: string, enum: [liquidity, runway, stability, spending, debt, savings, bills]}
-              name: {type: string}
-              unit: {type: string, enum: [CAD, days]}
-              basis: {type: string, enum: [confirmed, estimated, planned]}
-              formula: {type: string}
-              threshold: {type: string}
-              gravityNode: {$ref: '#/components/schemas/GravityID'}
-              alert: {type: string}
-              milestoneId: {type: string}
-              recommendation: {type: string}
-              points:
-                type: array
-                minItems: 1
-                maxItems: 8
-                items:
-                  type: object
-                  required: [version, state, note]
-                  properties:
-                    version: {type: integer}
-                    state: {type: string, enum: [healthy, caution, critical, insufficient]}
-                    value: {type: string, description: Exact CAD decimal or integer day count. Omitted for insufficient history.}
-                    note: {type: string}
+          items: {$ref: '#/components/schemas/PulseIndicator'}
     RecorderImpact:
       type: object
       required: [label, basis, currency, before, after, change, detail]
@@ -1374,21 +1461,7 @@ components:
           type: array
           minItems: 1
           maxItems: 8
-          items:
-            type: object
-            required: [id, version, submittedAt, kind, title, basis, explanation, forecast, impacts, records, path]
-            properties:
-              id: {type: string, format: uuid}
-              version: {type: integer}
-              submittedAt: {type: string, format: date-time}
-              kind: {type: string}
-              title: {type: string}
-              basis: {type: string, enum: [confirmed, planned, hypothetical]}
-              explanation: {type: string}
-              forecast: {$ref: '#/components/schemas/RecorderImpact'}
-              impacts: {type: array, items: {$ref: '#/components/schemas/RecorderImpact'}}
-              records: {type: array, items: {type: string}}
-              path: {type: array, items: {$ref: '#/components/schemas/GravityID'}}
+          items: {$ref: '#/components/schemas/RecordedEvent'}
     FlightPlan:
       type: object
       required: [walletVersion, anchorDate, calculationVersion, sources, points, milestones]
@@ -1411,23 +1484,7 @@ components:
         milestones:
           type: array
           minItems: 1
-          items:
-            type: object
-            required: [id, date, kind, basis, title, action, dependency, attention, gravityNode]
-            properties:
-              id: {type: string}
-              date: {type: string, format: date}
-              gravityNode: {$ref: '#/components/schemas/GravityID'}
-              kind: {type: string, enum: [paycheck, obligation, scheduled, shortfall, opportunity, goal, debt, sentinel]}
-              basis: {type: string, enum: [confirmed, planned, estimated]}
-              title: {type: string}
-              action: {type: string}
-              dependency: {type: string}
-              attention: {type: boolean}
-              metric: {type: string}
-              amount: {$ref: '#/components/schemas/Amount'}
-              goalId: {type: string, format: uuid}
-              proposedDeadline: {type: string, format: date}
+          items: {$ref: '#/components/schemas/FlightMilestone'}
     Inbox:
       type: object
       required: [walletVersion, calculationVersion, anchorDate, findings, paycheques, bills, preferences]

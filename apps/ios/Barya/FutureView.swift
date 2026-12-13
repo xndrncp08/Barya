@@ -3,6 +3,7 @@ import SwiftUI
 /// The forward cash forecast: one trajectory from recorded to projected cash. Every amount comes from the server.
 struct FutureView: View {
     let store: WalletStore
+    let open: (FutureWorkspace.Mode) -> Void
     @State private var currency = Currency.CAD
     @State private var horizon = 60
     @State private var forecast: Forecast?
@@ -155,6 +156,15 @@ struct FutureView: View {
         }
         if let change, change.currency == forecast.currency, change.version == forecast.walletVersion {
             whatChanged(change.comparison, in: forecast)
+        }
+        if currency == .CAD {
+            Section {
+                Button(forecast.firstShortfall == nil ? "See milestones in Flight Plan" : "Review shortfall in Flight Plan", systemImage: "point.topleft.down.to.point.bottomright.curvepath") { open(.flightPlan) }
+                Button("Trace cash in Gravity", systemImage: "circle.hexagongrid") { open(.gravity) }
+                if change?.version == forecast.walletVersion {
+                    Button("Explain changes in Black Box", systemImage: "waveform") { open(.blackBox) }
+                }
+            }.orbitalRows()
         }
         Section {
             Picker("Basis", selection: $basis) {

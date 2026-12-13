@@ -2,6 +2,49 @@ import CryptoKit
 import XCTest
 
 final class WalletUITests: XCTestCase {
+    @MainActor func testReplay() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API.")
+        let token = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+        let initial: WalletRecords = try await request(address, "/v1/wallet", token: token)
+        let cash = try XCTUnwrap(initial.accounts.first { $0.name == "Everyday Chequing" })
+        let updated: WalletRecords = try await request(address, "/v1/wallet/mutations", token: token, body: [
+            "id": UUID().uuidString, "kind": "expense", "expectedVersion": initial.version, "accountId": cash.id.uuidString,
+            "amount": "81.43", "description": "Repair", "date": day(offset: 0)
+        ])
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = address
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Future"].tap()
+        app.buttons["All tools"].tap()
+        app.buttons["Replay"].tap()
+        let latest = app.buttons["event-\(updated.version)"]
+        XCTAssertTrue(latest.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(latest.isSelected)
+        XCTAssertTrue(element(app, containing: "81.43").exists)
+        keepScreenshot(of: app, named: "Replay")
+        app.buttons["Previous revision"].tap()
+        XCTAssertTrue(app.buttons["event-\(updated.version - 1)"].isSelected)
+        app.buttons["Next revision"].tap()
+        XCTAssertTrue(latest.isSelected)
+        app.buttons["Spending · 30d"].tap()
+        XCTAssertTrue(app.buttons["Spending · 30d"].isSelected)
+        app.buttons["Play"].tap()
+        let pause = app.buttons["Pause"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 4))
+        pause.tap()
+        XCTAssertFalse(latest.isSelected)
+        XCTAssertTrue(app.buttons["Play"].exists)
+        app.buttons["Older"].tap()
+        let older = app.buttons["event-\(updated.version - 8)"]
+        XCTAssertTrue(older.waitForExistence(timeout: 15))
+        XCTAssertTrue(older.isSelected)
+        let after: WalletRecords = try await request(address, "/v1/wallet", token: token)
+        XCTAssertEqual(after.version, updated.version)
+    }
+
     @MainActor func testPulse() async throws {
         let env = ProcessInfo.processInfo.environment
         let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API.")
@@ -56,6 +99,7 @@ final class WalletUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 20))
         app.tabBars.buttons["Future"].tap()
+        app.buttons["All tools"].tap()
         app.buttons["Black Box"].tap()
         let current = app.buttons["revision-\(before.version)"]
         XCTAssertTrue(current.waitForExistence(timeout: 15), app.debugDescription)
@@ -95,6 +139,7 @@ final class WalletUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15))
         app.tabBars.buttons["Future"].tap()
+        app.buttons["All tools"].tap()
         app.buttons["Flight Plan"].tap()
         let goals = app.segmentedControls.buttons["Goals"]
         XCTAssertTrue(goals.waitForExistence(timeout: 12), app.debugDescription)
@@ -142,6 +187,7 @@ final class WalletUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15))
         app.tabBars.buttons["Future"].tap()
+        app.buttons["All tools"].tap()
         app.buttons["Gravity"].tap()
         let expenses = app.buttons["Expenses"].firstMatch
         XCTAssertTrue(expenses.waitForExistence(timeout: 12), app.debugDescription)
@@ -249,16 +295,22 @@ final class WalletUITests: XCTestCase {
         )
         let (_, remoteResponse) = try await URLSession.shared.data(for: remote)
         XCTAssertEqual((remoteResponse as? HTTPURLResponse)?.statusCode, 200)
-        let remoteAccount = app.staticTexts[remoteName]
-        XCTAssertTrue(remoteAccount.waitForExistence(timeout: 12), app.debugDescription)
+        // Cards outside the horizontal viewport are lazy. Traverse them before checking sync.
+        func revealAccount(_ name: String) -> XCUIElement {
+            let cards = app.scrollViews["account-carousel"]
+            let label = cards.staticTexts[name]
+            for _ in 0...confirmed.accounts.count where !label.exists {
+                cards.swipeLeft()
+            }
+            return label
+        }
+        XCTAssertTrue(revealAccount(remoteName).waitForExistence(timeout: 12), app.debugDescription)
 
         app.terminate()
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
         app.tabBars.buttons["Money"].tap()
-        let account = app.staticTexts[accountName]
-        if !account.exists { app.swipeUp() }
-        XCTAssertTrue(account.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(revealAccount(accountName).waitForExistence(timeout: 5), app.debugDescription)
         keepScreenshot(of: app, named: "Barya Wallet")
     }
 
@@ -271,6 +323,7 @@ final class WalletUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 20))
         app.tabBars.buttons["Future"].tap()
+        app.buttons["All tools"].tap()
         app.buttons["Multiverse"].tap()
         app.buttons["New scenario"].tap()
         app.textFields["Scenario name"].tap()
@@ -320,6 +373,7 @@ final class WalletUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 20))
         app.tabBars.buttons["Future"].tap()
+        app.buttons["All tools"].tap()
         app.buttons["Decisions"].tap()
         app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Finance or pay cash'")).firstMatch.tap()
         for (field, value) in [("Price (CAD)", "18000.00"), ("Down payment (CAD)", "2000.00"), ("Insurance, fuel and upkeep per month (CAD)", "180.00")] {
@@ -343,6 +397,7 @@ final class WalletUITests: XCTestCase {
         lab.lifetime = .keepAlways
         add(lab)
 
+        app.buttons["All tools"].tap()
         app.buttons["Multiverse"].tap()
         XCTAssertTrue(app.buttons["Compare Finance"].waitForExistence(timeout: 30), app.debugDescription)
         let browser = app.buttons["Compare Pay cash"]
@@ -468,6 +523,7 @@ final class WalletUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 20))
         app.tabBars.buttons["Future"].tap()
+        app.buttons["All tools"].tap()
         app.buttons["Multiverse"].tap()
 
         func openPromotion(_ name: String) {
@@ -846,17 +902,10 @@ final class WalletUITests: XCTestCase {
         app.tabBars.buttons["Work"].tap()
         visit("work")
         app.tabBars.buttons["Future"].tap()
-        for mode in ["Forecast", "History", "Multiverse", "Decisions"] {
-            // At accessibility sizes the mode strip scrolls; bring each mode into reach before tapping it.
-            let button = app.buttons[mode]
-            // Frames are safe to read off screen, where hittability cannot be computed.
-            let reach = app.frame.insetBy(dx: 12, dy: 0)
-            for _ in 0..<4 where !reach.contains(CGPoint(x: button.frame.midX, y: button.frame.midY)) {
-                let row = button.frame.midY / app.frame.height
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: row))
-                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: row)))
-            }
-            button.tap()
+        visit("forecast")
+        for mode in ["Goals", "Pulse", "Flight Plan", "Gravity", "Black Box", "Replay", "History", "Multiverse", "Decisions"] {
+            app.buttons["All tools"].tap()
+            app.buttons[mode].firstMatch.tap()
             visit(mode.lowercased())
         }
         let report = XCTAttachment(string: issues.joined(separator: "\n"))
@@ -886,9 +935,11 @@ final class WalletUITests: XCTestCase {
         // Scrubbing begins after a short hold, so a quick swipe over the chart scrolls instead.
         start.press(forDuration: 0.5, thenDragTo: end)
         XCTAssertNotEqual(readout.label, initial, "Scrubbing should select a different day.")
+        app.buttons["All tools"].tap()
         app.buttons["History"].tap()
         XCTAssertTrue(app.staticTexts["Historical cash balance"].waitForExistence(timeout: 5))
 
+        app.buttons["All tools"].tap()
         app.buttons["Multiverse"].tap()
         app.buttons["Quick purchase or income preview"].tap()
         let name = app.textFields["scenario-name"]

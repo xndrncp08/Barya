@@ -38,6 +38,7 @@ export function FlightPlan(props: Props) {
   const today = dayKey();
   const query = useQuery({
     queryKey: ["flight-plan", owner, wallet.version, today],
+    staleTime: 60_000,
     enabled: !offline,
     queryFn: async ({ signal }) => {
       const plan = await api<Plan>("flight-plan", { owner, signal, body: { anchorDate: today } });
