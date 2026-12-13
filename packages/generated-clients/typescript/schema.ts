@@ -454,6 +454,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/pulse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Read-only CAD indicators at one common anchor across up to eight wallet revisions. */
+        post: operations["pulse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/black-box": {
         parameters: {
             query?: never;
@@ -1166,6 +1183,38 @@ export interface components {
             status: "open" | "dismissed" | "snoozed" | "resolved";
             /** Format: date */
             snoozedUntil?: string;
+        };
+        Pulse: {
+            walletVersion: number;
+            /** Format: date */
+            anchorDate: string;
+            /** Format: date-time */
+            generatedAt: string;
+            calculationVersion: string;
+            sources: string[];
+            indicators: {
+                /** @enum {string} */
+                id: "liquidity" | "runway" | "stability" | "spending" | "debt" | "savings" | "bills";
+                name: string;
+                /** @enum {string} */
+                unit: "CAD" | "days";
+                /** @enum {string} */
+                basis: "confirmed" | "estimated" | "planned";
+                formula: string;
+                threshold: string;
+                gravityNode: components["schemas"]["GravityID"];
+                alert?: string;
+                milestoneId?: string;
+                recommendation?: string;
+                points: {
+                    version: number;
+                    /** @enum {string} */
+                    state: "healthy" | "caution" | "critical" | "insufficient";
+                    /** @description Exact CAD decimal or integer day count. Omitted for insufficient history. */
+                    value?: string;
+                    note: string;
+                }[];
+            }[];
         };
         RecorderImpact: {
             label: string;
@@ -2250,6 +2299,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DecisionResult"];
+                };
+            };
+            default: components["responses"]["ApiError"];
+        };
+    };
+    pulse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date */
+                    anchorDate: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Pulse readings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pulse"];
                 };
             };
             default: components["responses"]["ApiError"];

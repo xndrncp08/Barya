@@ -103,6 +103,19 @@ Autopilot rules (`automation` settings) pair a trigger with conditions and actio
 - **Actions:** these only create virtual records: envelope allocations, bill reserves, categories, summaries, inbox items and notification requests. Autopilot never creates ledger entries or moves money.
 - **Execution:** a dry run previews through the same code path. A real run is written as one server-authored `autopilot` revision, which clients cannot submit. Each (rule, event) pair runs once, and failed runs are retried. Triggers never read Autopilot's own outputs, so rules cannot trigger themselves or each other.
 
+## Pulse
+
+`POST /v1/pulse` accepts a civil anchor date. Sentinel pins the authenticated owner's wallet version. A read-only repeatable-read transaction replays up to eight consecutive versions through the same 90-day CAD projection as Flight Plan. The date stays fixed so an earlier point shows the effect of different records at that date. The points have unequal spacing in time. Current alerts and recommendations are separate from the selected historical reading.
+
+`pulse-v1` reports seven independent readings. Thresholds are explicit review rules. Each reading carries its basis, supporting values and state. Missing inputs leave a gap. The clients format amounts and calculate adjacent differences using integer minor units.
+
+- Liquidity uses posted cash, including virtual reserves. Runway reuses Multiverse's whole days of coverage after day 90 at the higher daily cost from posted cash expenses or scheduled bills.
+- Income stability measures the CAD range across three consecutive 30-day periods. Spending pressure compares the last 30 days of expenses with income. These windows exclude reversed postings and transfers. The oldest CAD posting establishes history length. It cannot establish import completeness.
+- Debt sums amounts owed on individual cards so a positive card balance cannot mask debt elsewhere. Gravity's Credit node separately reports the net position.
+- Savings velocity measures new virtual funding to day 30 after opening envelopes. Obligations total scheduled cash bills through day 30 and flag pressure using the projected cash low.
+
+The latest report belongs to the existing per-owner workspace cache on web and encrypted per-server, per-user wallet on iOS. Both require a matching wallet version and display generation time, date and pending sync status. No new records, feed kinds, background sampling or schema changes.
+
 ## Black Box
 
 `POST /v1/black-box` reads a bounded range of up to eight consecutive wallet revisions. The authenticated owner and a read-only repeatable-read transaction scope the whole replay. The mutation submission timestamp describes when Barya recorded the change. A journal row's effective date separately determines whether it contributes to opening cash or a future day. Account balances include all posted entries through the selected revision in the account's own currency.

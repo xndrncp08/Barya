@@ -232,6 +232,10 @@ struct API {
         try await call("v1/autopilot/run", token: token, body: request)
     }
 
+    func pulse(_ request: ReviewRequest, token: String) async throws -> PulseReport {
+        try await call("v1/pulse", token: token, body: request)
+    }
+
     func blackBox(_ request: RecorderRequest, token: String) async throws -> WalletRecording {
         try await call("v1/black-box", token: token, body: request)
     }

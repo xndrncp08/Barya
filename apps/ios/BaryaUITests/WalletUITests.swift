@@ -2,6 +2,44 @@ import CryptoKit
 import XCTest
 
 final class WalletUITests: XCTestCase {
+    @MainActor func testPulse() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API.")
+        let token = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
+        let initial: WalletRecords = try await request(address, "/v1/wallet", token: token)
+        let cash = try XCTUnwrap(initial.accounts.first { $0.name == "Everyday Chequing" })
+        let updated: WalletRecords = try await request(address, "/v1/wallet/mutations", token: token, body: [
+            "id": UUID().uuidString, "kind": "expense", "expectedVersion": initial.version, "accountId": cash.id.uuidString,
+            "amount": "81.43", "description": "Repair", "date": day(offset: 0)
+        ])
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = address
+        app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
+        app.launch()
+        XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Future"].tap()
+        app.buttons["Pulse"].tap()
+        let liquidity = app.buttons["Liquidity"]
+        XCTAssertTrue(liquidity.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(liquidity.isSelected)
+        XCTAssertTrue(element(app, containing: "81.43").exists)
+        let runway = app.buttons["Cash runway"]
+        runway.tap()
+        XCTAssertTrue(runway.isSelected)
+        XCTAssertTrue(element(app, containing: "daily cost").waitForExistence(timeout: 5))
+        liquidity.tap()
+        XCTAssertTrue(element(app, containing: "81.43").waitForExistence(timeout: 5))
+        keepScreenshot(of: app, named: "Pulse")
+        let explain = app.buttons["Explain v\(updated.version) in Black Box"]
+        XCTAssertTrue(scrolledTo(app, explain))
+        explain.tap()
+        let event = app.buttons["revision-\(updated.version)"]
+        XCTAssertTrue(event.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(event.isSelected)
+        let after: WalletRecords = try await request(address, "/v1/wallet", token: token)
+        XCTAssertEqual(after.version, updated.version)
+    }
+
     @MainActor func testBlackBox() async throws {
         let env = ProcessInfo.processInfo.environment
         let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API.")

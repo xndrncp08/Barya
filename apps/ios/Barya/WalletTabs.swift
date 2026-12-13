@@ -64,7 +64,7 @@ struct WalletTabs: View {
             } else if url.host == "money", url.path == "/autopilot" {
                 showAutopilot = true
                 selection = .money
-            } else if url.host == "future", let mode = ["/black-box": FutureWorkspace.Mode.blackBox, "/flight-plan": .flightPlan, "/gravity": .gravity, "/goals": FutureWorkspace.Mode.goals, "/multiverse": FutureWorkspace.Mode.multiverse, "/decisions": .decisions][url.path] {
+            } else if url.host == "future", let mode = ["/pulse": FutureWorkspace.Mode.pulse, "/black-box": .blackBox, "/flight-plan": .flightPlan, "/gravity": .gravity, "/goals": FutureWorkspace.Mode.goals, "/multiverse": FutureWorkspace.Mode.multiverse, "/decisions": .decisions][url.path] {
                 futureMode = mode
                 selection = .future
             }

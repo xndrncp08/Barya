@@ -125,6 +125,18 @@ struct WalletTests {
         let disk = try SecureWallet(directory: directory, scope: scopes[0], keychain: keychain)
         let marker = "synthetic-merchant-offline"
         var local = LocalWallet(wallet: Wallet(version: 2, accounts: [], entries: []))
+        let points = [
+            PulseReport.Reading(version: 0, value: nil, state: "insufficient", note: "No account"),
+            PulseReport.Reading(version: 1, value: "0.01", state: "healthy", note: ""),
+            PulseReport.Reading(version: 2, value: "-0.01", state: "critical", note: "synthetic-cash-offline")
+        ]
+        let metric = PulseReport.Indicator(id: "liquidity", name: "Liquidity", unit: "CAD", basis: "confirmed",
+            formula: "", threshold: "", gravityNode: "Accounts", alert: nil, milestoneId: nil, recommendation: nil, points: points)
+        local.pulse = PulseReport(walletVersion: 2, anchorDate: "2026-12-04", generatedAt: "2026-12-04T10:00:00Z",
+                                 calculationVersion: "pulse-v1", sources: [], indicators: [metric])
+        #expect(metric.change(points[1]) == nil)
+        #expect(metric.lastChange == points[2])
+        #expect(metric.change(points[2]) == Money.label("-0.02", currency: .CAD) + " vs v1")
         let enqueued = local.enqueue(Mutation(kind: .expense, description: marker))
         #expect(enqueued)
         try disk.save(local)
@@ -135,6 +147,7 @@ struct WalletTests {
         let file = directory.appending(path: SecureWallet.digest(scopes[0]) + ".sqlite3")
         let bytes = try Data(contentsOf: file)
         #expect(bytes.range(of: Data(marker.utf8)) == nil)
+        #expect(bytes.range(of: Data(points[2].note.utf8)) == nil)
     }
 
     @Test func walletFeedMergesBalancesAndLateEntriesAcrossPages() throws {
