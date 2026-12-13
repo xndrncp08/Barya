@@ -22,6 +22,20 @@ Secrets live only in the provider settings and in the untracked `.barya-local/st
    - `BARYA_PROXY_SECRET`, `BARYA_SESSION_CHECK=supabase`, and trusted proxy hops 3 with the CIDRs in `render.yaml`.
 4. **Vercel project:** `BARYA_API_URL` and `BARYA_PROXY_SECRET`, marked sensitive. `BARYA_IOS_APP_IDS` is unset, so email links open in Safari, which works with a free Apple account.
 
+## Current release (2026-12-13)
+
+Commit `ceb4fd0` is live on both services. The API deployed first (Render `dep-dcfebveq1p3s73ddt6ug`), then the web app (Vercel `dpl_AKZimsECVhK4uisTQtoMGkMXQxwn`). It needed no migration: the eight stored SQL texts match the repository files. Later commits that change only documentation are not deployed.
+
+| Check on the public URLs | Result |
+| --- | --- |
+| `scripts/check-staging.sh` | Pass |
+| `scripts/smoke-staging.mjs`: ES256 sign-in, two-way sync, tenant isolation (cross-tenant write gets 404), two-step enforcement, sign-out and sign-out everywhere | Pass |
+| `scripts/smoke-staging.mjs --rate-limit` | Pass. Direct `401 401 429`, proxy `401 429`. Earlier sign-ins had used part of the shared per-address budget |
+| Chromium, signed in with a synthetic wallet: Goals, Gravity (a $123.45 what-if), Flight Plan ($50.00 deadline gap), Black Box, Pulse and Replay (exact $81.43 and $208.17 changes) | Pass, with the wallet version unchanged |
+| iOS simulator build using the hosted API over HTTPS: sign in and see a web-created account | Pass (`testHostedStagingSignInSeesWebChanges`) |
+
+To roll back, redeploy `df3fe9f` on Render and promote Vercel `dpl_BC7G88Zii2GmM1bd7vSWKTQCeXR9`. Both releases use the same schema.
+
 ## Integrated release (2026-12-12)
 
 Commit `df3fe9f` deployed to Render (`dep-dcee75k9v7es73apdacg`) and the dedicated Vercel staging project (`dpl_BC7G88Zii2GmM1bd7vSWKTQCeXR9`). Supabase recorded `savings_goals` as version `20261212060204`. All eight stored SQL texts match the local files after trimming trailing whitespace. The goals table forces tenant isolation. The API role can close revisions but cannot update definitions or delete rows.
