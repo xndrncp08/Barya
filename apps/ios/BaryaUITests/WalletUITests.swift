@@ -930,11 +930,22 @@ final class WalletUITests: XCTestCase {
         XCTAssertTrue(chart.waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(readout.exists)
         let initial = readout.label
+        // A quick swipe that starts on the chart scrolls the page and selects nothing.
+        let resting = chart.frame.minY
+        chart.swipeUp()
+        XCTAssertTrue(!chart.exists || chart.frame.minY < resting - 40, "The page should scroll when a swipe starts on the chart.")
+        app.swipeDown()
+        app.swipeDown()
+        XCTAssertEqual(chart.frame.minY, resting, accuracy: 2)
+        XCTAssertEqual(readout.label, initial, "Scrolling should not select a day.")
         let start = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.45))
+        start.tap()
+        XCTAssertNotEqual(readout.label, initial, "A tap should select a day.")
+        let tapped = readout.label
         let end = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.45))
         // Scrubbing begins after a short hold, so a quick swipe over the chart scrolls instead.
         start.press(forDuration: 0.5, thenDragTo: end)
-        XCTAssertNotEqual(readout.label, initial, "Scrubbing should select a different day.")
+        XCTAssertNotEqual(readout.label, tapped, "Scrubbing should select a different day.")
         app.buttons["All tools"].tap()
         app.buttons["History"].tap()
         XCTAssertTrue(app.staticTexts["Historical cash balance"].waitForExistence(timeout: 5))

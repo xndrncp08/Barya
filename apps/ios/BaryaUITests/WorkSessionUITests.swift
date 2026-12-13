@@ -86,7 +86,7 @@ final class WorkSessionUITests: XCTestCase {
         flip(toggle)
         XCTAssertEqual(toggle.value as? String, "1")
         XCTAssertFalse(preview.label.contains("est. gross"), preview.label)
-        XCTAssertTrue(element(app, containing: "time and progress only").exists, app.debugDescription)
+        XCTAssertTrue(scrolledTo(app, "time and progress only"), app.debugDescription)
         keepScreenshot(of: app, named: "Barya Privacy Setting")
 
         goBack(app)
