@@ -12,6 +12,7 @@ Both clients use the same Go API and contract. Every financial result is calcula
 | Calendar import | .ics file | EventKit with an authorized full-scope cancellation rule | Web unit; Swift unit (calendar diff) and UI (test event source) |
 | Forecast with basis labels, What changed | Yes | Yes | Go integration; Playwright; Swift unit |
 | Savings goals | CAD goals, offline edits, funding trajectories and what-if strategies in Future | Same, with chart selection and haptics | Go projection and mutation tests, paired Playwright and simulator sync |
+| Replay | Future timeline, UTC date seek, playback speed, historical evidence, 30-day check and offline page | Same with Swift Charts, selection feedback and encrypted cache | Go date and tenant tests, Chromium, WebKit and iPhone simulator |
 | Pulse | Future instruments, revision scrubbing, thresholds, linked diagnostics and saved readings | Same, with Swift Charts, adjustable selection and haptics | Go thresholds and RLS, Chromium and WebKit offline replay, iPhone simulator |
 | Black Box | Future timeline, cash waterfall, evidence, Gravity links and cached replay | Same, with Swift Charts and haptics | Go replay and tenant tests, Chromium, WebKit and simulator UI |
 | Flight Plan | Future timeline, cash scrubbing, linked tools, offline cache and confirmed goal deadlines | Same, with native selection feedback | Go revision and tenant tests, Chromium and WebKit offline replay, iPhone simulator |

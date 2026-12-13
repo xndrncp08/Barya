@@ -1,5 +1,15 @@
 # Barya build state
 
+## Replay (2026-12-12, local)
+
+Future → Replay (`/workspace#replay`, `barya://future/replay`) plays eight revisions at a time with a scrubber, step controls, 0.5×–4× speeds and UTC date navigation. Inspect posted CAD cash, trailing income and spending, card debt and day 90 goal and cash estimates. Jump to the largest absolute forecast impact on the page. Historical Black Box explanations, Gravity dependencies, Pulse readings and Flight Plan milestones use the selected version. The last nonempty page is available offline.
+
+The [replay model](ARCHITECTURE.md#replay) reconstructs estimates with current engines. It cannot recover the exact forecast originally displayed or historical Sentinel alerts. The day 30 comparison needs observed activity by a closed cutoff. A missing import can make recorded cash incomplete.
+
+Verified locally with synthetic wallets. Isolated PostgreSQL migrations, RLS and focused Go race tests passed, including tenant separation, reversal history, backdated imports, invalid dates and unchanged wallet versions. A separate three-revision UTC fixture held the estimate at CAD 1,234.56, counted a CAD 9.01 expense one second before the cutoff and excluded a CAD 555.55 backfill at midnight. Web checks, 36 unit tests and production build passed. Chromium covered Replay, Pulse and Black Box. Chromium and WebKit covered responsive captures, axe, keyboard, precise timing, pause, date seek and reduced-motion offline playback after a page change. The iPhone 18 Pro simulator passed 76 unit tests and Replay UI selection, play/pause, channel switching, paging and ledger invariance. Native offline evidence covers encrypted cache persistence and user/server isolation. Airplane mode, physical haptics and live VoiceOver remain device checks.
+
+Deploy the additive API before clients. No new database migration or dependency. No hosted changes.
+
 ## Pulse (2026-12-12, local)
 
 Future → Pulse (`/workspace#pulse`, `barya://future/pulse`) tracks liquidity, cash runway, income stability, spending pressure, card debt, savings velocity and upcoming cash bills. Scrub the latest eight revisions at one anchor date or jump to the last change. Inspect formulas and thresholds, open the selected Black Box revision, trace the related Gravity node and review current Sentinel alerts and Flight Plan actions. Pending edits enter readings after sync.

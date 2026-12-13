@@ -103,6 +103,16 @@ Autopilot rules (`automation` settings) pair a trigger with conditions and actio
 - **Actions:** these only create virtual records: envelope allocations, bill reserves, categories, summaries, inbox items and notification requests. Autopilot never creates ledger entries or moves money.
 - **Execution:** a dry run previews through the same code path. A real run is written as one server-authored `autopilot` revision, which clients cannot submit. Each (rule, event) pair runs once, and failed runs are retried. Triggers never read Autopilot's own outputs, so rules cannot trigger themselves or each other.
 
+## Replay
+
+`POST /v1/replay` accepts an inclusive `throughDate` (UTC), a `toVersion`, or neither for the latest page. A read-only repeatable-read transaction under the authenticated owner returns up to eight consecutive revisions in ascending order. Date navigation takes the longest contiguous prefix submitted by the end of that day. The timeline spaces revisions equally regardless of elapsed time.
+
+Each frame uses its revision and UTC submission date. Cash and card debt use effective postings through that day. Income and spending are posted totals for the trailing 30 days, including that day. A partial ledger can understate them. The forecast and virtual goals show day 90. Black Box compares adjacent versions at the **same** anchor to isolate the event, even across midnight. The largest impact shortcut ranks absolute day 90 cash changes on the loaded page. Gravity, Pulse and Flight Plan use that frame's inputs. Current Sentinel findings are excluded. The estimates use current engines and versioned payroll rules. No original forecast archive is implied.
+
+The 30-day check freezes expected cash at the selected revision. Only the recorded outcome reads later versions. It requires a closed UTC day, a subsequent CAD cash posting by the cutoff, and excludes both later submissions (even backdated imports) and later effective dates. This is evidence from the recorded ledger and cannot prove completeness. Neither comparison feeds the other calculations.
+
+Web and iOS persist one nonempty page inside the existing owner-scoped wallet cache. Playback and evidence inspection run locally. Seeking other pages needs a connection. Replay creates no ledger, planning, sync or alert records.
+
 ## Pulse
 
 `POST /v1/pulse` accepts a civil anchor date. Sentinel pins the authenticated owner's wallet version. A read-only repeatable-read transaction replays up to eight consecutive versions through the same 90-day CAD projection as Flight Plan. The date stays fixed so an earlier point shows the effect of different records at that date. The points have unequal spacing in time. Current alerts and recommendations are separate from the selected historical reading.
