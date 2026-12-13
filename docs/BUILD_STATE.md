@@ -18,6 +18,30 @@ Local checks passed with synthetic wallets. Isolated PostgreSQL migrations, RLS 
 
 Deploy the additive API before clients. No new migration or dependency. No hosted changes.
 
+## Native finish (2026-12-12)
+
+Codex's `feat/black-box` (including Flight Plan) is merged in, and the remaining native gaps are closed (see [ORBITAL.md](ORBITAL.md#iphone)).
+- **Screens:**
+  - Settings opens on an enamel account card, with tinted icon tiles that scale with Dynamic Type.
+  - Inbox leads with an enamel Sentinel summary.
+  - Every sheet shares `orbitalSheet()`.
+  - The transaction form sits on the workspace light, adds a Done key to the decimal pad, and gives a warning haptic when an amount turns invalid.
+- **Accessibility:**
+  - On enamel, instrument labels and unit tags use a light sage (`onEnamel`).
+  - The hero satellite fades out behind text, and the horizon is softer.
+  - Light-mode ambient is lighter.
+  - The Money readout wraps instead of clipping.
+  - Audit totals against the start of the native work (iPhone 18 Pro): contrast failures in light 43 → 40 and in dark 49 → 37; "Dynamic Type unsupported" 2 → 0; clipped text steady at 6. The 18 small-hit-area findings are unchanged.
+- **Performance** (simulator, optimized build with the development configuration): the sign-in orbit used 4.9% CPU and 54 MB, and Today at rest 12.3% CPU and 61 MB. The 8-second trace recorded no hangs or hang risks.
+  - The mesh drift now runs at 15 fps and the satellite and orbit at 24 fps. Today's CPU change was within simulator noise.
+  - Time Profiler sampling is unavailable for simulator processes, so this records CPU, footprint and hang detection only.
+- **Verified:**
+  - Swift unit tests
+  - design tours passing in light, dark and accessibility-extra-large on the iPhone 18 Pro, and in light on the iPhone 17e
+  - native Supabase journeys against local Supabase Auth: account creation and confirmation, two-step sign-in and Security, and email-link confirmation plus recovery with MFA
+  - web check after the merge
+- **Not verified:** a physical iPhone, and Instruments on a device.
+
 ## Black Box (2026-12-12, local)
 
 Future → Black Box (`/workspace#black-box`, `barya://future/black-box`) replays up to eight consecutive revisions per page. Select a waterfall step or timeline event to see its original timestamp, supporting records, exact account impacts, estimated pay, projected savings and cash risk. The [replay model](ARCHITECTURE.md#black-box) uses one 90-day CAD forecast anchor. Other account currencies stay separate. Gravity opens on the relevant node in the current plan. The latest visited page ending at the synced revision is available offline.
@@ -33,6 +57,43 @@ Future → Flight Plan (`/workspace#flight-plan`, `barya://future/flight-plan`) 
 Sentinel v2 handles an opening deficit that recovers the next day and excludes non-CAD expenses and obligations from CAD comparisons. No new database migration. Staging requires the existing `20261212000000_savings_goals.sql` and the API with `POST /v1/flight-plan` before either client. No hosted changes made.
 
 Local verification passed PostgreSQL migration and RLS checks with focused Go race tests, web types, lint, build, 36 web unit tests and 76 Swift tests. Chromium and WebKit verified the Gravity round trip, keyboard chart access, responsive widths, automated accessibility checks, cancellation and offline replay without ledger changes. Chromium also passed the Goals, Gravity and Inbox regressions. The iPhone 18 Pro simulator verified the linked Goals node, cancellation and the recalculated deadline. The paired cross-device Goals test was skipped. Physical-device haptics and hosted behavior remain unverified.
+
+## Native composition (2026-12-12)
+
+The iPhone app is recomposed with shared SwiftUI components (see [ORBITAL.md](ORBITAL.md#iphone)). It changes no financial, sync or security logic.
+- **Per workspace:**
+  - Today has a full-bleed forest hero with a floating glass inbox and editorial sections.
+  - Money has a net-position hero and a snapping 3D account-card carousel that zooms into each statement comparison.
+  - Work's pay period is copper enamel, and Future's readout and chart are one deep-space instrument.
+  - Sign-in has a hero with a native particle orbit.
+- **Charts:** scrubbing starts after a short hold, so vertical swipes over a chart scroll the page.
+- **Tests:**
+  - The Chronos UI test now holds before scrubbing and taps the account card as a button.
+  - The design tour scrolls Future's mode strip at accessibility sizes. Gravity and Goals had pushed History out of reach.
+- **Verified:** see the commit.
+- **Not verified:** a physical iPhone, the Supabase-backed sign-in journeys against the new gate (the gate's layout changed, not its form), and Instruments profiling.
+
+## Editorial composition (2026-12-12)
+
+The layout composition is set in `editorial.css`, which keeps the Orbital depth, motion and React Three Fiber work and changes no backend or financial logic. See [ORBITAL.md](ORBITAL.md#composition).
+- **Raised and unboxed:** heroes and tools stay raised; reading sections are unboxed with editorial headlines and rules.
+- **Layouts:**
+  - Today: an asymmetric briefing, with a margin of readouts and a timeline agenda.
+  - Money: a sticky wallet column beside the ledger.
+  - Work: paycheques beside the Cost in time tool.
+  - Future: one fused flight instrument.
+  - Settings: a ruled sheet.
+- **Light and charts:** light-mode borders and shadows are deeper, and chart tooltips are glass.
+- **Fixes:**
+  - The sign-in motto now uses background longhands, because WebKit rejects `text` in the shorthand.
+  - The design tour now covers Gravity and Goals.
+- **Verified:**
+  - web check, unit tests (36) and build
+  - Chromium suite: 27 passed, 5 environment-gated skips
+  - design tour with axe on all 12 views, in light and dark, at desktop and phone widths, in Chromium and in WebKit
+  - the WebKit sign-in card rendered after its entrance
+  - Supabase-backed auth journeys: see the commit
+- **Not verified:** Safari on an iPhone, Firefox, and frame-rate measurement on low-end hardware.
 
 ## Integrated staging candidate (2026-12-12)
 

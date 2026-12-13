@@ -16,53 +16,53 @@ struct Dashboard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 14) {
-                header.padding(.top, 6)
-                if let wallet = store.wallet, wallet.accounts.isEmpty {
-                    Pane { setup(wallet) }
-                } else if let wallet = store.wallet {
-                    let forecast = forecasts[selectedCurrency]
-                    Pane(illuminated: true) {
-                        VStack(alignment: .leading, spacing: 12) { instrument(wallet, forecast) }
-                            .foregroundStyle(BaryaTokens.text)
-                            .environment(\.colorScheme, .dark)
-                            .tint(BaryaTokens.citron)
-                    }
-                    Pane { inboxRow }
-                    Pane(spacing: 8) {
-                        // The legend drops below the label when larger text leaves no room beside it.
-                        ViewThatFits(in: .horizontal) {
-                            HStack {
-                                InstrumentLabel("Trajectory").accessibilityAddTraits(.isHeader).fixedSize()
-                                Spacer()
-                                TrajectoryLegend().fixedSize()
-                            }
-                            VStack(alignment: .leading, spacing: 6) {
-                                InstrumentLabel("Trajectory").accessibilityAddTraits(.isHeader)
-                                TrajectoryLegend().fixedSize()
-                            }
+        // The scroll view runs under the status bar so the hero's enamel reaches the top edge.
+        GeometryReader { outer in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 24) {
+                    if let wallet = store.wallet, wallet.accounts.isEmpty {
+                        HeroStage(topInset: outer.safeAreaInsets.top) { header }
+                        Pane { setup(wallet) }.padding(.horizontal, 16)
+                    } else if let wallet = store.wallet {
+                        let forecast = forecasts[selectedCurrency]
+                        HeroStage(topInset: outer.safeAreaInsets.top) {
+                            header
+                            VStack(alignment: .leading, spacing: 12) { instrument(wallet, forecast) }
                         }
-                        TrajectoryChart(trajectory: Trajectory(history: wallet.cashHistory(in: selectedCurrency, days: 30),
-                                                               forecast: forecast, code: selectedCurrency.rawValue), selection: $chartPoint)
+                        // The inbox floats over the hero's edge, the one glass element on the page.
+                        inboxRow
+                            .padding(14)
+                            .glassSurface(cornerRadius: 22)
+                            .padding(.horizontal, 16)
+                            .padding(.top, -44)
+                        Group {
+                            EditorialSection("Trajectory", trailing: { TrajectoryLegend().fixedSize() }) {
+                                TrajectoryChart(trajectory: Trajectory(history: wallet.cashHistory(in: selectedCurrency, days: 30),
+                                                                       forecast: forecast, code: selectedCurrency.rawValue), selection: $chartPoint)
+                            }
+                            if let forecast {
+                                EditorialSection("Briefing") { TodayBriefCard(brief: TodayBrief(forecast), currency: selectedCurrency) }
+                                EditorialSection("Next up") { events(forecast) }
+                            }
+                            Pane { actions(wallet) }
+                            if !wallet.plans.employments.isEmpty {
+                                Pane { CostInTimeCard(rate: forecasts[.CAD].flatMap { CostInTime.rate($0.events) }) }
+                            }
+                            EditorialSection("Recent", trailing: {
+                                Button("View ledger", action: showWallet).font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                            }) { recent(wallet) }
+                        }
+                        .padding(.horizontal, 16)
+                    } else {
+                        HeroStage(topInset: outer.safeAreaInsets.top) { header }
+                        WalletUnavailable(store: store).padding(16)
                     }
-                    if let forecast {
-                        Pane { TodayBriefCard(brief: TodayBrief(forecast), currency: selectedCurrency) }
-                        Pane { events(forecast) }
-                    }
-                    Pane { actions(wallet) }
-                    if !wallet.plans.employments.isEmpty {
-                        Pane { CostInTimeCard(rate: forecasts[.CAD].flatMap { CostInTime.rate($0.events) }) }
-                    }
-                    Pane { recent(wallet) }
-                } else {
-                    WalletUnavailable(store: store).padding(16)
                 }
+                .padding(.bottom, 16)
+                .frame(maxWidth: 740)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 16)
-            .frame(maxWidth: 740)
-            .frame(maxWidth: .infinity)
+            .ignoresSafeArea(edges: .top)
         }
         .background(OrbitalCanvas())
         .foregroundStyle(BaryaTokens.text)
@@ -124,7 +124,7 @@ struct Dashboard: View {
         HStack(spacing: 10) {
             Image("Orbit").resizable().scaledToFit().frame(width: 28, height: 28).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
-                Text("Today").font(.title.weight(.semibold)).tracking(-0.8).accessibilityAddTraits(.isHeader)
+                Text("Today").font(.title.weight(.semibold)).tracking(-0.8).fixedSize().accessibilityAddTraits(.isHeader)
                 Text(Date.now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
                     .font(.caption.monospaced()).foregroundStyle(BaryaTokens.instrument)
             }
@@ -145,6 +145,7 @@ struct Dashboard: View {
                     InstrumentLabel("Inbox")
                     Text(inboxSummary(store.local, offline: store.connection != .current || (store.local.inbox == nil && store.inboxProblem != nil)))
                         .font(.subheadline).multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
                 if count > 0 {
@@ -314,7 +315,6 @@ struct Dashboard: View {
 
     private func events(_ forecast: Forecast) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            InstrumentLabel("Upcoming events").accessibilityAddTraits(.isHeader)
             if forecast.events.isEmpty {
                 Text("No dated entries, paycheques or bills in the next \(forecast.points.count) days.")
                     .font(.subheadline).foregroundStyle(BaryaTokens.muted)
@@ -347,11 +347,6 @@ struct Dashboard: View {
 
     private func recent(_ wallet: Wallet) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                InstrumentLabel("Recent ledger entries").accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 12)
-                Button("View ledger", action: showWallet).font(.subheadline.weight(.semibold)).frame(minHeight: 44)
-            }
             if wallet.entries.isEmpty {
                 Text("No confirmed entries yet.").font(.subheadline).foregroundStyle(BaryaTokens.muted)
             }

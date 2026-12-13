@@ -142,29 +142,44 @@ struct AccountGate<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 14) {
-                    OrbitLockup()
-                    Text(title).font(.largeTitle.weight(.semibold)).tracking(-1.2)
-                        .accessibilityAddTraits(.isHeader)
-                    if !detail.isEmpty {
-                        Text(detail).foregroundStyle(BaryaTokens.muted)
+        GeometryReader { outer in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    // The Orbit as a living field above the title; the form rises over the hero's lower edge.
+                    VStack(alignment: .leading, spacing: 14) {
+                        OrbitLockup()
+                        Spacer(minLength: 132)
+                        Text(title).font(.largeTitle.weight(.semibold)).tracking(-1.2)
+                            .accessibilityAddTraits(.isHeader)
+                        if !detail.isEmpty {
+                            Text(detail).foregroundStyle(BaryaTokens.muted)
+                        }
                     }
+                    .padding(.horizontal, 24)
+                    .padding(.top, 10 + outer.safeAreaInsets.top)
+                    .padding(.bottom, 60)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .foregroundStyle(BaryaTokens.text)
+                    .environment(\.colorScheme, .dark)
+                    .environment(\.onEnamel, true)
+                    .background(alignment: .top) {
+                        ZStack { OrbitalField(); OrbitRings() }
+                            .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 36, bottomTrailingRadius: 36))
+                            .ignoresSafeArea(edges: .top)
+                    }
+                    Pane { content }
+                        .padding(.horizontal, 16)
+                        .padding(.top, -40)
                 }
-                .padding(22)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .foregroundStyle(BaryaTokens.text)
-                .environment(\.colorScheme, .dark)
-                .background { OrbitalField().clipShape(.rect(cornerRadius: 24)) }
-                Pane { content }
+                .padding(.bottom, 16)
+                .frame(maxWidth: 520, alignment: .leading)
+                .frame(maxWidth: .infinity)
             }
-            .padding(16)
-            .frame(maxWidth: 480, alignment: .leading)
-            .frame(maxWidth: .infinity)
+            .ignoresSafeArea(edges: .top)
         }
         .background(OrbitalCanvas())
         .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
         .foregroundStyle(BaryaTokens.text)
     }
 }

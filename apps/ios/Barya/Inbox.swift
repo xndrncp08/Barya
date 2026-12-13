@@ -176,13 +176,15 @@ struct InboxView: View {
     var body: some View {
         List {
             Section {
-                VStack(alignment: .leading, spacing: 4) {
+                EnamelPane(style: .forest, spacing: 6) {
                     InstrumentLabel(inbox.map { "Sentinel · ledger v\($0.walletVersion)" + (offline ? " · offline" : "") } ?? "Sentinel")
                     Text(inboxSummary(store.local, offline: offline || store.inboxProblem != nil))
-                        .font(.title3.weight(.semibold))
+                        .font(.title2.weight(.semibold)).tracking(-0.4)
                         .contentTransition(.numericText())
+                        .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                 }
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
                 if inbox != nil { filters }
             }
             .listRowBackground(Color.clear)

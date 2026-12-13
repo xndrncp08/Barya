@@ -58,7 +58,7 @@ struct WorkView: View {
                     if let employment { EarningForm(employment: employment, save: save) }
                 }
             }
-            .presentationDragIndicator(.visible)
+            .orbitalSheet()
         }
         .confirmationDialog("Remove \(removing?.name ?? "employer")?", isPresented: Binding(
             get: { removing != nil }, set: { if !$0 { removing = nil } }
@@ -123,10 +123,10 @@ struct WorkView: View {
     private func payPeriod(_ job: Employment) -> some View {
         let check = forecast?.events.compactMap(\.paycheck).first { $0.employmentId == job.id }
         return Section {
-            Pane(spacing: 14) {
+            EnamelPane(style: .copper, spacing: 14) {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(job.name).font(.title3.weight(.semibold)).tracking(-0.4)
+                        Text(job.name).font(.title2.weight(.semibold)).tracking(-0.6)
                         Text(rateSummary(job)).font(.caption.monospacedDigit()).foregroundStyle(BaryaTokens.instrument)
                     }
                     Spacer()

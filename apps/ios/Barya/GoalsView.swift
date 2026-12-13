@@ -129,10 +129,10 @@ struct GoalsView: View {
             GoalEditor(goal: goal, saved: goals.contains { $0.id == goal.id }, online: online, save: save) { alternative in
                 comparison = SavedScenario(name: String((alternative.name + " strategy").prefix(80)), baseVersion: store.wallet?.version ?? 0, goal: alternative)
             }
-            .presentationDragIndicator(.visible)
+            .orbitalSheet()
         }
         .sheet(item: $showingComparison, onDismiss: { comparison = nil }) { scenario in
-            GoalComparison(store: store, scenario: scenario, save: save).presentationDragIndicator(.visible)
+            GoalComparison(store: store, scenario: scenario, save: save).orbitalSheet()
         }
     }
 

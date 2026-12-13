@@ -10,6 +10,8 @@ struct LedgerView: View {
     @State private var search = ""
     @State private var reversing: Entry?
     @State private var feedback = 0
+    @State private var openedAccount: UUID?
+    @Namespace private var cards
 
     var body: some View {
         Group {
@@ -44,6 +46,11 @@ struct LedgerView: View {
             Text("\(entry.description) stays in the ledger and an offsetting entry is added.")
         }
         .sensoryFeedback(.success, trigger: feedback)
+        .navigationDestination(item: $openedAccount) { id in
+            if let account = store.wallet?.accounts.first(where: { $0.id == id }) {
+                ReconciliationView(account: account, store: store).zoomDestination(id, in: cards)
+            }
+        }
     }
 
     private func ledger(_ wallet: Wallet) -> some View {
@@ -67,12 +74,10 @@ struct LedgerView: View {
                     if wallet.accounts.isEmpty {
                         Button("Add an account", systemImage: "plus.circle") { edit(.account) }
                     }
-                    ForEach(wallet.accounts) { account in
-                        NavigationLink {
-                            ReconciliationView(account: account, store: store)
-                        } label: {
-                            AccountRow(account: account)
-                        }
+                    if !wallet.accounts.isEmpty {
+                        AccountCarousel(accounts: wallet.accounts, namespace: cards) { openedAccount = $0.id }
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
                     }
                 } header: {
                     Text("Accounts")
@@ -141,7 +146,7 @@ private struct PositionReadout: View {
         let header = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
             : AnyLayout(HStackLayout(spacing: 8))
-        return Pane(spacing: 12) {
+        return VStack(alignment: .leading, spacing: 16) {
             header {
                 HStack(spacing: 8) {
                     Image(systemName: "wallet.bifold").foregroundStyle(BaryaTokens.focus).accessibilityHidden(true)
@@ -156,9 +161,9 @@ private struct PositionReadout: View {
                 let held = accounts.filter { $0.currency == code }
                 let cash = held.filter { $0.kind != .credit }.reduce(Int64(0)) { $0 + (CostInTime.cents($1.balance) ?? 0) }
                 let credit = held.filter { $0.kind == .credit }.reduce(Int64(0)) { $0 + (CostInTime.cents($1.balance) ?? 0) }
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 10) {
                     InstrumentLabel("Net · \(code.rawValue)")
-                    Figure(cash + credit, code: code.rawValue, scale: .workspace)
+                    Figure(cash + credit, code: code.rawValue, scale: .instrument)
                     header {
                         cell("Cash", cash, code)
                         cell("Cards", credit, code, tone: credit < 0 ? BaryaTokens.negative : BaryaTokens.text)
@@ -167,6 +172,8 @@ private struct PositionReadout: View {
                 .accessibilityElement(children: .combine)
             }
         }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
     }
 
     private func cell(_ title: String, _ cents: Int64, _ code: Currency, tone: Color = BaryaTokens.text) -> some View {
@@ -174,36 +181,108 @@ private struct PositionReadout: View {
             InstrumentLabel(title)
             Text(FigureText.plain(cents, code: code.rawValue))
                 .font(.subheadline.weight(.semibold).monospacedDigit())
+                .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(tone)
                 .accessibilityLabel(FigureText.spoken(cents, code: code.rawValue))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(BaryaTokens.surfaceRaised, in: .rect(cornerRadius: 10))
+        .padding(12)
+        .glassSurface(cornerRadius: 16)
     }
 }
 
-private struct AccountRow: View {
-    let account: Account
+/// Accounts as physical cards: a snapping carousel that turns each card slightly as it passes, with a tick of
+/// haptic feedback per card, opening the statement comparison with a zoom from the card.
+private struct AccountCarousel: View {
+    let accounts: [Account]
+    let namespace: Namespace.ID
+    let open: (Account) -> Void
+    @State private var focused: UUID?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
-        layout {
-            if !typeSize.isAccessibilitySize {
-                Image(systemName: account.kind.icon).foregroundStyle(BaryaTokens.focus)
-                    .frame(width: 34, height: 34)
-                    .background(BaryaTokens.surfaceRaised, in: .rect(cornerRadius: 9))
-                    .accessibilityHidden(true)
+        let wide = typeSize.isAccessibilitySize
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: 14) {
+                ForEach(accounts) { account in
+                    Button { open(account) } label: { AccountCard(account: account) }
+                        .buttonStyle(.plain)
+                        .zoomSource(account.id, in: namespace)
+                        .containerRelativeFrame(.horizontal, count: wide ? 1 : 6, span: wide ? 1 : 5, spacing: 14)
+                        .scrollTransition(.interactive) { card, phase in
+                            card.rotation3DEffect(.degrees(reduceMotion ? 0 : phase.value * -12), axis: (x: 0, y: 1, z: 0), perspective: 0.55)
+                                .scaleEffect(reduceMotion || phase.isIdentity ? 1 : 0.95)
+                        }
+                }
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(account.name).foregroundStyle(BaryaTokens.text)
-                Text("\(account.kind.title) · \(account.currency.rawValue)").font(.caption.monospaced()).foregroundStyle(BaryaTokens.instrument)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Figure(CostInTime.cents(account.balance) ?? 0, code: account.currency.rawValue, scale: .body,
-                   tone: account.balance.hasPrefix("-") ? BaryaTokens.negative : BaryaTokens.text)
+            .scrollTargetLayout()
+            .padding(.vertical, 14)
         }
+        .scrollTargetBehavior(.viewAligned)
+        .scrollIndicators(.hidden)
+        .contentMargins(.horizontal, 20, for: .scrollContent)
+        .scrollPosition(id: $focused)
+        .sensoryFeedback(.selection, trigger: focused)
+    }
+}
+
+private struct AccountCard: View {
+    let account: Account
+
+    var body: some View {
+        let cents = CostInTime.cents(account.balance) ?? 0
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Image(systemName: account.kind.icon).accessibilityHidden(true)
+                Text("\(account.kind.title) · \(account.currency.rawValue)").font(.caption.monospaced())
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(BaryaTokens.instrument)
+            Spacer(minLength: 34)
+            Text(account.name).font(.headline).lineLimit(2)
+            Figure(cents, code: account.currency.rawValue, scale: .workspace, tone: cents < 0 ? BaryaTokens.negative : BaryaTokens.text)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, minHeight: 172, alignment: .leading)
+        .foregroundStyle(BaryaTokens.text)
+        .modifier(CardScheme(dark: account.kind == .credit))
+        .background { face.clipShape(.rect(cornerRadius: 24)) }
+        .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(LinearGradient(colors: [.white.opacity(0.5), .white.opacity(0.04)], startPoint: .top, endPoint: .bottom)) }
+        .shadow(color: .black.opacity(0.16), radius: 16, y: 10)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Compare with a statement")
+    }
+
+    @ViewBuilder private var face: some View {
+        switch account.kind {
+        case .credit:
+            ZStack {
+                LinearGradient(colors: [Color(red: 0.14, green: 0.15, blue: 0.17), Color(red: 0.05, green: 0.06, blue: 0.07)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                RadialGradient(colors: [Color(red: 0.75, green: 0.53, blue: 0.32).opacity(0.55), .clear], center: .topTrailing, startRadius: 0, endRadius: 220)
+                LinearGradient(colors: [.white.opacity(0.07), .clear, .white.opacity(0.04), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+        case .savings:
+            ZStack {
+                BaryaTokens.surface
+                RadialGradient(colors: [Color(red: 0.88, green: 0.76, blue: 0.48).opacity(0.55), .clear], center: .topTrailing, startRadius: 0, endRadius: 240)
+                RadialGradient(colors: [Color(red: 0.56, green: 0.72, blue: 1).opacity(0.16), .clear], center: .bottomLeading, startRadius: 0, endRadius: 200)
+            }
+        case .chequing, .cash:
+            ZStack {
+                BaryaTokens.surface
+                RadialGradient(colors: [BaryaTokens.positive.opacity(0.42), .clear], center: .topTrailing, startRadius: 0, endRadius: 240)
+                RadialGradient(colors: [BaryaTokens.citron.opacity(0.22), .clear], center: .bottomLeading, startRadius: 0, endRadius: 200)
+            }
+        }
+    }
+}
+
+/// Credit cards are carbon in both appearances; other cards follow the system appearance.
+private struct CardScheme: ViewModifier {
+    let dark: Bool
+    func body(content: Content) -> some View {
+        if dark { content.environment(\.colorScheme, .dark) } else { content }
     }
 }
 

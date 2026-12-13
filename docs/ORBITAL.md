@@ -101,6 +101,38 @@ Web charts use SVG and share `ChartFrame`, with bigint amounts mapped to the plo
 
 Line styles: solid for confirmed or historical, dashed for estimated or projected, dotted for hypothetical. Planned obligations appear as tick markers. Lines use linear interpolation between daily points; smoothing is never used, because it would invent intermediate values.
 
+## Composition
+
+`apps/web/app/editorial.css` lays each workspace out as a composed page rather than a grid of equal boxes.
+
+- **Raised and unboxed.** Heroes and interactive tools stay raised: the balance, the flight instrument, account cards, the ledger and Cost in time. Reading sections are unboxed on the workspace light: a headline with a citron tick, hairline rules and generous whitespace.
+- **Asymmetry.** Every page has a primary column and a narrower margin for context.
+  - **Today:** the briefing column (7) sits beside the dispatch (5). The readouts beside the balance form a margin of large numerals, and the agenda is a timeline with large day numerals in a gutter.
+  - **Money:** on wide screens, a sticky wallet column of cards sits beside the ledger.
+  - **Work:** paycheques form the main column, with Cost in time as a raised tool beside it.
+  - **Future:** the deck head and trajectory are one dark flight instrument in both appearances. The timeline (Ahead) and the Bills margin sit below it as the page.
+  - **Settings:** Security is a ruled sheet, with label and state on the left and explanation and actions on the right.
+- **Light mode.** White surfaces on porcelain get defined borders and deeper, cooler shadows instead of highlights, and the canvas carries a faint wash of the workspace light.
+- **Charts.** Tooltips are glass and move on a spring. The crosshair is a fine dashed rule, markers respond to hover, and keyboard focus is ringed.
+
+### iPhone
+
+The native app is composed for one-handed reading, not scaled from the web. The shared pieces live in `Shared/Orbital.swift`.
+- **`HeroStage`.** Full-bleed enamel (forest, deep space or copper) runs under the status bar and rounds off at the bottom. Its content is set in the dark appearance, so it reads on the enamel in both modes.
+  - **Today:** the header and balance live in the forest hero. The inbox floats over the hero's edge as the page's one glass element (Liquid Glass on iOS 26, material before it). Trajectory, Briefing, Next up and Recent are editorial sections; quick actions and Cost in time stay raised as tools.
+  - **Sign-in and onboarding:** the forest hero carries a native particle orbit (`OrbitRings`) above the title, and the form rises over the hero's lower edge.
+- **`EnamelPane`.** Raised instruments in enamel. On Future, the readout and chart form one deep-space instrument; on Work, the pay period sits on copper.
+- **Money.** Net position is the page's hero, with glass chips for cash and cards. Accounts are physical cards in a snapping carousel: jade chequing, parchment-gold savings, and carbon credit with a copper glow, carbon in both appearances. Each card turns slightly as it passes, ticks a haptic, and zooms into its statement comparison (iOS 18).
+- **`EditorialSection`.** A headline with a citron tick over a hairline. Sections settle in by scale and offset as they scroll in (`scrollReveal`), never by transparency.
+- **Settings and Inbox.**
+  - Settings opens on a forest-enamel account card. Its rows carry system-style tinted icon tiles (`SettingsLabel`) that scale with Dynamic Type, and VoiceOver reads only the titles.
+  - Inbox opens on an enamel summary of Sentinel's findings.
+- **Sheets and forms.**
+  - Every sheet uses `orbitalSheet()`: a visible grabber and a 30-point corner radius.
+  - The transaction form sits on the workspace light, and its decimal pad gets a Done key.
+  - An amount turning invalid shows inline and gives a warning haptic.
+- **Charts.** To scrub, touch and hold, then slide. A vertical swipe always scrolls the page, a tap selects one day, each day ticks a selection haptic, and crossing zero warns. VoiceOver uses the Audio Graph.
+
 ## Depth
 
 `apps/web/app/depth.css` layers light and material over the tokens; iOS mirrors it in `Shared/Orbital.swift`.

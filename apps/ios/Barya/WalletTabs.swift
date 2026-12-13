@@ -78,9 +78,9 @@ struct WalletTabs: View {
                 }
                 return queued
             }
-            .presentationDragIndicator(.visible)
+            .orbitalSheet()
         }
-        .sheet(isPresented: $showQueue) { QueueView(store: store).presentationDragIndicator(.visible) }
+        .sheet(isPresented: $showQueue) { QueueView(store: store).orbitalSheet() }
         .sensoryFeedback(.success, trigger: feedback)
         .sensoryFeedback(.selection, trigger: selection)
         .onChange(of: phase, initial: true) { openSharedStatement() }
@@ -164,12 +164,16 @@ struct SettingsView: View {
     var body: some View {
         List {
             Section {
-                Pane(spacing: 8) {
-                    Label("Account", systemImage: "person.crop.circle")
-                        .font(.title3.weight(.semibold))
-                        .accessibilityAddTraits(.isHeader)
-                    Text(store.demo ? "Local demo" : store.session?.user.email ?? "Barya user")
-                        .foregroundStyle(BaryaTokens.muted)
+                EnamelPane(style: .forest, spacing: 8) {
+                    HStack(spacing: 14) {
+                        Image("Orbit").resizable().scaledToFit().frame(width: 40, height: 40).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Account").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                            Text(store.demo ? "Local demo" : store.session?.user.email ?? "Barya user")
+                                .foregroundStyle(BaryaTokens.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                 }
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
@@ -179,19 +183,27 @@ struct SettingsView: View {
                     Button("Sign in again") { showReauth = true }
                 }
                 if !store.demo {
-                    NavigationLink { SecurityView(store: store) } label: { Label("Security", systemImage: "lock.shield") }
+                    NavigationLink { SecurityView(store: store) } label: {
+                        SettingsLabel("Security", symbol: "lock.shield.fill", tint: BaryaTokens.forest)
+                    }
                 }
-                Button("Sign out on this device", role: .destructive) { showSignOut = true }
-                    .disabled(store.syncing || store.authenticating)
+                Button(role: .destructive) { showSignOut = true } label: {
+                    SettingsLabel("Sign out on this device", symbol: "rectangle.portrait.and.arrow.right", tint: BaryaTokens.negative)
+                }
+                .disabled(store.syncing || store.authenticating)
             }
             Section("Privacy") {
-                Toggle("Lock wallet after leaving Barya", isOn: Binding(get: { deviceLockEnabled }, set: { updateLock($0) }))
+                Toggle(isOn: Binding(get: { deviceLockEnabled }, set: { updateLock($0) })) {
+                    SettingsLabel("Lock wallet after leaving Barya", symbol: "faceid", tint: BaryaTokens.positive)
+                }
                 Text("Barya uses Face ID, Touch ID or your device passcode to unlock. Cached records are encrypted on this device.")
                     .foregroundStyle(BaryaTokens.muted)
                     .font(.subheadline)
             }
             Section {
-                Toggle("Hide amounts on the Lock Screen", isOn: $hideAmounts)
+                Toggle(isOn: $hideAmounts) {
+                    SettingsLabel("Hide amounts on the Lock Screen", symbol: "eye.slash.fill", tint: BaryaTokens.hypothetical)
+                }
                     .accessibilityIdentifier("hide-amounts")
                 LockScreenPreview(hideAmounts: hideAmounts)
                     .listRowInsets(EdgeInsets())
@@ -201,6 +213,7 @@ struct SettingsView: View {
                 Text(hideAmounts
                      ? "Work sessions show time and progress only. Widgets show dates without amounts, and Barya stops saving amounts for them."
                      : "Work sessions show time, progress and estimated gross. Widgets show estimated amounts from the last sync.")
+                    .foregroundStyle(BaryaTokens.muted)
             }
             Section("Synchronization") {
                 SyncStatus(store: store, action: showQueue)
@@ -226,7 +239,7 @@ struct SettingsView: View {
                 .onChange(of: store.connection) { _, status in
                     if status != .expired { showReauth = false }
                 }
-                .presentationDragIndicator(.visible)
+                .orbitalSheet()
         }
     }
 
