@@ -27,7 +27,11 @@ self.addEventListener("message", (event) => {
     const cache = await caches.open(name);
     await Promise.allSettled([shell, ...event.data.assets.slice(0, 50).filter((asset) => {
       try { return isAsset(new URL(asset)); } catch { return false; }
-    })].map(async (path) => save(cache, path, await fetch(path, { cache: "no-store" }))));
+    })].map(async (path) => {
+      const immutable = path !== shell && new URL(path).pathname.startsWith("/_next/static/");
+      if (immutable && await cache.match(path)) return;
+      await save(cache, path, await fetch(path, { cache: immutable ? "force-cache" : "no-store" }));
+    }));
     const keys = await cache.keys();
     const assets = keys.filter((key) => isAsset(new URL(key.url)));
     for (const key of assets.slice(0, Math.max(0, assets.length - 80))) await cache.delete(key);

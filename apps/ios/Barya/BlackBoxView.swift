@@ -80,6 +80,7 @@ struct BlackBoxView: View {
                 if latest == 0 {
                     ContentUnavailableView("Add an account to begin recording wallet history", systemImage: "wallet.bifold")
                 } else {
+                    Button("Explore history in Replay", systemImage: "backward.end") { mode = .replay }
                     controls
                     if !online || !store.local.queue.isEmpty {
                         Text("Showing recorded revisions. Pending changes appear after sync.").font(.footnote)

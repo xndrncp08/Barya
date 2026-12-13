@@ -198,6 +198,7 @@ test("two-step verification guards sign-in and its own removal", async ({ page }
   await expect(page.getByText(/That code didn't work/)).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Enter your verification code" })).toBeVisible();
+  expect((await page.request.get("/api/wallet")).status()).not.toBe(200);
   await page.getByLabel("Verification code", { exact: true }).fill(await totp(key));
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Set up your wallet" })).toBeVisible();

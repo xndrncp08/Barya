@@ -210,7 +210,7 @@ private struct AccountCarousel: View {
                         .buttonStyle(.plain)
                         .zoomSource(account.id, in: namespace)
                         .containerRelativeFrame(.horizontal, count: wide ? 1 : 6, span: wide ? 1 : 5, spacing: 14)
-                        .scrollTransition(.interactive) { card, phase in
+                        .scrollTransition(.interactive) { [reduceMotion] card, phase in
                             card.rotation3DEffect(.degrees(reduceMotion ? 0 : phase.value * -12), axis: (x: 0, y: 1, z: 0), perspective: 0.55)
                                 .scaleEffect(reduceMotion || phase.isIdentity ? 1 : 0.95)
                         }
@@ -219,6 +219,7 @@ private struct AccountCarousel: View {
             .scrollTargetLayout()
             .padding(.vertical, 14)
         }
+        .accessibilityIdentifier("account-carousel")
         .scrollTargetBehavior(.viewAligned)
         .scrollIndicators(.hidden)
         .contentMargins(.horizontal, 20, for: .scrollContent)

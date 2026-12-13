@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useInView } from "motion/react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 
@@ -11,6 +12,7 @@ import * as THREE from "three";
  */
 export default function OrbitScene({ anchor }: { anchor: string }) {
   const host = useRef<HTMLDivElement>(null);
+  const inView = useInView(host);
   const [focus, setFocus] = useState<[number, number]>([0.3, 0.32]);
   const [ready] = useState(() => {
     const gl = document.createElement("canvas").getContext("webgl2");
@@ -34,7 +36,7 @@ export default function OrbitScene({ anchor }: { anchor: string }) {
   return <div ref={host} className="orbit-scene" aria-hidden="true">
     {ready && <Canvas camera={{ position: [0, 0, 10], fov: 45 }} dpr={[1, 1.25]} frameloop="demand"
       gl={{ antialias: false, alpha: true, powerPreference: "low-power" }}>
-      <Field focus={focus} />
+      <Field focus={focus} inView={inView} />
     </Canvas>}
   </div>;
 }
@@ -86,10 +88,11 @@ function starGeometry() {
   return geometry;
 }
 
-function Field({ focus }: { focus: [number, number] }) {
+function Field({ focus, inView }: { focus: [number, number]; inView: boolean }) {
   const { viewport, pointer, invalidate } = useThree();
   // A short entrance, then only pointer activity wakes the field.
   useEffect(() => {
+    if (!inView) return;
     let remaining = 60;
     let timer = 0;
     const frame = () => {
@@ -102,10 +105,15 @@ function Field({ focus }: { focus: [number, number] }) {
       remaining = Math.max(remaining, 12);
       if (!timer) frame();
     };
+    const visibility = () => {
+      if (document.hidden) { clearTimeout(timer); timer = 0; }
+      else if (remaining > 0) frame();
+    };
     frame();
+    document.addEventListener("visibilitychange", visibility);
     window.addEventListener("pointermove", wake, { passive: true });
-    return () => { clearTimeout(timer); window.removeEventListener("pointermove", wake); };
-  }, [invalidate]);
+    return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", visibility); window.removeEventListener("pointermove", wake); };
+  }, [invalidate,inView]);
   const rig = useRef<THREE.Group>(null);
   const spinners = useRef<(THREE.Group | null)[]>([]);
   const core = useRef<THREE.Sprite>(null);

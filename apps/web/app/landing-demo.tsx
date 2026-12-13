@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useInView, useReducedMotion } from "motion/react";
 import { Pause, Play } from "lucide-react";
 import { dateLabel, money } from "@/lib/money";
 import { addDays } from "@/lib/intelligence";
@@ -71,17 +72,26 @@ export function ShiftDemo() {
   const [removed, setRemoved] = useState(false);
   const [playing, setPlaying] = useState(true);
   const [index, setIndex] = useState(0);
+  const host = useRef<HTMLDivElement>(null);
+  const visible = useInView(host);
+  const reduce = useReducedMotion();
   useEffect(() => {
-    if (!playing || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const timer = window.setInterval(() => setRemoved((value) => !value), 3200);
-    return () => window.clearInterval(timer);
-  }, [playing]);
+    if (!playing || reduce || !visible) return;
+    let timer: number | undefined;
+    const sync = () => {
+      window.clearInterval(timer);
+      if (!document.hidden) timer = window.setInterval(() => setRemoved(value => !value), 3200);
+    };
+    sync();
+    document.addEventListener("visibilitychange",sync);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange",sync); };
+  }, [playing,reduce,visible]);
   const hours = week.reduce((total, [day, from, to]) => total + (removed && day === "Sat" ? 0 : to - from), 0) * 2;
   const gross = rate * BigInt(Math.round(hours * 100)) / 100n;
   const deductions = gross * 1_620n / 10_000n;
   const net = gross - deductions;
   const values = sampleDays.map((_, i) => 182_440n - BigInt(i) * 1_100n + (i >= 6 ? net : 0n) - (i >= 10 ? 124_000n : 0n));
-  return <div className="shift-demo">
+  return <div ref={host} className="shift-demo">
     <div className="demo-stage">
       <InstrumentLabel>1 · Shift</InstrumentLabel>
       <svg viewBox="0 0 280 120" role="img" aria-label={removed ? "Saturday's shift removed; five shifts remain this week." : "Six shifts this week, including Saturday."}>

@@ -20,6 +20,27 @@ struct FutureWorkspace: View {
     enum Mode: String, CaseIterable, Identifiable {
         case forecast = "Forecast", replay = "Replay", pulse = "Pulse", flightPlan = "Flight Plan", blackBox = "Black Box", gravity = "Gravity", goals = "Goals", history = "History", multiverse = "Multiverse", decisions = "Decisions"
         var id: Self { self }
+        var icon: String {
+            switch self {
+            case .forecast: "chart.line.uptrend.xyaxis"
+            case .replay: "backward.end"
+            case .pulse: "waveform.path.ecg"
+            case .flightPlan: "point.topleft.down.to.point.bottomright.curvepath"
+            case .blackBox: "record.circle"
+            case .gravity: "circle.hexagongrid"
+            case .goals: "target"
+            case .history: "clock.arrow.circlepath"
+            case .multiverse: "arrow.triangle.branch"
+            case .decisions: "flask"
+            }
+        }
+    }
+
+    private func destinations(_ items: [Mode]) -> some View {
+        ForEach(items) { item in
+            Button(item.rawValue, systemImage: item.icon) { mode = item }
+                .accessibilityAddTraits(item == mode ? .isSelected : [])
+        }
     }
 
     var body: some View {
@@ -28,7 +49,7 @@ struct FutureWorkspace: View {
                 WalletUnavailable(store: store)
             } else {
                 switch mode {
-                case .forecast: FutureView(store: store)
+                case .forecast: FutureView(store: store, open: { mode = $0 })
                 case .replay: ReplayView(store: store).id(store.session?.user.id)
                 case .pulse: PulseView(store: store, mode: $mode, trace: $trace, flightID: $flightID, revision: $pulseRevision, openInbox: openInbox)
                 case .flightPlan: FlightPlanView(store: store, mode: $mode, go: go, openInbox: openInbox, selected: $flightID)
@@ -64,21 +85,35 @@ struct FutureWorkspace: View {
         .navigationTitle("Future")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top, spacing: 0) {
-            ScrollViewReader { reader in
+            HStack(spacing: 2) {
+                let primary: [Mode] = [.forecast, .goals, .pulse]
+                let visible = primary.contains(mode) ? primary : [.forecast, mode]
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) {
-                        ForEach(Mode.allCases) { item in
-                            Button(item.rawValue) { mode = item }
-                                .font(.subheadline.weight(item == mode ? .semibold : .regular))
-                                .padding(.horizontal, 10).frame(minHeight: 44)
-                                .background(.thinMaterial.opacity(item == mode ? 1 : 0), in: Capsule())
-                                .accessibilityAddTraits(item == mode ? .isSelected : [])
-                                .id(item)
+                    HStack(spacing: 2) {
+                        ForEach(visible) { item in
+                            Button { mode = item } label: {
+                                Text(item.rawValue)
+                                    .font(.subheadline.weight(item == mode ? .semibold : .regular))
+                                    .padding(.horizontal, 9).frame(minHeight: 44)
+                                    .background(.thinMaterial.opacity(item == mode ? 1 : 0), in: Capsule())
+                                    .contentShape(Capsule())
+                            }
+                            .accessibilityAddTraits(item == mode ? .isSelected : [])
                         }
-                    }.padding(.horizontal, 12)
+                    }
                 }
-                .onChange(of: mode, initial: true) { reader.scrollTo(mode, anchor: .center) }
+                .scrollBounceBehavior(.basedOnSize)
+                Spacer(minLength: 0)
+                Menu {
+                    Section("Plan") { destinations([.forecast, .goals, .flightPlan]) }
+                    Section("Understand") { destinations([.pulse, .gravity, .blackBox]) }
+                    Section("Look back") { destinations([.replay, .history]) }
+                    Section("Compare") { destinations([.multiverse, .decisions]) }
+                } label: {
+                    Label("Tools", systemImage: "square.grid.2x2").font(.subheadline).frame(minHeight: 44)
+                }.accessibilityLabel("All tools")
             }
+            .padding(.horizontal, 12)
             .background(.bar)
             .sensoryFeedback(.selection, trigger: mode)
         }

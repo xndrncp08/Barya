@@ -182,7 +182,7 @@ private struct Scrubbing: ViewModifier {
             content.chartOverlay { proxy in
                 GeometryReader { geometry in
                     Rectangle().fill(.clear).contentShape(Rectangle())
-                        .gesture(LongPressGesture(minimumDuration: 0.2)
+                        .simultaneousGesture(LongPressGesture(minimumDuration: 0.2)
                             .sequenced(before: DragGesture(minimumDistance: 0))
                             .onChanged { value in
                                 if case .second(true, let drag?) = value { select(drag.location, proxy, geometry, selection) }

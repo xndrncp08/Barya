@@ -30,6 +30,11 @@ export function Replay({owner,version,offline,cached,pending}:Props) {
     // Revisiting a range must refresh the single saved page, even after a quick round trip.
     queryKey:["replay", owner, version, request, today], enabled:!offline, gcTime:0, staleTime:60000,
     queryFn: async ({signal}) => {
+      if (!request.toVersion && !request.throughDate && cached?.walletVersion === version &&
+          cached.frames.at(-1)?.event.version === version && cached.generatedAt.startsWith(today)) {
+        const age = Date.now() - Date.parse(cached.generatedAt);
+        if (age >= 0 && age < 60_000) return cached;
+      }
       const page = await api<ReplayPage>("replay",{owner,signal,body:request});
       if (page.frames.length && !signal.aborted) await updateRecord(owner,r =>
         r.wallet?.version===page.walletVersion ? {...r,playback:page} : r);
@@ -116,7 +121,7 @@ function Player({frames}:{frames:Frame[]}) {
             {channels[key]}<motion.b key={values[key]} initial={reduce?false:{opacity:.6,y:3}} animate={{opacity:1,y:0}} transition={settle}>{label(values[key])}</motion.b>
           </button>)}</div>
         <div className="rp-reading">
-          <span>{channels[channel]} · {channel==="goals"?"virtual estimate":channel==="forecast"?"estimate":"posted"} · CAD</span>
+          <span>{channels[channel]} · {channel==="goals"?"reconstructed virtual estimate":channel==="forecast"?"reconstructed estimate":"posted"} · CAD</span>
           {value ? <Figure currency="CAD" value={cents(value)} size="xl"/> : <strong>Unavailable</strong>}
         </div>
         <div className="rp-track">
@@ -157,11 +162,11 @@ function Player({frames}:{frames:Frame[]}) {
       </article>
       <article>
         <small>30-day check · {dateLabel(current.targetDate)}</small>
-        <h3>Expected {label(current.expected)}</h3>
+        <h3>Reconstructed estimate · {label(current.expected)}</h3>
         <p>{current.actual && current.expected
           ? "Recorded "+label(current.actual)+" · Difference "+money(cents(current.actual)-cents(current.expected),"CAD")
           : "Outcome unavailable. Requires a closed day and a later cash posting by that cutoff."}</p>
-        <small>Only CAD cash recorded by the end of that UTC day counts. Missing imports can affect the result.</small>
+        <small>This estimate uses current rules on records known then. Only CAD cash recorded by the end of that UTC day counts. Missing imports can affect the result.</small>
       </article>
       <details><summary>Gravity · dependencies</summary>
         {current.nodes.map(n=><p key={n.id}><b>{n.id} · {n.id==="Shifts"?n.value:label(n.value)}</b>{n.inputs.length>0 && " ← "+n.inputs.join(", ")}<br/>{n.detail}</p>)}

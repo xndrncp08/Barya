@@ -1,5 +1,15 @@
 # Barya build state
 
+## Liftoff integration (2026-12-12)
+
+Merged Replay through `d5411bc` and the editorial web and native layouts through `8d77db3` on `integration/liftoff`. Hosted fixes through `bd7c5ef` are ancestors. Future keeps Forecast, Goals and Pulse visible at entry. All tools groups the ten destinations by task and preserves deep links. Forecast links to milestones, dependencies and change explanations. Black Box links to Replay. Reconstructed estimates use today's engines on then-known records.
+
+The web session store distinguishes a pending authenticator challenge from signed-out and active sessions. Reload rechecks the API, and a challenge has no offline wallet owner. Dialog focus returns on Escape. Cache reuse is keyed by owner, revision and calculation inputs. Only immutable build assets bypass repeat shell downloads. Both clients suspend decorative motion, with an eight-second limit for native ambient timelines.
+
+On the seeded local wallet, Chromium at 1280 × 900 visited Flight Plan, Gravity, Pulse and Replay three times without a revision change. The four calculation endpoints received 10 requests before and 4 after. Main-thread task time was 653 ms and 598 ms in single runs under variable load. The normal active iOS polling interval is four seconds, retaining two seconds for active work and queued writes.
+
+Verified the eight migration texts against staging. No new SQL or dependency. Local RLS, Go race, Supabase auth and MFA, 36 web unit tests, 32 Chromium workflows, focused WebKit and 76 Swift tests passed. See the [staging record](STAGING.md) for release evidence.
+
 ## Replay (2026-12-12, local)
 
 Future → Replay (`/workspace#replay`, `barya://future/replay`) plays eight revisions at a time with a scrubber, step controls, 0.5×–4× speeds and UTC date navigation. Inspect posted CAD cash, trailing income and spending, card debt and day 90 goal and cash estimates. Jump to the largest absolute forecast impact on the page. Historical Black Box explanations, Gravity dependencies, Pulse readings and Flight Plan milestones use the selected version. The last nonempty page is available offline.

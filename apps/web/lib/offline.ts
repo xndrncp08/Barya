@@ -8,7 +8,7 @@ export type Pending = {
 };
 
 type Record = { id: string; wallet?: Wallet; goalForecast?: MultiverseResult; flightPlan?: FlightPlan; recording?: Recording; pulse?: PulseReport; playback?: ReplayPage; queue: Pending[] };
-type SessionState = { slot: "active"; user?: User };
+type SessionState = { slot: "active"; user?: User; challenge?: true };
 const db = new Dexie("barya-wallet") as Dexie & {
   workspaces: EntityTable<Record, "id">;
   sessions: EntityTable<SessionState, "slot">;
@@ -16,7 +16,10 @@ const db = new Dexie("barya-wallet") as Dexie & {
 db.version(1).stores({ workspaces: "&id", sessions: "&slot" });
 
 export async function getSession() { return db.sessions.get("active"); }
-export async function setSession(user?: User) { await db.sessions.put({ slot: "active", user }); }
+export async function setSession(user?: User) {
+  // A challenge replaces the sign-out marker so reload can recheck /me. It never authorizes offline access.
+  await db.sessions.put(user?.mfa === "required" ? { slot: "active", challenge: true } : { slot: "active", user });
+}
 
 export async function getRecord(id: string): Promise<Record> {
   return await db.workspaces.get(id) ?? { id, queue: [] };

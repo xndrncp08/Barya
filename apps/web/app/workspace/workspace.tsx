@@ -16,7 +16,6 @@ import { enqueue, getRecord, getSession, replay, resolveQueue, setSession, synch
 import { OrbitMark, Wordmark } from "../ui/orbit";
 import { Skeleton, StatusIndicator, Tabs, type SyncState } from "../ui/controls";
 import { AddForm, Dialog } from "./forms";
-import { Reconciliation } from "./reconciliation";
 import { Work } from "./work";
 import { Paycheques } from "./paycheques";
 import { ForecastView } from "./future";
@@ -24,11 +23,12 @@ import { Today } from "./today";
 import { InboxView, attention } from "./inbox";
 import { EntryInspector, Money } from "./money";
 import { SignIn } from "./signin";
-import { Security } from "./security";
 import { recordForecast, useForegroundAutopilot, useInbox } from "./queries";
 
 // Larger instruments load when first opened, keeping Today's bundle small.
 const loading = () => <Skeleton lines={4} label="Loading view" />;
+const Reconciliation = dynamic(() => import("./reconciliation").then(module => module.Reconciliation), { loading });
+const Security = dynamic(() => import("./security").then(module => module.Security), { loading });
 const Chronos = dynamic(() => import("./chronos").then((module) => module.Chronos), { loading });
 const Multiverse = dynamic(() => import("./multiverse").then((module) => module.Multiverse), { loading });
 const DecisionLab = dynamic(() => import("./decisions").then((module) => module.DecisionLab), { loading });
@@ -72,7 +72,14 @@ function pendingLabel(mutation: Mutation) {
   if (mutation.statement) return `Pay statement for ${dateLabel(mutation.statement.payDate)}`;
   return mutation.goal?.name ?? mutation.description ?? mutation.name ?? planChanges[mutation.kind] ?? "Change";
 }
-type Modal = "account" | "expense" | "command" | Entry | { account: Account };
+const toolGroups = [
+  ["Plan", ["future","goals","flight-plan"]],
+  ["Understand", ["pulse","gravity","black-box"]],
+  ["Look back", ["replay","chronos"]],
+  ["Compare", ["multiverse","decisions"]],
+] as const;
+
+type Modal = "tools" | "account" | "expense" | "command" | Entry | { account: Account };
 
 export function Workspace({ sampleAvailable }: { sampleAvailable: boolean }) {
   useEffect(() => {
@@ -98,11 +105,11 @@ function SessionGate({ sampleAvailable }: { sampleAvailable: boolean }) {
     staleTime: Infinity,
     queryFn: async ({ signal }) => {
       const local = await getSession().catch(() => undefined);
-      if (local && !local.user) return null;
+      if (local && !local.user && !local.challenge) return null;
       try {
         const user = await api<User>("me", { signal });
         // A session that still owes its authenticator code does not open the offline wallet.
-        if (user.mfa !== "required") await setSession(user).catch(() => undefined);
+        await setSession(user).catch(() => undefined);
         return user;
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) return null;
@@ -114,9 +121,9 @@ function SessionGate({ sampleAvailable }: { sampleAvailable: boolean }) {
   useEffect(() => {
     const subscription = liveQuery(getSession).subscribe({
       next(saved) {
-        if (saved && client.getQueryData<User | null>(sessionKey)?.id !== saved.user?.id) {
-          if (!saved.user || client.getQueryData(sessionKey)) client.setQueryData(sessionKey, null);
-        }
+        const current = client.getQueryData<User | null>(sessionKey);
+        if (saved?.challenge && current?.mfa === "required") return;
+        if (saved && current && current.id !== saved.user?.id) client.setQueryData(sessionKey, null);
       },
       error() { /* A blocked storage permission is surfaced when a wallet is opened. */ },
     });
@@ -124,7 +131,6 @@ function SessionGate({ sampleAvailable }: { sampleAvailable: boolean }) {
   }, [client]);
 
   async function signedIn(user: User) {
-    if (user.mfa === "required") { client.setQueryData(sessionKey, user); return; }
     await setSession(user);
     setLogoutNotice("");
     setExpired(false);
@@ -277,7 +283,8 @@ function Desk({ user, signOut, signInAgain, signedOutWith }: { user: User; signO
   const compareVersion = wallet && seen !== undefined && seen < wallet.version ? seen : undefined;
   const forecast = useQuery({
     queryKey: ["forecast", user.id, currency, forecastDays, day, wallet?.version, compareVersion],
-    enabled: !!wallet && !offline,
+    enabled: !!wallet && !offline && ["overview","future","work","decisions"].includes(destination),
+    staleTime: 60_000,
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) => {
       if (storedVersion(seenKey) === undefined && seen !== undefined) rememberVersion(seenKey, seen);
@@ -305,6 +312,9 @@ function Desk({ user, signOut, signInAgain, signedOutWith }: { user: User; signO
   const selection = typeof modal === "object" ? modal : undefined;
   const reconciliation = selection && "account" in selection ? selection.account : undefined;
   const detail = selection && "accountId" in selection ? selection : undefined;
+  const primary = ["future","goals","pulse"];
+  const tabs = page !== "future" ? views[page] : views.future.filter(({key}) =>
+    primary.includes(destination) ? primary.includes(key) : key === "future" || key === destination);
   const active = navigation.find(({ key }) => key === page)!;
   const pageIndex = navigation.indexOf(active);
   const syncState: SyncState = authExpired ? "expired" : offline ? "offline" : sync.isError ? "interrupted" : connected ? "connected" : "connecting";
@@ -359,8 +369,9 @@ function Desk({ user, signOut, signInAgain, signedOutWith }: { user: User; signO
         </div>
         <div className="topbar-sub">
           <Tabs label={`${active.label} views`} current={destination} onSelect={(key) => go(key as Destination)}
-            items={views[page].map(({ key, label }) => ({ key, label, href: href(key), ...(key === "inbox" && inboxCount !== undefined ? { count: inboxCount } : {}) }))} />
+            items={tabs.map(({ key, label }) => ({ key, label, href: href(key), ...(key === "inbox" && inboxCount !== undefined ? { count: inboxCount } : {}) }))} />
 
+          {page === "future" && <button className="text-button tool-trigger" aria-haspopup="dialog" onClick={()=>setModal("tools")}>All tools <Plus size={15} aria-hidden="true"/></button>}
         </div>
       </header>
 
@@ -428,6 +439,16 @@ function Desk({ user, signOut, signInAgain, signedOutWith }: { user: User; signO
 
     {(modal === "account" || modal === "expense") && <Dialog title={modal === "account" ? "Add account" : "New transaction"} close={() => setModal(undefined)}>
       <AddForm accounts={accounts} initialKind={modal} submit={submit} />
+    </Dialog>}
+    {modal === "tools" && <Dialog title="Future tools" close={()=>setModal(undefined)}>
+      <div className="future-tools">{toolGroups.map(([title,keys])=><section key={title}>
+        <h3 className="inst">{title}</h3>
+        {keys.map(key=>{
+          const {label,icon:Icon}=views.future.find(v=>v.key===key)!;
+          return <a key={key} href={href(key)} aria-current={key===destination?"page":undefined}
+            onClick={event=>{event.preventDefault();go(key);}}><Icon size={17} aria-hidden="true"/>{label}</a>;
+        })}
+      </section>)}</div>
     </Dialog>}
     {modal === "command" && <Dialog title="Find in Barya" close={() => setModal(undefined)} className="palette">
       <CommandPalette filter={commandFilter} setFilter={setCommandFilter} hasWallet={!!wallet} accounts={accounts.length > 0}

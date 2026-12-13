@@ -73,7 +73,7 @@ struct BaryaApp: App {
                         await store.start()
                         await store.sync()
                         if store.connection == .current {
-                            live.reschedule(with: store.local.effectiveShifts)
+                            if live.session?.shiftId != nil { live.reschedule(with: store.local.effectiveShifts) }
                             let key = WidgetKey(version: store.wallet?.version, day: ledgerDay(.now), hidden: LiveStore.hideAmounts)
                             if key != widgetKey {
                                 widgetKey = key
@@ -84,10 +84,10 @@ struct BaryaApp: App {
                         if !calendarChecked, store.connection == .current {
                             calendarChecked = true
                             CalendarSync.refresh(store: store)
-                            await store.sync()
+                            if !store.local.queue.isEmpty { await store.sync() }
                         }
                     }
-                    do { try await Task.sleep(for: .seconds(2)) }
+                    do { try await Task.sleep(for: .seconds(live.session == nil && store.local.queue.isEmpty ? 4 : 2)) }
                     catch { return }
                 }
             }

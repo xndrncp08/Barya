@@ -108,3 +108,23 @@ test("sign-in unloads the particle field for small screens and Reduce Motion", a
   await expect(scene).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test("Future keeps tools reachable by keyboard on a narrow screen", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openSample(page);
+  await page.keyboard.press("4");
+  const trigger = page.getByRole("button", { name: "All tools" });
+  await trigger.press("Enter");
+  const tools = page.getByRole("dialog", { name: "Future tools" });
+  await expect(tools.getByRole("link")).toHaveCount(10);
+  expect(await axe(page)).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await trigger.press("Enter");
+  await tools.getByRole("link", { name: "Replay" }).press("Enter");
+  await expect(tools).toHaveCount(0);
+  await expect(page).toHaveURL(/#replay$/);
+  await expect(page.getByRole("region", { name: "Replay" })).toContainText("Reconstructed estimate");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});

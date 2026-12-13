@@ -207,6 +207,36 @@ extension View {
 }
 
 
+/// Let decorative motion settle, without stopping functional timers such as Replay.
+private struct AmbientTimeline<Content: View>: View {
+    let fps: Double
+    @ViewBuilder let content: (Date) -> Content
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var running = false
+    @State private var visible = true
+
+    var body: some View {
+        let active = visible && phase == .active && !reduceMotion
+        let frames = TimelineView(.animation(minimumInterval: 1 / fps, paused: !active || !running)) {
+            content($0.date)
+        }
+        .task(id: active) {
+            running = active
+            guard active else { return }
+            do { try await Task.sleep(for: .seconds(8)) } catch { return }
+            running = false
+        }
+        .onDisappear { running = false }
+
+        if #available(iOS 18.0, *) {
+            frames.onScrollVisibilityChange(threshold: 0.01) { visible = $0 }
+        } else {
+            frames
+        }
+    }
+}
+
 /// Ambient lighting behind scrolling content, in the workspace's own light. On iOS 18 it is a mesh gradient whose
 /// control points drift slowly; Reduce Motion holds it still. `tint` overrides the workspace light.
 struct OrbitalCanvas: View {
@@ -223,8 +253,8 @@ struct OrbitalCanvas: View {
             BaryaTokens.canvas
             if #available(iOS 18.0, *) {
                 // The drift runs on 40–60 second periods, so 15 frames a second is indistinguishable and cheaper.
-                TimelineView(.animation(minimumInterval: 1.0 / 15, paused: reduceMotion)) { timeline in
-                    let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
+                AmbientTimeline(fps: 15) { date in
+                    let t = reduceMotion ? 0 : date.timeIntervalSinceReferenceDate
                     MeshGradient(width: 3, height: 3, points: Self.points(at: t), colors: [
                         .clear, primary.opacity(0.16 * strength), primary.opacity(0.32 * strength),
                         .clear, .clear, secondary.opacity(0.1 * strength),
@@ -280,12 +310,12 @@ struct OrbitalField: View {
                     .frame(width: horizon.width, height: horizon.height).position(x: horizon.midX, y: horizon.midY)
                     .shadow(color: BaryaTokens.accent.opacity(0.7), radius: 8)
             }
-            TimelineView(.animation(minimumInterval: 1.0 / 24, paused: reduceMotion)) { timeline in
+            AmbientTimeline(fps: 24) { date in
                 Canvas { context, size in
                     let orbit = CGRect(x: size.width * 0.28, y: size.height * 0.06, width: size.width * 0.86, height: size.height * 0.5)
                     context.stroke(Path(ellipseIn: orbit), with: .color(.white.opacity(0.2)), lineWidth: 1)
                     guard !reduceMotion else { return }
-                    let angle = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 28) / 28 * 2 * .pi
+                    let angle = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 28) / 28 * 2 * .pi
                     let point = CGPoint(x: orbit.midX + cos(angle) * orbit.width / 2, y: orbit.midY + sin(angle) * orbit.height / 2)
                     // The satellite fades out over the left side, where the hero's text sits.
                     let clear = min(1, max(0, (point.x / size.width - 0.58) / 0.14))
@@ -434,7 +464,7 @@ private struct ScrollReveal: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        content.scrollTransition(.animated(.spring(duration: 0.5, bounce: 0))) { view, phase in
+        content.scrollTransition(.animated(.spring(duration: 0.5, bounce: 0))) { [reduceMotion] view, phase in
             view.scaleEffect(reduceMotion || phase.isIdentity ? 1 : 0.975, anchor: .top)
                 .offset(y: reduceMotion || phase.value <= 0 ? 0 : 16)
         }
@@ -497,8 +527,8 @@ struct OrbitRings: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: reduceMotion)) { timeline in
-            let time = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
+        AmbientTimeline(fps: 24) { date in
+            let time = reduceMotion ? 0 : date.timeIntervalSinceReferenceDate
             Canvas { context, size in
                 let center = CGPoint(x: size.width * 0.72, y: size.height * 0.4)
                 context.blendMode = .plusLighter

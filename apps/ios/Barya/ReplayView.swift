@@ -45,8 +45,8 @@ private enum Channel: String, CaseIterable {
     }
     var basis: String {
         switch self {
-        case .goals: "virtual estimate"
-        case .forecast: "estimate"
+        case .goals: "reconstructed virtual estimate"
+        case .forecast: "reconstructed estimate"
         default: "posted"
         }
     }
@@ -331,13 +331,13 @@ private struct ReplayPlayer: View {
             }
             Divider()
             Text("30-day check · " + current.targetDate).font(.caption.monospaced())
-            Text("Expected " + display(current.expected)).font(.headline)
+            Text("Reconstructed estimate · " + display(current.expected)).font(.headline)
             if let difference = current.difference {
                 Text("Recorded " + display(current.actual) + " · Difference " + difference)
             } else {
                 Text("Outcome unavailable. Requires a closed day and a later cash posting by that cutoff.")
             }
-            Text("Only CAD cash recorded by the end of that UTC day counts. Missing imports can affect the result.").font(.footnote)
+            Text("This estimate uses current rules on records known then. Only CAD cash recorded by the end of that UTC day counts. Missing imports can affect the result.").font(.footnote)
             DisclosureGroup("Gravity · dependencies") {
                 ForEach(current.nodes) { node in
                     Text(node.id + " · " + node.label(.CAD) + (node.inputs.isEmpty ? "" : " ← " + node.inputs.joined(separator: ", ")) + "\n" + node.detail)

@@ -57,6 +57,11 @@ export function ForecastView({ owner, forecast, wallet, currency, loading, offli
 
     {shortfall && <p className="notice notice-negative" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden="true" /> Cash is projected to fall below zero on {dateLabel(shortfall)}.</p>}
 
+    {currency === "CAD" && <nav className="forecast-tools" aria-label="Explore this forecast">
+      <a href="#flight-plan">{shortfall ? "Review shortfall" : "See milestones"} in Flight Plan</a>
+      <a href="#gravity">Trace cash in Gravity</a>
+      {forecast.comparison && <a href="#black-box">Explain changes in Black Box</a>}
+    </nav>}
     <FlightDeck forecast={forecast} wallet={wallet} horizon={horizon} deck={deck} />
 
     {forecast.comparison && <ChangeLog forecast={forecast} acknowledge={acknowledge} />}

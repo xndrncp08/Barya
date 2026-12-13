@@ -35,6 +35,7 @@ export function Gravity({ wallet, currency, owner, offline, pending, initial }: 
   const body = { currency, anchorDate: today, days, scenarioIds: scenario ? [scenario.id] : [], draft };
   const result = useQuery({
     queryKey: ["gravity", owner, wallet.version, body],
+    staleTime: 60_000,
     enabled: !offline && !pending,
     queryFn: ({ signal }) => api<MultiverseResult>("multiverse/evaluate", { owner, body, signal }),
   });
