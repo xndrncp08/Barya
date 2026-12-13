@@ -39,7 +39,7 @@ npx playwright install chromium
 scripts/with-local-wallet.sh npm run test:e2e
 ```
 
-The native UI tests share the synthetic API through the cross-device runner. A simulator keeps its encrypted cache per server origin, so use a new `BARYA_LOCAL_PORT` (or uninstall the app) after starting a fresh database:
+The native UI tests share the synthetic API through the cross-device runner. It removes Barya from the simulator first, so no encrypted cache or ended Live Activity carries over:
 
 ```sh
 BARYA_LOCAL_PORT=8870 scripts/with-local-wallet.sh scripts/verify-cross-device.sh <simulator-uuid>

@@ -20,7 +20,7 @@ Both clients use the same Go API and contract. Every financial result is calcula
 | Gravity | Future map and list, zoom, directed paths, scenario and decision comparisons | Same, with native feedback | Go branch fixture, Playwright, Swift path and simulator UI tests |
 | Today brief: available before payday, next pay, bills | Yes | Yes | Web unit and Playwright; Swift unit and UI |
 | Cost in time | Yes | Yes | Web unit; Swift unit |
-| Chronos timeline (history plus projection, zoom, scrub) | Yes | History and future views | Playwright; Swift UI |
+| Chronos timeline (history plus projection, zoom, scrub) | Yes | History and future views. Tap or hold and slide to select a day; a swipe scrolls the page | Playwright; Swift UI (swipe, tap, hold and slide) |
 | Multiverse saved scenarios | Create, edit, fork, duplicate, archive, compare | Create, edit, fork, duplicate, archive, restore, compare up to four against the current plan | Go integration, Swift cache/queue tests, paired browser and simulator |
 | Promote a scenario to planned records | Yes (shared duplicate check) | Yes (confirmation sheet, synced wallet only) | Web and Swift unit (same fixture), paired browser and simulator |
 | Decision Lab | Yes | Yes (all six templates; save as scenario) | Go integration; Playwright; Swift unit; paired browser and simulator |

@@ -27,6 +27,10 @@ destination="platform=iOS Simulator,id=$1"
 xcodebuild -project apps/ios/Barya.xcodeproj -scheme Barya -destination "$destination" \
     -derivedDataPath "$sandbox/build" -parallel-testing-enabled NO -quiet build-for-testing
 run_file=$(find "$sandbox/build/Build/Products" -name '*.xctestrun' -print -quit)
+# Installing over an ended Live Activity makes iOS relaunch the app in the background, ahead of the test host.
+app=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$sandbox/build/Build/Products/Debug-iphonesimulator/Barya.app/Info.plist")
+xcrun simctl bootstatus "$1" -b >/dev/null
+xcrun simctl uninstall "$1" "$app"
 python3 - "$run_file" <<'PY'
 import os
 import plistlib

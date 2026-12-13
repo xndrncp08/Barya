@@ -1,5 +1,19 @@
 # Barya build state
 
+## Staging release (2026-12-13)
+
+`release/staging-candidate` carries Goals, Gravity, Flight Plan, Black Box, Pulse and Replay with the Liftoff navigation. It adds no SQL or dependency. The eight migrations recorded on staging match the repository files by MD5.
+
+Fixed while preparing the release:
+
+- **Chart gestures on iPhone:** a swipe that started on the Future chart did not scroll the page. Charts now use the system selection gesture. A swipe scrolls, a tap selects a day, and hold and slide scrubs. The Chronos UI test covers all three.
+- **Xcode 26 build:** Replay's evidence text uses interpolation, because the older compiler could not type-check the long concatenations.
+- **Paired sync runner:** a sync run straight after the full UI suite stopped with "The test runner hung before establishing connection". The work-session test leaves its finished Live Activity on the Lock Screen for the intended 30 minutes. Installing the next build dismissed it, and iOS relaunched Barya in the background 11 ms after Xcode requested the test host. Xcode then waited on a process without the tests. The app itself was idle and healthy. The runner now uninstalls Barya before testing.
+
+Verified on iOS 27.2 simulators (iPhone 18 Pro). On a fresh install the full suite passed: 76 unit tests and 15 UI tests, with 11 UI tests that need a paired browser, Supabase or hosted staging skipped. Paired browser sync passed for scenarios, decisions, inbox, autopilot and promotion. Scenarios and decisions also passed directly after the work-session tests, the sequence that had stopped. CI ran the web unit, build, Chromium, migration, RLS and Go race checks, and the iOS unit tests on Xcode 26. See the [staging record](STAGING.md) for hosted evidence.
+
+The UI suite needs a fresh install. The seeded statement and the calendar link persist by design, so a second full run on the same install fails the Calendar and Statement tests.
+
 ## Liftoff integration (2026-12-12)
 
 Merged Replay through `d5411bc` and the editorial web and native layouts through `8d77db3` on `integration/liftoff`. Hosted fixes through `bd7c5ef` are ancestors. Future keeps Forecast, Goals and Pulse visible at entry. All tools groups the ten destinations by task and preserves deep links. Forecast links to milestones, dependencies and change explanations. Black Box links to Replay. Reconstructed estimates use today's engines on then-known records.
@@ -8,7 +22,7 @@ The web session store distinguishes a pending authenticator challenge from signe
 
 On the seeded local wallet, Chromium at 1280 × 900 visited Flight Plan, Gravity, Pulse and Replay three times without a revision change. The four calculation endpoints received 10 requests before and 4 after. Main-thread task time was 653 ms and 598 ms in single runs under variable load. The normal active iOS polling interval is four seconds, retaining two seconds for active work and queued writes.
 
-Verified the eight migration texts against staging. No new SQL or dependency. Local RLS, Go race, Supabase auth and MFA, 36 web unit tests, 32 Chromium workflows, focused WebKit and 76 Swift tests passed. See the [staging record](STAGING.md) for release evidence.
+Verified the eight migration texts against staging. No new SQL or dependency. Local RLS, Go race, Supabase auth and MFA, 36 web unit tests, 32 Chromium workflows, focused WebKit and 76 Swift tests passed. See the staging release above for later evidence.
 
 ## Replay (2026-12-12, local)
 
