@@ -6,6 +6,7 @@ The staging release already includes the Liftoff integration through `6c88c64`. 
 
 - Paired sync passed for wallet, savings goals, scenarios, decisions, Inbox, Autopilot and promotion. The browser received the native account via the feed without reloading or taking another snapshot. The goals check read a web edit in the simulator and a simulator-created goal in the browser.
 - Local Supabase passed native account confirmation, email links and two-step security. Chromium and WebKit verified that reloading a pending challenge preserves the code step and the wallet stays protected. The final focused WebKit run passed 12 tests. The opt-in shared goal case ran separately in the paired suite.
+- The Lock Screen privacy UI test now uses short drags toward the privacy label. A full swipe could unload the running session card before its assertions. The simulator verified the hidden amounts, end-session control and persisted setting after relaunch.
 - Idle check on local production builds of `b944c8f` and `ceb4fd0`, Chromium 1280 × 640, normal motion. Confirmed the shift demo advanced onscreen, then scrolled it entirely out of view and counted changes to the shift chart label for 10.5 seconds. Across three paired trials it changed four times per trial before and zero after. Median page main-thread task time fell from 478 ms to 338 ms (385/478/496 vs 306/338/389). This includes other page work under variable load and does not measure device battery use.
 
 ## Staging release (2026-12-13)

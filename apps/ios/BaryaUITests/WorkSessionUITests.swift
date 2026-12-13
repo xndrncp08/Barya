@@ -95,7 +95,16 @@ final class WorkSessionUITests: XCTestCase {
         XCTAssertTrue(scrolledTo(app, start), app.debugDescription)
         start.tap()
         app.buttons["confirm-start-session"].tap()
-        XCTAssertTrue(scrolledTo(app, "Lock Screen shows time and progress only"), app.debugDescription)
+        // The running card expands in place. A full swipe can jump past it and unload the row.
+        let privacy = element(app, containing: "Lock Screen shows time and progress only")
+        XCTAssertTrue(privacy.waitForExistence(timeout: 5), app.debugDescription)
+        for _ in 0..<5 where privacy.exists && !privacy.isHittable {
+            let above = privacy.frame.midY < app.frame.midY
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.5))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: above ? 0.7 : 0.3))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.15)
+        }
+        XCTAssertTrue(privacy.isHittable, app.debugDescription)
         XCTAssertFalse(element(app, containing: "Lock Screen shows time, progress and est. gross").exists, app.debugDescription)
         // A session under a minute has nothing to record, so it ends without a draft.
         app.buttons["end-session"].tap()
