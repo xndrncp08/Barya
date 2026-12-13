@@ -171,10 +171,7 @@ func forecastAt(ctx context.Context, tx pgx.Tx, userID string, input forecastReq
 	return projectForecast(in, input, version, nil)
 }
 
-func loadForecast(ctx context.Context, tx pgx.Tx, userID string, input forecastRequest, version int64) (forecastInputs, error) {
-	anchor := civil(input.AnchorDate)
-	end := anchor.AddDate(0, 0, input.Days)
-	var in forecastInputs
+func openingCash(ctx context.Context, tx pgx.Tx, userID, currency, day string, version int64) (int64, error) {
 	var opening string
 	err := tx.QueryRow(ctx, `
 		with cash as (
@@ -185,12 +182,25 @@ func loadForecast(ctx context.Context, tx pgx.Tx, userID string, input forecastR
 			case when j.credit_id in (select id from cash) then abs(j.amount_minor) else 0 end), 0)::text
 		from barya.journal j join barya.mutations m using (user_id, id)
 		where j.user_id = $1 and j.currency = $2 and m.version <= $4 and j.effective_on <= $3::text::date
-	`, userID, input.Currency, input.AnchorDate, version).Scan(&opening)
+	`, userID, currency, day, version).Scan(&opening)
+	if err != nil {
+		return 0, err
+	}
+	value, err := strconv.ParseInt(opening, 10, 64)
+	if err != nil {
+		return 0, errScenarioOverflow
+	}
+	return value, nil
+}
+
+func loadForecast(ctx context.Context, tx pgx.Tx, userID string, input forecastRequest, version int64) (forecastInputs, error) {
+	anchor := civil(input.AnchorDate)
+	end := anchor.AddDate(0, 0, input.Days)
+	var in forecastInputs
+	var err error
+	in.opening, err = openingCash(ctx, tx, userID, input.Currency, input.AnchorDate, version)
 	if err != nil {
 		return forecastInputs{}, err
-	}
-	if in.opening, err = strconv.ParseInt(opening, 10, 64); err != nil {
-		return forecastInputs{}, errScenarioOverflow
 	}
 
 	rows, err := tx.Query(ctx, `
