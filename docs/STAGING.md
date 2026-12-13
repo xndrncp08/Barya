@@ -105,11 +105,11 @@ Test accounts were disposable `@barya.test` users created directly in `auth.user
    scripts/configure-device-staging.sh
    ```
 
-   This replaces `apps/ios/Signing.local.xcconfig`. To return to the local synthetic API, run `scripts/with-device-wallet.sh`.
+   This replaces `apps/ios/Signing.local.xcconfig`. `scripts/with-device-wallet.sh` switches to the local synthetic API while it runs, then puts these settings back.
 2. Connect the iPhone and turn on Developer Mode. In Xcode, open `apps/ios/Barya.xcodeproj`, choose the **Barya** scheme and the iPhone, and press Run.
 3. On the first install, trust the certificate in Settings > General > VPN & Device Management.
 4. Sign in with an account confirmed through the web. Email links open in Safari; universal links need a paid team and `BARYA_IOS_APP_IDS`.
-5. The first request after 15 idle minutes waits for Render to wake. The sign-in screen starts that wake-up as it opens.
+5. After 15 idle minutes Render needs about 13 seconds to wake. The sign-in screen starts that as it opens, shows "Waking the server", and holds the password until the server answers.
 
 Personal Team builds expire after 7 days; run again from Xcode to renew.
 

@@ -59,4 +59,56 @@ private nonisolated final class LogoutProtocol: URLProtocol, @unchecked Sendable
         let count = mode == "expired" ? 3 : (["invalid-refresh", "wrong-owner", "outage", "limited"].contains(mode) ? 2 : 1)
         #expect(requests.count == count)
     }
+
+    /// Shares this suite's stub. Health checks may repeat; a password goes out once, and only to a server that answered.
+    @Test(arguments: ["awake", "asleep", "offline", "insecure", "down", "no-answer", "lost", "rejected", "limited"])
+    func signInWakesTheServerAndSendsThePasswordOnce(mode: String) async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [LogoutProtocol.self]
+        let store = WalletStore(api: API(base: URL(string: "https://wake.example.test")!, configuration: config, pause: .milliseconds(1)))
+        var checks = 0, passwords = 0
+        LogoutProtocol.respond = { request in
+            if request.url!.path == "/healthz" {
+                checks += 1
+                #expect(request.httpMethod == "GET" && request.httpBody == nil && request.value(forHTTPHeaderField: "Authorization") == nil)
+                switch mode {
+                case "asleep" where checks == 1: throw URLError(.cannotConnectToHost)
+                case "asleep" where checks == 2: return (503, Data())
+                case "offline": throw URLError(.notConnectedToInternet)
+                case "insecure": throw URLError(.serverCertificateUntrusted)
+                case "down": throw URLError(.cannotFindHost)
+                case "no-answer": throw URLError(.timedOut)
+                default: return (200, Data())
+                }
+            }
+            #expect(request.url!.path == "/v1/session")
+            passwords += 1
+            if mode == "lost" { throw URLError(.timedOut) }
+            if mode == "rejected" { return (401, Data()) }
+            if mode == "limited" { return (429, Data()) }
+            // An account with an authenticator stops at the code step, so nothing reaches the keychain.
+            return (200, try JSONEncoder().encode(Session(accessToken: "a", refreshToken: nil, expiresIn: 1, user: User(id: UUID(), email: nil, mfa: "required"))))
+        }
+        defer { LogoutProtocol.respond = nil }
+        let result = await store.signIn(email: "person@example.test", password: "synthetic")
+        let expected: (WalletStore.SignInProblem, Int, Int) = switch mode {
+        case "awake": (.codeRequired, 1, 1)
+        case "asleep": (.codeRequired, 3, 1)
+        case "offline": (.unanswered("You’re offline. Connect to the internet, then try again."), 1, 0)
+        case "insecure": (.unanswered(ServerProblem.insecure.message(local: nil)), 1, 0)
+        case "down": (.unanswered("Barya could not reach the server. Try again in a moment."), 6, 0)
+        case "no-answer": (.unanswered("The server took too long to answer. Try again in a moment."), 1, 0)
+        case "lost": (.unanswered("The server took too long to answer. Try again in a moment."), 1, 1)
+        case "rejected": (.message("The email or password is not correct."), 1, 1)
+        default: (.message("Too many attempts. Wait a few minutes, then try again."), 1, 1)
+        }
+        #expect(result == expected.0)
+        #expect(checks == expected.1 && passwords == expected.2)
+    }
+
+    @Test func localBuildsNameTheirServer() {
+        #expect(API(base: URL(string: "http://10.0.0.5:8870")!).localServer == "10.0.0.5")
+        #expect(API(base: URL(string: "https://api.example.com")!).localServer == nil)
+        #expect(ServerProblem.unreachable.message(local: "10.0.0.5").contains("10.0.0.5"))
+    }
 }

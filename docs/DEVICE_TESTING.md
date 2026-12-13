@@ -19,7 +19,8 @@ Barya builds for a physical iPhone with a free Apple Personal Team or a paid dev
    ```
 
    - The script serves a fictional wallet on your Mac's Wi-Fi address. It writes `apps/ios/Signing.local.xcconfig` (untracked) with your team, bundle prefix, API address and a fresh local token.
-   - Leave it running.
+   - Leave it running. Stopping it puts back the settings it replaced.
+   - Xcode refuses a build for an iPhone while its local server is not running, so an old address cannot reach the phone.
    - The bundle prefix must be unique to your team. A Personal Team cannot register `com.barya.ios`.
 2. Open `apps/ios/Barya.xcodeproj`, choose the **Barya** scheme and your iPhone as the destination, and press Run.
 
@@ -58,7 +59,19 @@ Once staging is deployed (see [STAGING.md](STAGING.md)), the iPhone talks to it 
 | Password AutoFill | Sign in, choose to save the password | The password is saved for the staging web host and offered on the web sign-in too. |
 | Security notifications | Change the password; add and remove an authenticator | Branded notification emails arrive for each change. |
 | Sessions | Security > Sign out everywhere | The web workspace signs out at its next request, and the app returns to sign-in. |
-| Cold start | Leave staging idle for 20 minutes, then open the app | Free instances can take up to a minute to wake. The first request may time out; a retry succeeds. |
+| Cold start | Leave staging idle for 20 minutes, then open the app signed out | "Waking the server" appears after two seconds and clears by itself. Signing in meanwhile waits, then sends the password once. |
+| Offline | Airplane Mode, then open the app signed out | "You’re offline" with Try again. No password is sent, and the one typed stays in the form. |
+
+### When the app cannot connect
+
+The sign-in screen names the cause: offline, not secure, too slow, unreachable, or a local test server that is not answering. For detail, start the app with its log in the terminal:
+
+```sh
+xcrun devicectl device process launch --console --terminate-existing --environment-variables '{"OS_ACTIVITY_DT_MODE":"YES"}' \
+  --device <device UDID> <bundle prefix> | grep '\[network\]'
+```
+
+Each line has an endpoint path, a status or system error code, and a duration. Emails, passwords, codes, tokens and response bodies are never logged. `BaryaAPIURL` in the built app's `Info.plist` is the server that build uses.
 
 ## Personal Team limits
 

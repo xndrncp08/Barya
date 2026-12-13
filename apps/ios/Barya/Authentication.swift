@@ -57,6 +57,7 @@ struct SignInView: View {
     @State private var code = ""
     @FocusState private var focus: Field?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
 
     enum Mode { case signIn, create, forgot, sent, code }
     enum Field: Hashable { case email, password, confirm, code }
@@ -98,14 +99,17 @@ struct SignInView: View {
                         Label(problem, systemImage: "exclamationmark.triangle")
                             .font(.subheadline).foregroundStyle(BaryaTokens.negative)
                             .accessibilityIdentifier("auth-problem")
+                    } else if mode != .sent {
+                        ServerStatus(store: store, sending: busy)
                     }
                 }
                 .animation(reduceMotion ? nil : .snappy, value: mode)
+                .animation(reduceMotion ? nil : .snappy, value: store.server)
                 .sensoryFeedback(.error, trigger: problem) { _, new in new != nil }
                 .sensoryFeedback(.success, trigger: sent)
             }
         }
-        .task { await store.api?.wake() }
+        .task(id: phase) { if phase == .active, store.hasSetup { try? await store.reachServer() } }
         .task(id: wait) {
             guard wait > 0 else { return }
             try? await Task.sleep(for: .seconds(1))
@@ -291,6 +295,7 @@ struct SignInView: View {
         switch await store.signIn(email: address, password: secret) {
         case .unconfirmed(let email)?: unconfirmed = email
         case .codeRequired?: code = ""; mode = .code; focus = .code
+        case .unanswered(let text)?: problem = text; password = secret
         case .message(let text)?: problem = text; focus = .password
         case nil: break
         }
@@ -317,7 +322,7 @@ struct SignInView: View {
             errors[.email] = error.message
             focus = .email
         } catch {
-            problem = Self.explain(error, fallback: "Barya could not create your account.")
+            problem = store.explain(error, fallback: "Barya could not create your account.")
         }
     }
 
@@ -338,7 +343,7 @@ struct SignInView: View {
             try await store.account(resend ? "v1/account/resend" : "v1/account/recover", email: recipient)
             finish(Sent(email: recipient, recovery: !resend))
         } catch {
-            problem = Self.explain(error, fallback: "Barya could not send the link.")
+            problem = store.explain(error, fallback: "Barya could not send the link.")
         }
     }
 
@@ -355,6 +360,48 @@ struct SignInView: View {
         if error.status == 429 { return "Too many attempts. Wait a few minutes, then try again." }
         if let status = error.status, status >= 500 { return "Barya could not reach the sign-in service. Try again in a moment." }
         return error.message.isEmpty ? fallback : error.message
+    }
+}
+
+/// The server's state while it matters to the form: waking after a quiet spell, or out of reach.
+private struct ServerStatus: View {
+    let store: WalletStore
+    let sending: Bool
+
+    var body: some View {
+        switch store.server {
+        case .waking:
+            HStack(alignment: .top, spacing: 12) {
+                ProgressView().tint(BaryaTokens.instrument)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Waking the server").font(.subheadline.weight(.medium))
+                    Text(sending ? "This can take a minute. Your details are sent once, as soon as it answers."
+                        : "This can take a minute after a quiet spell. You can fill in your details now.")
+                        .font(.footnote).foregroundStyle(BaryaTokens.muted)
+                }
+            }
+            .modifier(StatusBlock())
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("server-waking")
+            .onAppear { AccessibilityNotification.Announcement("Waking the server. This can take a minute.").post() }
+        case .problem(let problem):
+            VStack(alignment: .leading, spacing: 8) {
+                Label(problem.message(local: store.api?.localServer), systemImage: problem == .offline ? "wifi.slash" : "exclamationmark.triangle")
+                    .font(.subheadline)
+                Button("Try again") { Task { try? await store.reachServer() } }.font(.subheadline)
+            }
+            .modifier(StatusBlock())
+            .accessibilityIdentifier("server-problem")
+        case .unknown, .checking, .awake: EmptyView()
+        }
+    }
+}
+
+/// A quiet notice inside the form, marked by the instrument rule.
+private struct StatusBlock: ViewModifier {
+    func body(content: Content) -> some View {
+        content.padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(Rectangle().fill(BaryaTokens.instrument).frame(width: 2), alignment: .leading)
     }
 }
 
@@ -555,13 +602,12 @@ struct EmailLinkView: View {
         defer { busy = false }
         do { try await work() }
         catch let error as APIError where error.status == 410 || error.code == "link_expired" { verified = nil; step = .expired }
-        catch { problem = SignInView.explain(error, fallback: fallback) }
+        catch { problem = store.explain(error, fallback: fallback) }
     }
 
     private func open() async {
         await run("Barya could not check this link.") {
-            guard let api = store.api else { throw APIError(code: "unavailable", message: "This build needs a Barya server address.") }
-            let result = try await api.verifyLink(tokenHash: link.tokenHash, type: link.kind.rawValue)
+            let result = try await store.submit { try await $0.verifyLink(tokenHash: link.tokenHash, type: link.kind.rawValue) }
             verified = result.session
             step = !result.recovery ? .confirmed : result.user.mfa == "required" ? .code : .password
         }

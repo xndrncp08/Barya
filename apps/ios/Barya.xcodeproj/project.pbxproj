@@ -380,6 +380,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 9BC45E22A992EFDFC30EFC0C /* Build configuration list for PBXNativeTarget "Barya" */;
 			buildPhases = (
+				B5C2E7D40A1F4E6C93D8A716 /* Check server address */,
 				F391E19D81C81DB9E4118CDA /* Sources */,
 				D94E9EB0C00EE4A94E757F89 /* Resources */,
 				97CA7505E3E95F00B46AE3A1 /* Frameworks */,
@@ -526,6 +527,28 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		B5C2E7D40A1F4E6C93D8A716 /* Check server address */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Check server address";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/../../scripts/check-ios-server.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		0C1A2FE72A163CDFDEF5806D /* Sources */ = {

@@ -22,6 +22,10 @@ targets:
       - sdk: libsqlite3.tbd
       - target: BaryaShare
       - target: BaryaWidgets
+    preBuildScripts:
+      - name: Check server address
+        script: '"$SRCROOT/../../scripts/check-ios-server.sh"'
+        basedOnDependencyAnalysis: false
     configFiles:
       Debug: Config.xcconfig
       Release: Config.xcconfig

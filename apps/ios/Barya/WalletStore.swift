@@ -11,6 +11,12 @@ final class WalletStore {
         case blocked(WalletSyncProblem)
     }
 
+    /// The server as the sign-in screens see it. `waking` starts once a health check has gone unanswered for two seconds.
+    enum Server: Equatable {
+        case unknown, checking, waking, awake
+        case problem(ServerProblem)
+    }
+
     private(set) var local = LocalWallet()
     private(set) var inboxProblem: String?
     private(set) var autopilotProblem: String?
@@ -20,6 +26,7 @@ final class WalletStore {
     private(set) var connection = Connection.connecting
     private(set) var syncing = false
     private(set) var authenticating = false
+    private(set) var server = Server.unknown
     private(set) var demo = false
     var message: String?
 
@@ -27,6 +34,8 @@ final class WalletStore {
     private let keychain = DeviceKeychain()
     private var repository: SecureWallet?
     private var started = false
+    private var check: Task<Void, Error>?
+    private var answered = ContinuousClock.now
 
     init(api: API? = API.configured()) {
         self.api = api
@@ -69,7 +78,7 @@ final class WalletStore {
                 // A server with real accounts refuses the demo token; continue to ordinary sign-in without an alert.
             } catch {
                 started = false
-                if !Task.isCancelled { message = error.localizedDescription }
+                if !Task.isCancelled { message = explain(error, fallback: "Barya could not open the sample wallet.") }
                 return
             }
         }
@@ -81,8 +90,47 @@ final class WalletStore {
         } catch { message = error.localizedDescription }
     }
 
+    /// Waits for the server to be awake. Callers share one check, and an answer holds for ten minutes, safely inside
+    /// the fifteen idle minutes after which free hosting sleeps.
+    func reachServer() async throws {
+        guard let api else { throw APIError(code: "unavailable", message: "This build needs a Barya server address.") }
+        if server == .awake, answered.duration(to: .now) < .seconds(600) { return }
+        if let check { return try await check.value }
+        let task = Task {
+            let slow = Task {
+                try await Task.sleep(for: .seconds(2))
+                if !Task.isCancelled { server = .waking }
+            }
+            defer { slow.cancel(); check = nil }
+            do {
+                try await api.ready()
+                answered = .now
+                server = .awake
+            } catch {
+                server = .problem(ServerProblem(error) ?? .unreachable)
+                throw error
+            }
+        }
+        server = .checking
+        check = task
+        try await task.value
+    }
+
+    /// Sends credentials, codes and one-time links once, and only after the server has answered a health check. A
+    /// request that gets no answer may still have arrived, so it is reported and never repeated.
+    func submit<Result>(_ send: (API) async throws -> Result) async throws -> Result {
+        try await reachServer()
+        guard let api else { throw CancellationError() }
+        do { return try await send(api) } catch {
+            if ServerProblem(error) != nil { server = .unknown }
+            throw error
+        }
+    }
+
     enum SignInProblem: Equatable {
         case unconfirmed(String)
+        /// No answer came back, so the form keeps the password for another try.
+        case unanswered(String)
         case codeRequired
         case message(String)
     }
@@ -92,11 +140,11 @@ final class WalletStore {
 
     /// Signs in and reports problems for the form to show inline rather than as an alert.
     func signIn(email: String, password: String) async -> SignInProblem? {
-        guard let api, !authenticating, !syncing else { return .message("Barya is finishing a sync. Try again in a moment.") }
+        guard api != nil, !authenticating, !syncing else { return .message("Barya is finishing a sync. Try again in a moment.") }
         authenticating = true
         defer { authenticating = false }
         do {
-            let result = try await api.signIn(email: email, password: password)
+            let result = try await submit { try await $0.signIn(email: email, password: password) }
             if let session, session.user.id != result.user.id {
                 return .message("Sign in with the account that owns this wallet, or sign out first.")
             }
@@ -111,7 +159,8 @@ final class WalletStore {
         } catch let error as APIError where error.status == 401 {
             return .message("The email or password is not correct.")
         } catch {
-            return Task.isCancelled ? nil : .message(SignInView.explain(error, fallback: "Barya could not sign you in."))
+            let text = explain(error, fallback: "Barya could not sign you in.")
+            return Task.isCancelled ? nil : ServerProblem(error) == nil ? .message(text) : .unanswered(text)
         }
     }
 
@@ -133,11 +182,11 @@ final class WalletStore {
 
     /// Finishes a sign-in with the authenticator code.
     func completeSignIn(code: String) async -> SignInProblem? {
-        guard let api, let pending = pendingSignIn, !authenticating else { return .message("Sign in again to continue.") }
+        guard let pending = pendingSignIn, !authenticating else { return .message("Sign in again to continue.") }
         authenticating = true
         defer { authenticating = false }
         do {
-            let result = try await api.verifyCode(code, factorId: nil, token: pending.accessToken)
+            let result = try await submit { try await $0.verifyCode(code, factorId: nil, token: pending.accessToken) }
             guard result.user.id == pending.user.id else { return .message("Sign in again to continue.") }
             pendingSignIn = nil
             try activate(result, demo: false)
@@ -146,7 +195,7 @@ final class WalletStore {
             pendingSignIn = nil
             return .message("This sign-in expired. Enter your password again.")
         } catch {
-            return .message(SignInView.explain(error, fallback: "Barya could not check the code."))
+            return .message(explain(error, fallback: "Barya could not check the code."))
         }
     }
 
@@ -199,8 +248,11 @@ final class WalletStore {
     }
 
     func account(_ path: String, email: String, password: String? = nil) async throws {
-        guard let api else { throw APIError(code: "unavailable", message: "This build needs a Barya server address.") }
-        try await api.account(path, email: email, password: password)
+        try await submit { try await $0.account(path, email: email, password: password) }
+    }
+
+    func explain(_ error: Error, fallback: String) -> String {
+        ServerProblem(error)?.message(local: api?.localServer) ?? SignInView.explain(error, fallback: fallback)
     }
 
     /// Signs out on this device. Without `revoke` the server already ended the session (a password change or signing out everywhere).

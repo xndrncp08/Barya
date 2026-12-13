@@ -1,5 +1,23 @@
 # Barya build state
 
+## iPhone connection to staging (2026-12-13)
+
+"Could not connect to the server" on a physical iPhone had two causes:
+
+- **A local address in the build.** `with-device-wallet.sh` left its settings behind, so a later build pointed at a Mac server that had stopped. The script now puts back the settings it replaced. A build phase (`scripts/check-ios-server.sh`) stops an iPhone build whose address is neither HTTPS nor a local server that answers.
+- **A timeout shorter than a cold start.** Sign-in gave up after 12 seconds and Render needs about 13 to wake. The sign-in screen now checks `/healthz` as it opens, up to six times with growing pauses, and shows "Waking the server" after two seconds.
+
+Emails, passwords, codes and one-time links are sent once, only after that check passes, and are never repeated. Offline, not secure, too slow, unreachable, wrong password and too many attempts each have their own message. Network diagnostics log the endpoint path, status or error code, and duration only. TLS, App Transport Security and the API are unchanged.
+
+| Check | Result |
+| --- | --- |
+| iPhone 18 Pro simulator, fresh install | 78 unit tests and 15 UI tests passed; 11 UI tests that need a paired browser, Supabase or hosted staging skipped |
+| Sign-up, confirmation, wrong password, sign-in, authenticator code and Security on a local Supabase stack | Passed |
+| Waking and unreachable states against a server that answers after 14 seconds | Checked in light and dark |
+| Physical iPhone 15 Pro Max against hosted staging | Health check, sign-up, sign-in and six synced changes succeeded. The password was sent once |
+
+Open on hosted staging: the confirmation email still uses Supabase's default template and a `localhost` Site URL. The address is confirmed, but the link then opens a dead page, and password reset cannot finish. Complete the Authentication steps in [STAGING.md](STAGING.md). Two-step verification, a real cold start and browser sync have not been tried on the physical iPhone. A signed-in app shows "Offline" until a sleeping server answers, then syncs by itself.
+
 ## Staging release (2026-12-13)
 
 `release/staging-candidate` carries Goals, Gravity, Flight Plan, Black Box, Pulse and Replay with the Liftoff navigation. It adds no SQL or dependency. The eight migrations recorded on staging match the repository files by MD5.

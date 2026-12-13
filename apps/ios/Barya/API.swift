@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 struct User: Codable, Equatable, Identifiable {
     let id: UUID
@@ -56,6 +57,35 @@ struct APIError: Decodable, LocalizedError {
     var errorDescription: String? { message }
 }
 
+/// Why a request got no answer, so a sleeping server or a missing connection never reads as a rejected password.
+enum ServerProblem: Error, Equatable {
+    case offline, insecure, slow, unreachable
+
+    init?(_ error: Error) {
+        if let problem = error as? ServerProblem { self = problem; return }
+        guard let code = (error as? URLError)?.code else { return nil }
+        self = switch code {
+        case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff, .callIsActive: .offline
+        case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateHasUnknownRoot,
+             .serverCertificateNotYetValid, .appTransportSecurityRequiresSecureConnection: .insecure
+        case .timedOut: .slow
+        default: .unreachable
+        }
+    }
+
+    /// `local` names the development server a build was made for; people on hosted builds never see it.
+    func message(local: String?) -> String {
+        switch self {
+        case .offline: "You’re offline. Connect to the internet, then try again."
+        case .insecure: "Barya could not make a secure connection, so nothing was sent. Check your network and this device’s date."
+        case .slow, .unreachable:
+            if let local { "This build uses the test server at \(local), which isn’t answering. Start it, or install a build for the hosted server." }
+            else if self == .slow { "The server took too long to answer. Try again in a moment." }
+            else { "Barya could not reach the server. Try again in a moment." }
+        }
+    }
+}
+
 final class NoRedirects: NSObject, URLSessionTaskDelegate {
     nonisolated func urlSession(
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
@@ -68,9 +98,15 @@ final class NoRedirects: NSObject, URLSessionTaskDelegate {
 struct API {
     let base: URL
     private let http: URLSession
+    /// Holds a health check open while an idle server starts.
+    private let patient: URLSession
+    private let pause: Duration
+    /// Diagnostics name the endpoint, result and duration. Never log an email, header, body, token or query.
+    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Barya", category: "network")
 
-    init(base: URL, configuration: URLSessionConfiguration = .ephemeral) {
+    init(base: URL, configuration: URLSessionConfiguration = .ephemeral, pause: Duration = .seconds(1)) {
         self.base = base
+        self.pause = pause
         let config = configuration
         config.httpCookieStorage = nil
         config.urlCache = nil
@@ -79,6 +115,9 @@ struct API {
         config.timeoutIntervalForRequest = 12
         config.timeoutIntervalForResource = 20
         http = URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
+        config.timeoutIntervalForRequest = 60
+        config.timeoutIntervalForResource = 60
+        patient = URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
     }
 
     static func configured() -> API? {
@@ -129,15 +168,34 @@ struct API {
         let _: Reply = try await call(path, body: Body(email: email, password: password))
     }
 
-    /// Wakes an idle API (free hosting sleeps after inactivity and takes up to a minute to start) while the sign-in
-    /// screen is open; the answer is not needed.
-    func wake() async {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 60
-        configuration.timeoutIntervalForResource = 60
-        let session = URLSession(configuration: configuration)
-        _ = try? await session.data(from: base.appending(path: "healthz"))
-        session.finishTasksAndInvalidate()
+    var localServer: String? { base.host().flatMap { Self.isLocalDevelopmentHost($0) ? $0 : nil } }
+
+    /// Waits until the server answers its health check. Free hosting sleeps after 15 idle minutes and takes up to a
+    /// minute to start. Only this read-only request repeats: up to six times over about half a minute of pauses.
+    func ready() async throws {
+        let attempts = localServer == nil ? 6 : 1
+        for attempt in 1...attempts {
+            let started = ContinuousClock.now
+            var problem = ServerProblem.unreachable
+            do {
+                let (_, response) = try await patient.data(from: base.appending(path: "healthz"))
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                Self.log.notice("healthz attempt \(attempt): HTTP \(status) in \(Self.elapsed(started), privacy: .public)")
+                if status == 200 { return }
+            } catch {
+                try Task.checkCancellation()
+                problem = ServerProblem(error) ?? .unreachable
+                Self.log.error("healthz attempt \(attempt): \(Self.code(error), privacy: .public) in \(Self.elapsed(started), privacy: .public)")
+            }
+            // Repeating cannot restore a connection, fix a certificate or hurry a server that used the full minute.
+            guard problem == .unreachable, attempt < attempts else { throw problem }
+            try await Task.sleep(for: pause * (1 << (attempt - 1)))
+        }
+    }
+
+    private static func code(_ error: Error) -> String { "\((error as NSError).domain) \((error as NSError).code)" }
+    private static func elapsed(_ start: ContinuousClock.Instant) -> String {
+        start.duration(to: .now).formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 2)))
     }
 
     func verifyLink(tokenHash: String, type: String) async throws -> LinkResult {
@@ -290,7 +348,12 @@ struct API {
             request.httpBody = try JSONEncoder().encode(body)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        let (data, response) = try await http.data(for: request)
+        let started = ContinuousClock.now
+        let data: Data, response: URLResponse
+        do { (data, response) = try await http.data(for: request) } catch {
+            if !Task.isCancelled { Self.log.error("\(path, privacy: .public): \(Self.code(error), privacy: .public) in \(Self.elapsed(started), privacy: .public)") }
+            throw error
+        }
         guard let status = (response as? HTTPURLResponse)?.statusCode else { throw URLError(.badServerResponse) }
         let decoder = JSONDecoder()
         if !(200...299).contains(status) {
@@ -298,8 +361,10 @@ struct API {
                 code: "http_error", message: "Barya could not complete this request."
             )
             error.status = status
+            Self.log.notice("\(path, privacy: .public): HTTP \(status) \(error.code, privacy: .public) in \(Self.elapsed(started), privacy: .public)")
             throw error
         }
+        Self.log.debug("\(path, privacy: .public): HTTP \(status) in \(Self.elapsed(started), privacy: .public)")
         return try decoder.decode(Result.self, from: data)
     }
 }
