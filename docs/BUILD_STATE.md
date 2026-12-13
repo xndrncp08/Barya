@@ -1,5 +1,13 @@
 # Barya build state
 
+## Liftoff verification (2026-12-13)
+
+The staging release already includes the Liftoff integration through `6c88c64`. Fast-forwarded `integration/liftoff` through the release checkpoint `0739e99`. Application, API, package and migration sources match live `ceb4fd0`.
+
+- Paired sync passed for wallet, savings goals, scenarios, decisions, Inbox, Autopilot and promotion. The browser received the native account via the feed without reloading or taking another snapshot. The goals check read a web edit in the simulator and a simulator-created goal in the browser.
+- Local Supabase passed native account confirmation, email links and two-step security. Chromium and WebKit verified that reloading a pending challenge preserves the code step and the wallet stays protected. The final focused WebKit run passed 12 tests. The opt-in shared goal case ran separately in the paired suite.
+- Idle check on local production builds of `b944c8f` and `ceb4fd0`, Chromium 1280 × 640, normal motion. Confirmed the shift demo advanced onscreen, then scrolled it entirely out of view and counted changes to the shift chart label for 10.5 seconds. Across three paired trials it changed four times per trial before and zero after. Median page main-thread task time fell from 478 ms to 338 ms (385/478/496 vs 306/338/389). This includes other page work under variable load and does not measure device battery use.
+
 ## Staging release (2026-12-13)
 
 `release/staging-candidate` carries Goals, Gravity, Flight Plan, Black Box, Pulse and Replay with the Liftoff navigation. It adds no SQL or dependency. The eight migrations recorded on staging match the repository files by MD5.
