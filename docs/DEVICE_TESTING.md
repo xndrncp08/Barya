@@ -87,7 +87,8 @@ Record each result as passed, failed or not tested, with the iOS version and dev
 | Area | What to do | Expected |
 | --- | --- | --- |
 | Authentication | Launch with the synthetic API running | Sample wallet opens and Settings shows Synced |
-| Face ID | Settings > enable Device lock, background the app, return | Face ID prompt; the wallet stays hidden until it succeeds |
+| Face ID | Sign in, choose Turn on Face ID (or Settings > Security > Face ID), leave Barya and return | The lock screen asks for Face ID at once; the app switcher shows only the Orbit. Cancelling keeps the wallet hidden; Sign in with password asks for the code when two-step verification is on |
+| Face ID change | Add an alternate appearance in iOS Settings, then open Barya | Barya asks for the password again and offers Face ID after sign-in |
 | Calendar permission | Work > Import calendar | System prompt for full calendar access, with Barya's explanation |
 | Calendar selection and import | Choose a calendar holding test shifts (for example a calendar subscription fed by your Dayforce schedule), then import | Preview lists the shifts; the import creates them; the web workspace shows them after sync |
 | Shift updates | Move or delete one test event in Calendar, then reopen Barya | The changed shift updates. The deleted one is retired only after a complete, authorized read |

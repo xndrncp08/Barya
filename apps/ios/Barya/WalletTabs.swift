@@ -1,9 +1,7 @@
-import LocalAuthentication
 import SwiftUI
 
 struct WalletTabs: View {
     let store: WalletStore
-    @Binding var deviceLockEnabled: Bool
     @State private var selection = WalletTabs.initialTab
     @State private var edit: Mutation.Kind?
     @State private var showQueue = false
@@ -28,7 +26,7 @@ struct WalletTabs: View {
         TabView(selection: $selection) {
             NavigationStack {
                 Dashboard(store: store, showWallet: { selection = .money }, showQueue: { showQueue = true }, edit: open,
-                          settings: SettingsView(store: store, deviceLockEnabled: $deviceLockEnabled, showQueue: { showQueue = true }),
+                          settings: SettingsView(store: store, showQueue: { showQueue = true }),
                           showInbox: $showInbox, go: go)
             }
             .environment(\.orbitalLight, .home)
@@ -131,6 +129,7 @@ struct SyncStatus: View {
         case .connecting: return ("Connecting", "arrow.clockwise", BaryaTokens.muted)
         case .current: return ("Synced", "checkmark.circle", BaryaTokens.positive)
         case .offline: return ("Offline", "wifi.slash", BaryaTokens.pending)
+        case .waking: return ("Waking the server", "hourglass", BaryaTokens.muted)
         case .expired: return ("Sign in to sync", "lock", BaryaTokens.pending)
         case .blocked: return ("Wallet needs review", "exclamationmark.circle", BaryaTokens.pending)
         }
@@ -155,7 +154,6 @@ struct SyncStatus: View {
 
 struct SettingsView: View {
     let store: WalletStore
-    @Binding var deviceLockEnabled: Bool
     let showQueue: () -> Void
     @State private var showSignOut = false
     @State private var showReauth = false
@@ -191,14 +189,6 @@ struct SettingsView: View {
                     SettingsLabel("Sign out on this device", symbol: "rectangle.portrait.and.arrow.right", tint: BaryaTokens.negative)
                 }
                 .disabled(store.syncing || store.authenticating)
-            }
-            Section("Privacy") {
-                Toggle(isOn: Binding(get: { deviceLockEnabled }, set: { updateLock($0) })) {
-                    SettingsLabel("Lock wallet after leaving Barya", symbol: "faceid", tint: BaryaTokens.positive)
-                }
-                Text("Barya uses Face ID, Touch ID or your device passcode to unlock. Cached records are encrypted on this device.")
-                    .foregroundStyle(BaryaTokens.muted)
-                    .font(.subheadline)
             }
             Section {
                 Toggle(isOn: $hideAmounts) {
@@ -241,17 +231,6 @@ struct SettingsView: View {
                 }
                 .orbitalSheet()
         }
-    }
-
-    private func updateLock(_ enabled: Bool) {
-        if enabled {
-            var error: NSError?
-            guard LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
-                store.message = "Set a device passcode to enable wallet locking."
-                return
-            }
-        }
-        deviceLockEnabled = enabled
     }
 }
 

@@ -111,4 +111,21 @@ private nonisolated final class LogoutProtocol: URLProtocol, @unchecked Sendable
         #expect(API(base: URL(string: "https://api.example.com")!).localServer == nil)
         #expect(ServerProblem.unreachable.message(local: "10.0.0.5").contains("10.0.0.5"))
     }
+
+    @Test func autoLockWaitsForItsInterval() {
+        let left = Date(timeIntervalSince1970: 1_000)
+        #expect(AutoLock.immediately.due(leftAt: left, now: left))
+        #expect(!AutoLock.oneMinute.due(leftAt: left, now: left.addingTimeInterval(59)))
+        #expect(AutoLock.oneMinute.due(leftAt: left, now: left.addingTimeInterval(60)))
+        #expect(!AutoLock.fifteenMinutes.due(leftAt: left, now: left.addingTimeInterval(899)))
+    }
+
+    /// A signed-in wallet calls a sleeping server "waking"; only a device without a network is "offline".
+    @Test func aSleepingServerIsNotOffline() {
+        #expect(WalletStore.connection(after: URLError(.notConnectedToInternet)) == .offline)
+        #expect(WalletStore.connection(after: URLError(.timedOut)) == .waking)
+        #expect(WalletStore.connection(after: URLError(.cannotConnectToHost)) == .waking)
+        #expect(WalletStore.connection(after: APIError(code: "unavailable", message: "", status: 503)) == .waking)
+        #expect(WalletStore.connection(after: APIError(code: "bad_request", message: "", status: 400)) == .offline)
+    }
 }

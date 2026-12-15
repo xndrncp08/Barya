@@ -1,4 +1,5 @@
 import Foundation
+import LocalAuthentication
 import Observation
 
 @Observable
@@ -8,6 +9,8 @@ final class WalletStore {
 
     enum Connection: Equatable {
         case connecting, current, offline, expired
+        /// The device is online but the server has not answered yet, as after free hosting sleeps.
+        case waking
         case blocked(WalletSyncProblem)
     }
 
@@ -27,6 +30,25 @@ final class WalletStore {
     private(set) var syncing = false
     private(set) var authenticating = false
     private(set) var server = Server.unknown
+    /// Face ID guards the saved session. The flag is not secret: the session itself is in a keychain item only the
+    /// current enrollment can read.
+    private(set) var biometricLock = UserDefaults.standard.bool(forKey: "biometricLock") {
+        didSet { UserDefaults.standard.set(biometricLock, forKey: "biometricLock") }
+    }
+    var autoLock = AutoLock(rawValue: UserDefaults.standard.integer(forKey: "autoLockSeconds")) ?? .immediately {
+        didSet { UserDefaults.standard.set(autoLock.rawValue, forKey: "autoLockSeconds") }
+    }
+    private(set) var locked = UserDefaults.standard.bool(forKey: "biometricLock")
+    private(set) var unlocking = false
+    private(set) var unlockProblem: String?
+    /// Whether Face ID was already offered since Barya last locked; a cancelled prompt waits for a tap.
+    private(set) var prompted = false
+    private(set) var unlocks = 0
+    private(set) var unlockFailures = 0
+    var offerBiometrics = false
+    private var leftAt: Date?
+    /// The Face ID check in progress, so choosing the password can close its prompt.
+    private var biometricCheck: LAContext?
     private(set) var demo = false
     var message: String?
 
@@ -44,6 +66,7 @@ final class WalletStore {
     private var credentialAccount: String? {
         api.map { "session-" + SecureWallet.digest($0.base.absoluteString) }
     }
+    private var protectedAccount: String? { credentialAccount.map { $0 + "-biometric" } }
 
     var hasSetup: Bool { api != nil }
     var wallet: Wallet? { local.wallet }
@@ -57,6 +80,12 @@ final class WalletStore {
         guard !started else { return }
         started = true
         guard let api, let credentialAccount else { return }
+        // The saved session waits for Face ID; `unlock()` opens it.
+        if biometricLock {
+            started = false
+            locked = true
+            return
+        }
         #if DEBUG
         let configuredToken = Bundle.main.object(forInfoDictionaryKey: "BaryaDemoToken") as? String
         if let demoToken = ProcessInfo.processInfo.environment["BARYA_DEMO_TOKEN"] ?? configuredToken, !demoToken.isEmpty {
@@ -153,6 +182,7 @@ final class WalletStore {
                 return .codeRequired
             }
             try activate(result, demo: false)
+            offerBiometricsIfUseful()
             return nil
         } catch let error as APIError where error.code == "email_not_confirmed" {
             return .unconfirmed(email)
@@ -177,6 +207,7 @@ final class WalletStore {
             return .message("Sign in with your password and authenticator code to continue.")
         }
         do { try activate(result, demo: false) } catch { return .message(error.localizedDescription) }
+        offerBiometricsIfUseful()
         return nil
     }
 
@@ -190,6 +221,7 @@ final class WalletStore {
             guard result.user.id == pending.user.id else { return .message("Sign in again to continue.") }
             pendingSignIn = nil
             try activate(result, demo: false)
+            offerBiometricsIfUseful()
             return nil
         } catch let error as APIError where error.status == 401 {
             pendingSignIn = nil
@@ -251,6 +283,114 @@ final class WalletStore {
         try await submit { try await $0.account(path, email: email, password: password) }
     }
 
+    // MARK: Face ID
+
+    /// Checks Face ID, then opens the session it protects. Barya never falls back to the device passcode: a failed or
+    /// changed Face ID leads to the password, and to the authenticator code when two-step verification is on.
+    func unlock() async {
+        guard locked, !unlocking, let protectedAccount else { return }
+        unlocking = true
+        prompted = true
+        defer { unlocking = false }
+        let context = LAContext()
+        context.localizedFallbackTitle = ""
+        biometricCheck = context
+        defer { biometricCheck = nil }
+        do {
+            guard try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Unlock your Barya wallet.")
+            else { return }
+            guard let data = try keychain.readProtected(protectedAccount, context: context) else {
+                let name = Biometry.current().name
+                try keychain.remove(protectedAccount)
+                biometricLock = false
+                signInInstead()
+                message = "\(name) changed on this iPhone. Sign in with your password to turn it on again."
+                return
+            }
+            if session == nil {
+                try activate(JSONDecoder().decode(Session.self, from: data), demo: false)
+                started = true
+            }
+            unlockProblem = nil
+            locked = false
+            unlocks += 1
+        } catch where Biometry.cancelled(error) {
+            return
+        } catch let error as LAError {
+            unlockFailures += 1
+            unlockProblem = Biometry.problem(error)
+        } catch {
+            unlockFailures += 1
+            unlockProblem = error.localizedDescription
+        }
+    }
+
+    /// Leaves the lock screen for the password form. The wallet leaves memory; pending entries stay encrypted on
+    /// this device and resume after signing in to the same account.
+    func signInInstead() {
+        biometricCheck?.invalidate()
+        session = nil
+        local = LocalWallet()
+        repository = nil
+        connection = .connecting
+        unlockProblem = nil
+        locked = false
+        started = true
+    }
+
+    /// Turns Face ID on after it succeeds once, then moves the saved session behind it.
+    func enableBiometrics() async -> String? {
+        guard let session, !demo, let credentialAccount, let protectedAccount else { return "Sign in to turn this on." }
+        let context = LAContext()
+        context.localizedFallbackTitle = ""
+        do {
+            guard try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
+                                                   localizedReason: "Unlock Barya with \(Biometry.current().name).") else { return nil }
+            try keychain.writeProtected(JSONEncoder().encode(session), account: protectedAccount)
+            try keychain.remove(credentialAccount)
+        } catch where Biometry.cancelled(error) {
+            return nil
+        } catch let error as LAError {
+            return Biometry.problem(error)
+        } catch {
+            return error.localizedDescription
+        }
+        biometricLock = true
+        offerBiometrics = false
+        return nil
+    }
+
+    func disableBiometrics() {
+        guard let session, let credentialAccount, let protectedAccount else { return }
+        do {
+            try keychain.write(JSONEncoder().encode(session), account: credentialAccount)
+            try keychain.remove(protectedAccount)
+            biometricLock = false
+        } catch { message = error.localizedDescription }
+    }
+
+    func declineBiometrics() {
+        offerBiometrics = false
+        UserDefaults.standard.set(true, forKey: "biometricOfferDeclined")
+    }
+
+    private func offerBiometricsIfUseful() {
+        offerBiometrics = !biometricLock && !UserDefaults.standard.bool(forKey: "biometricOfferDeclined") && Biometry.current().available
+    }
+
+    func didEnterBackground(at now: Date = .now) {
+        if leftAt == nil { leftAt = now }
+    }
+
+    /// Locks when Barya has been away for at least the auto-lock interval.
+    func didBecomeActive(at now: Date = .now) {
+        defer { leftAt = nil }
+        guard let leftAt, biometricLock, session != nil, !locked, autoLock.due(leftAt: leftAt, now: now) else { return }
+        locked = true
+        prompted = false
+        unlockProblem = nil
+    }
+
     func explain(_ error: Error, fallback: String) -> String {
         ServerProblem(error)?.message(local: api?.localServer) ?? SignInView.explain(error, fallback: fallback)
     }
@@ -263,6 +403,9 @@ final class WalletStore {
         defer { authenticating = false }
         do {
             if let credentialAccount { try keychain.remove(demo ? credentialAccount + "-demo" : credentialAccount) }
+            if let protectedAccount { try keychain.remove(protectedAccount) }
+            biometricLock = false
+            locked = false
             session = nil
             local = LocalWallet()
             repository = nil
@@ -349,7 +492,16 @@ final class WalletStore {
             connection = .offline
             message = error.localizedDescription
         } catch {
-            if !Task.isCancelled { connection = .offline }
+            if !Task.isCancelled { connection = Self.connection(after: error) }
+        }
+    }
+
+    /// A device without a network is offline. A server that times out, refuses or answers 502–504 is still waking.
+    static func connection(after error: Error) -> Connection {
+        if let status = (error as? APIError)?.status, (502...504).contains(status) { return .waking }
+        return switch ServerProblem(error) {
+        case .slow?, .unreachable?: .waking
+        default: .offline
         }
     }
 
@@ -576,7 +728,8 @@ final class WalletStore {
     }
 
     private func saveCredential(_ session: Session) throws {
-        guard let credentialAccount else { return }
+        guard let credentialAccount, let protectedAccount else { return }
+        if biometricLock { return try keychain.writeProtected(JSONEncoder().encode(session), account: protectedAccount) }
         try keychain.write(JSONEncoder().encode(session), account: credentialAccount)
     }
 

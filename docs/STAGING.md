@@ -111,7 +111,8 @@ Test accounts were disposable `@barya.test` users created directly in `auth.user
 2. Connect the iPhone and turn on Developer Mode. In Xcode, open `apps/ios/Barya.xcodeproj`, choose the **Barya** scheme and the iPhone, and press Run.
 3. On the first install, trust the certificate in Settings > General > VPN & Device Management.
 4. Sign in with an account confirmed through the web. Email links open in Safari; universal links need a paid team and `BARYA_IOS_APP_IDS`.
-5. After 15 idle minutes Render needs about 13 seconds to wake. The sign-in screen starts that as it opens, shows "Waking the server", and holds the password until the server answers.
+5. After 15 idle minutes Render needs about 13 seconds to wake. The sign-in screen starts that as it opens, shows "Waking the server", and holds the password until the server answers. A signed-in app shows the same status in place of "Offline" until the server answers.
+6. Sign in, then choose **Turn on Face ID**, or use Settings > Security > Face ID later.
 
 Personal Team builds expire after 7 days; run again from Xcode to renew.
 

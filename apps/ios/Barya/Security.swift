@@ -24,6 +24,7 @@ struct SecurityView: View {
     }
 
     private var enabled: Bool { !(info?.factors.isEmpty ?? true) }
+    private let biometry = Biometry.current()
 
     var body: some View {
         List {
@@ -35,6 +36,24 @@ struct SecurityView: View {
                 Button("Change password", systemImage: "key") { sheet = .password }
             } header: { Text("Password") } footer: {
                 Text("Changing your password signs you out on every device.")
+            }
+            Section {
+                Toggle(isOn: Binding(get: { store.biometricLock }, set: { on in
+                    if on { Task { problem = await store.enableBiometrics() } } else { store.disableBiometrics() }
+                })) {
+                    Label(biometry.name, systemImage: biometry.symbol)
+                }
+                .disabled(!biometry.available && !store.biometricLock)
+                .accessibilityIdentifier("biometric-lock")
+                if store.biometricLock {
+                    Picker("Require \(biometry.name)", selection: Binding(get: { store.autoLock }, set: { store.autoLock = $0 })) {
+                        ForEach(AutoLock.allCases) { Text($0.label).tag($0) }
+                    }
+                }
+            } header: { Text(biometry.name) } footer: {
+                Text(biometry.available || store.biometricLock
+                     ? "Barya hides your wallet when it leaves the screen and asks for \(biometry.name) when you return. If \(biometry.name) changes on this iPhone, Barya asks for your password again."
+                     : "Set up \(biometry.name) in the Settings app to lock Barya with it.")
             }
             Section {
                 LabeledContent("Status") {

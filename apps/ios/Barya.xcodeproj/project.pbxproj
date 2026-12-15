@@ -59,6 +59,7 @@
 		C3AD8ADB7106DFA19AC7F353 /* WorkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD3A8B1E20885B1617B35EC6 /* WorkView.swift */; };
 		C83496F88D2D804F3BA56A9E /* WorkSessionUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 551C41DF10783267E2CC797A /* WorkSessionUITests.swift */; };
 		CB869E12C8A5F8026CB9292C /* TodayBriefTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA38B9DAD29DB7416504994B /* TodayBriefTests.swift */; };
+		B10D3E7A9C2F4E61A8D5C301 /* Biometrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10D3E7A9C2F4E61A8D5C302 /* Biometrics.swift */; };
 		CDDB8D17579A33BB776A6116 /* SecureWallet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF927DD8B1C78525EBF16A39 /* SecureWallet.swift */; };
 		D0A3E27BCA302004F3DA689F /* LogoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A96D10A667FA4DDE82B08F84 /* LogoutTests.swift */; };
 		D14ED0D86BA472736D555D30 /* BaryaTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = E22E62157021A91E2B4C5047 /* BaryaTokens.swift */; };
@@ -185,6 +186,7 @@
 		C7E0D66F16CC31A044456FA3 /* BaryaWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaryaWidgets.swift; sourceTree = "<group>"; };
 		C978AEA5AB7018A05B093A1D /* BaryaIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaryaIntents.swift; sourceTree = "<group>"; };
 		CC74C942CDEBE6EA65B4B6E1 /* BaryaTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BaryaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B10D3E7A9C2F4E61A8D5C302 /* Biometrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Biometrics.swift; sourceTree = "<group>"; };
 		CF927DD8B1C78525EBF16A39 /* SecureWallet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecureWallet.swift; sourceTree = "<group>"; };
 		D3CF9B2795CB64A0EF94F6C8 /* Scenarios.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scenarios.swift; sourceTree = "<group>"; };
 		D8D8316A51873E0D92B7775B /* Wallet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Wallet.swift; sourceTree = "<group>"; };
@@ -358,6 +360,7 @@
 				D3C1A0B1C2D3E4F5A6B7C8DA /* DecisionLab.swift */,
 				D3CF9B2795CB64A0EF94F6C8 /* Scenarios.swift */,
 				ECAE1911472CADD7D63A5974 /* ScenarioView.swift */,
+				B10D3E7A9C2F4E61A8D5C302 /* Biometrics.swift */,
 				CF927DD8B1C78525EBF16A39 /* SecureWallet.swift */,
 				53F45FD04966BC7AFBB25E43 /* StatementImportView.swift */,
 				81CC8A2BE4315FDD38D833BA /* StatementText.swift */,
@@ -634,6 +637,7 @@
 				D3C1A0B1C2D3E4F5A6B7C8D9 /* DecisionLab.swift in Sources */,
 				E254E0DC0BE12FA6B1538E68 /* ScenarioView.swift in Sources */,
 				5457E9780FA0F2B9B074A6DF /* Scenarios.swift in Sources */,
+				B10D3E7A9C2F4E61A8D5C301 /* Biometrics.swift in Sources */,
 				CDDB8D17579A33BB776A6116 /* SecureWallet.swift in Sources */,
 				A7849B9C6ACF1B5F146C9334 /* StatementImportView.swift in Sources */,
 				441D3BE76FD5A94996BB8C0C /* StatementText.swift in Sources */,

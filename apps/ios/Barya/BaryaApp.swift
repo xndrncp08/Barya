@@ -1,38 +1,28 @@
-import LocalAuthentication
 import SwiftUI
 
 @main
 struct BaryaApp: App {
     @State private var store = WalletStore.shared
     @State private var live = LiveSessionController.shared
-    @State private var locked = true
     @State private var emailLink: AuthLink?
-    @AppStorage("deviceLockEnabled") private var deviceLockEnabled = false
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
             Group {
-                if deviceLockEnabled && locked {
-                    AccountGate(title: "Barya is locked", detail: "Unlock with your device to see your wallet.") {
-                        Button("Unlock wallet") { Task { await unlock() } }
-                            .buttonStyle(PrimaryAction())
-                    }
-                } else if store.session == nil {
-                    SignInView(store: store)
+                if store.session != nil {
+                    WalletTabs(store: store)
+                } else if store.locked {
+                    // The shield window above this holds the lock screen.
+                    ZStack { OrbitalField(); OrbitRings() }.ignoresSafeArea()
+                        .task { Shield.shared.update(store: store, active: phase == .active) }
                 } else {
-                    WalletTabs(store: store, deviceLockEnabled: $deviceLockEnabled)
+                    SignInView(store: store)
                 }
             }
             .tint(BaryaTokens.focus)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(BaryaTokens.canvas.ignoresSafeArea())
-            .overlay {
-                if phase != .active {
-                    BaryaTokens.canvas.ignoresSafeArea().overlay { OrbitLockup() }
-                        .accessibilityHidden(true)
-                }
-            }
             .alert("Barya", isPresented: Binding(get: { store.message != nil }, set: { show in
                 if !show { store.message = nil }
             })) {
@@ -41,16 +31,27 @@ struct BaryaApp: App {
                 Text(store.message ?? "")
             }
             .onChange(of: phase) { _, value in
-                if value == .background, deviceLockEnabled { locked = true }
-                if value == .background { CalendarSync.scheduleBackgroundRefresh(store: store) }
+                if value == .background {
+                    store.didEnterBackground()
+                    CalendarSync.scheduleBackgroundRefresh(store: store)
+                }
+                if value == .active { store.didBecomeActive() }
+                Shield.shared.update(store: store, active: value == .active)
                 if value != .active { live.markSeen() }
             }
             .onOpenURL { url in
                 if let link = AuthLink.parse(url, domain: AuthLink.domain) { emailLink = link }
             }
             // Email links wait behind the device lock.
-            .sheet(item: Binding(get: { deviceLockEnabled && locked ? nil : emailLink }, set: { emailLink = $0 })) { link in
+            .sheet(item: Binding(get: { store.locked ? nil : emailLink }, set: { emailLink = $0 })) { link in
                 EmailLinkView(link: link, store: store)
+            }
+            .sheet(isPresented: Binding(get: { store.offerBiometrics && !store.locked && emailLink == nil },
+                                        set: { if !$0 { store.offerBiometrics = false } })) {
+                BiometricOffer(store: store).orbitalSheet()
+            }
+            .onChange(of: store.locked, initial: true) { _, _ in
+                Shield.shared.update(store: store, active: phase == .active)
             }
             #if DEBUG
             .task {
@@ -59,9 +60,6 @@ struct BaryaApp: App {
                 }
             }
             #endif
-            .onChange(of: deviceLockEnabled) { _, enabled in
-                if enabled && phase == .active { locked = false }
-            }
             .task(id: phase) {
                 guard phase == .active else { return }
                 var calendarChecked = false
@@ -69,7 +67,7 @@ struct BaryaApp: App {
                 live.recover()
                 while !Task.isCancelled {
                     live.tick()
-                    if !deviceLockEnabled || !locked {
+                    if !store.locked {
                         await store.start()
                         await store.sync()
                         if store.connection == .current {
@@ -116,14 +114,6 @@ struct BaryaApp: App {
         CalendarSync.scheduleBackgroundRefresh(store: store)
     }
 
-    private func unlock() async {
-        let context = LAContext()
-        do {
-            locked = try await !context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Unlock your Barya wallet.")
-        } catch let error as LAError where error.code == .userCancel || error.code == .systemCancel {
-            return
-        } catch { store.message = "Unlocking failed. Try Face ID or your device passcode again." }
-    }
 }
 
 struct OrbitLockup: View {

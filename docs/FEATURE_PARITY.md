@@ -27,7 +27,7 @@ Both clients use the same Go API and contract. Every financial result is calcula
 | Inbox and Sentinel findings | Yes | Yes (filters, evidence, dismiss, snooze, resolve, reopen, paycheque decisions, settings; readable offline) | Go integration; Playwright; Swift unit; paired browser and simulator |
 | Autopilot rules, dry run, history, envelopes | Yes | Yes (create, edit, preview, enable and run, turn off, run now; readable offline) | Go integration; Playwright; Swift unit; paired browser and simulator |
 | Accounts: sign-up, email confirmation, password reset, two-step verification, Security settings | Yes (email links open `/auth/confirm`) | Yes (email links open the app as universal links on the configured host) | Go, Playwright and Swift UI against local Supabase Auth; hosted-mode rehearsal (`scripts/rehearse-staging.sh`); universal-link association on a device not verified |
-| Device lock (Face ID / passcode) | — | Yes | Swift unit (simulator) |
+| Face ID lock, auto-lock and app-switcher privacy | — | Yes | Swift unit; simulator UI with simulated Face ID |
 | Work sessions, Live Activity (privacy setting), widgets, App Intents | — | Yes | Swift unit (earnings, recovery, snapshots) and UI (session, privacy); not verified on a physical device |
 
 ## Open parity gaps

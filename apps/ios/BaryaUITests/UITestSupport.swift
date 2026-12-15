@@ -1,3 +1,4 @@
+import notify
 import XCTest
 
 /// Helpers shared by the UI test classes.
@@ -65,4 +66,16 @@ extension XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
     }
+}
+
+/// Drives the simulator's Face ID through the notifications its biometric service listens for.
+enum SimulatedFaceID {
+    static func enroll(_ enrolled: Bool) {
+        var token: Int32 = 0
+        notify_register_check("com.apple.BiometricKit.enrollmentChanged", &token)
+        notify_set_state(token, enrolled ? 1 : 0)
+        notify_post("com.apple.BiometricKit.enrollmentChanged")
+    }
+
+    static func match() { notify_post("com.apple.BiometricKit_Sim.pearl.match") }
 }

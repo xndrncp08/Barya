@@ -6,7 +6,7 @@ import SQLite3
 struct DeviceKeychain {
     var service = "com.barya.ios.secure-storage"
 
-    private func query(_ account: String) -> [String: Any] {
+    func query(_ account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: service, kSecAttrAccount as String: account]
     }

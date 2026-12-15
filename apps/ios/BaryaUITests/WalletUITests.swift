@@ -653,25 +653,7 @@ final class WalletUITests: XCTestCase {
         let env = ProcessInfo.processInfo.environment
         let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an API in Supabase mode.")
         let mailpit = try XCTUnwrapOrSkip(env["BARYA_TEST_MAILPIT"], "Provide the local Mailpit address.")
-        let email = "ios-mfa-\(Int(Date().timeIntervalSince1970))@barya.test"
-        let password = "orbit lantern river 2026"
-        func post(_ path: String, _ token: String?, _ body: [String: String]) async throws -> [String: Any] {
-            var request = URLRequest(url: URL(string: address)!.appending(path: path))
-            request.httpMethod = "POST"
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
-            let (data, _) = try await URLSession.shared.data(for: request)
-            return (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
-        }
-        _ = try await post("v1/account", nil, ["email": email, "password": password])
-        _ = try await post("v1/account/verify", nil, ["tokenHash": try await Self.latestLink(mailpit: mailpit, email: email), "type": "signup"])
-        let session = try await post("v1/session", nil, ["email": email, "password": password])
-        let token = try XCTUnwrap(session["accessToken"] as? String)
-        let enrollment = try await post("v1/account/mfa/enroll", token, [:])
-        let secret = try XCTUnwrap(enrollment["secret"] as? String)
-        let stepped = try await post("v1/account/mfa/verify", token, ["factorId": try XCTUnwrap(enrollment["factorId"] as? String), "code": try await Self.code(secret)])
-        XCTAssertNotNil(stepped["accessToken"], "\(stepped)")
+        let (email, password, secret) = try await Self.twoStepAccount(address: address, mailpit: mailpit, prefix: "ios-mfa")
 
         let app = XCUIApplication()
         app.launchEnvironment["BARYA_API_URL"] = address
@@ -703,13 +685,120 @@ final class WalletUITests: XCTestCase {
         app.buttons["Security"].tap()
         XCTAssertTrue(app.staticTexts["Status, On"].waitForExistence(timeout: 15), app.debugDescription)
         keepScreenshot(of: app, named: "security-settings")
-        app.buttons["Sign out other devices"].tap()
+        let others = app.buttons["Sign out other devices"]
+        for _ in 0..<4 where !others.isHittable { app.swipeUp() }
+        others.tap()
+        // The confirmation appears at the top of the list.
+        for _ in 0..<4 { app.swipeDown() }
         XCTAssertTrue(app.staticTexts["Other devices are signed out."].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     @MainActor private static var lastWindow = 0
 
     /// An RFC 6238 code from a base32 key, waiting for a window not used before.
+    /// A confirmed synthetic account with an authenticator, made through the API.
+    private static func twoStepAccount(address: String, mailpit: String, prefix: String) async throws -> (String, String, String) {
+        let email = "\(prefix)-\(Int(Date().timeIntervalSince1970))@barya.test"
+        let password = "orbit lantern river 2026"
+        func post(_ path: String, _ token: String?, _ body: [String: String]) async throws -> [String: Any] {
+            var request = URLRequest(url: URL(string: address)!.appending(path: path))
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            let (data, _) = try await URLSession.shared.data(for: request)
+            return (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+        }
+        _ = try await post("v1/account", nil, ["email": email, "password": password])
+        _ = try await post("v1/account/verify", nil, ["tokenHash": try await Self.latestLink(mailpit: mailpit, email: email), "type": "signup"])
+        let session = try await post("v1/session", nil, ["email": email, "password": password])
+        let token = try XCTUnwrap(session["accessToken"] as? String)
+        let enrollment = try await post("v1/account/mfa/enroll", token, [:])
+        let secret = try XCTUnwrap(enrollment["secret"] as? String)
+        let stepped = try await post("v1/account/mfa/verify", token, ["factorId": try XCTUnwrap(enrollment["factorId"] as? String), "code": try await Self.code(secret)])
+        XCTAssertNotNil(stepped["accessToken"], "\(stepped)")
+        return (email, password, secret)
+    }
+
+    /// Signs in with a password and authenticator code, turns on Face ID from the offer, and checks the lock on return,
+    /// on a cold launch, after a cancelled prompt and through the password route.
+    @MainActor func testFaceIDLocksAndUnlocksTheWallet() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an API in Supabase mode.")
+        let mailpit = try XCTUnwrapOrSkip(env["BARYA_TEST_MAILPIT"], "Provide the local Mailpit address.")
+        let (email, password, secret) = try await Self.twoStepAccount(address: address, mailpit: mailpit, prefix: "ios-faceid")
+        SimulatedFaceID.enroll(true)
+        // A failed interaction ends the test without unwinding `defer`; teardown always runs.
+        addTeardownBlock { SimulatedFaceID.enroll(false) }
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func match() {
+            // The first use asks for permission once.
+            let allow = springboard.buttons["OK"]
+            if allow.waitForExistence(timeout: 3) { allow.tap() }
+            Thread.sleep(forTimeInterval: 1)
+            SimulatedFaceID.match()
+        }
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = address
+        app.launch()
+        XCTAssertTrue(app.textFields["Email"].waitForExistence(timeout: 15), app.debugDescription)
+        app.textFields["Email"].tap()
+        app.textFields["Email"].typeText(email)
+        app.secureTextFields["Password"].tap()
+        app.secureTextFields["Password"].typeText(password)
+        app.buttons["Sign in"].tap()
+        let field = app.textFields["Verification code"]
+        XCTAssertTrue(field.waitForExistence(timeout: 15), app.debugDescription)
+        field.tap()
+        field.typeText(try await Self.code(secret))
+
+        // Offered only after the code step completes.
+        let turnOn = app.buttons["Turn on Face ID"]
+        XCTAssertTrue(turnOn.waitForExistence(timeout: 20), app.debugDescription)
+        keepScreenshot(of: app, named: "face-id-offer")
+        turnOn.tap()
+        match()
+        XCTAssertTrue(turnOn.waitForNonExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 10), app.debugDescription)
+
+        // Auto-lock defaults to immediately: returning asks again, and the lock covers the wallet.
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        let locked = app.staticTexts["Barya is locked"]
+        XCTAssertTrue(locked.waitForExistence(timeout: 10), app.debugDescription)
+        keepScreenshot(of: app, named: "face-id-lock")
+        match()
+        XCTAssertTrue(locked.waitForNonExistence(timeout: 10), app.debugDescription)
+
+        // A cold launch reads the session only through Face ID. Cancelling keeps the wallet locked.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(locked.waitForExistence(timeout: 10), app.debugDescription)
+        let cancel = springboard.buttons["Cancel"]
+        if cancel.waitForExistence(timeout: 5) { cancel.tap() }
+        XCTAssertTrue(locked.exists)
+        XCTAssertFalse(app.tabBars.buttons["Home"].isHittable)
+        app.buttons["Unlock with Face ID"].tap()
+        match()
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(locked.waitForNonExistence(timeout: 10), app.debugDescription)
+
+        // Signing in with the password instead still asks for the authenticator code.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(locked.waitForExistence(timeout: 10), app.debugDescription)
+        if cancel.waitForExistence(timeout: 5) { cancel.tap() }
+        app.buttons["Sign in with password"].tap()
+        XCTAssertTrue(app.textFields["Email"].waitForExistence(timeout: 10), app.debugDescription)
+        app.textFields["Email"].tap()
+        // An empty field reports its placeholder as its value.
+        if (app.textFields["Email"].value as? String) != email { app.textFields["Email"].typeText(email) }
+        app.secureTextFields["Password"].tap()
+        app.secureTextFields["Password"].typeText(password)
+        app.buttons["Sign in"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 15), app.debugDescription)
+    }
+
     @MainActor private static func code(_ secret: String) async throws -> String {
         while Int(Date().timeIntervalSince1970) / 30 == lastWindow { try await Task.sleep(for: .milliseconds(500)) }
         lastWindow = Int(Date().timeIntervalSince1970) / 30

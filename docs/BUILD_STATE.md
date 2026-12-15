@@ -1,5 +1,24 @@
 # Barya build state
 
+## Face ID and app privacy (2026-12-14)
+
+Merged `integration/liftoff` (`5240800`) into `feat/barya-foundation` without rewriting either branch; both now carry the iPhone connection fix and the Liftoff verification. No API, web or SQL change, so nothing was redeployed.
+
+- **Face ID.** After a sign-in completes, including its authenticator code, Barya offers Face ID once; Settings > Security > Face ID turns it on or off, with auto-lock immediately or after 1, 5 or 15 minutes. Turning it on moves the session into a keychain item bound to this device's current enrollment (`biometryCurrentSet`, passcode required, this device only). A cold launch reads the session only after LocalAuthentication succeeds. A changed enrollment makes the item unreadable, so Barya asks for the password, and the code when two-step verification is on. Barya never falls back to the device passcode. Server authorization is unchanged: an unlocked session still syncs, refreshes and expires as before, and a revoked one shows "Sign in to sync".
+- **Privacy.** A window above every sheet shows the Orbit in the app switcher and holds the lock screen, so neither a sheet nor a preview shows amounts. The encrypted wallet cache stays on its device-bound key, so a Face ID change cannot destroy queued changes; "Sign in with password" clears the wallet from memory and keeps them for the same account.
+- **Lock screen.** The Orbital field and rings, a breathing glow behind the Face ID mark, a fade on unlock and success or error haptics. Face ID is offered as soon as Barya is in front; choosing the password closes a pending prompt.
+- **Server status.** A signed-in wallet shows "Waking the server" when the server times out, refuses the connection or answers 502–504, and "Offline" only when the device has no network.
+- The previous UI-only device lock, which allowed the passcode, is replaced. Turn Face ID on again after updating.
+
+| Check | Result |
+| --- | --- |
+| Full iOS suite on an iPhone 18 Pro simulator: 80 unit tests, including auto-lock timing and waking versus offline, and 15 UI tests | Passed; 12 UI tests that need Supabase, a paired browser or hosted staging skipped and run below |
+| Simulated Face ID on a local Supabase stack: offer after the code step, lock on return, cold launch, cancelled prompt, password route back to the code step | Passed |
+| Two-step sign-in and Security; sign-up, confirmation and sign-in | Passed |
+| Physical iPhone 15 Pro Max | Installed. Face ID itself needs the owner: the phone was locked, so the build could not be opened remotely |
+
+Hosted email links are still pending: the Supabase dashboard was not signed in, so the Site URL, redirect URLs and templates in [STAGING.md](STAGING.md) are unchanged and links still end at `localhost`.
+
 ## iPhone connection to staging (2026-12-13)
 
 "Could not connect to the server" on a physical iPhone had two causes:
