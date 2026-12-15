@@ -216,7 +216,13 @@ test("two-step verification guards sign-in and its own removal", async ({ page }
   await expect(dialog.getByText("Two-step verification is off.")).toBeVisible();
 
   await dialog.getByRole("button", { name: "Sign out everywhere" }).click();
-  await dialog.getByRole("button", { name: "Confirm: sign out everywhere" }).click();
+  const revokeAll = dialog.getByRole("button", { name: "Confirm: sign out everywhere" });
+  await page.route("**/api/account/sessions/revoke", (route) => route.fulfill({
+    status: 503, json: { code: "unavailable", message: "Revocation unavailable." },
+  }), { times: 1 });
+  await revokeAll.click();
+  await expect(dialog.getByText(/Revocation unavailable|could not confirm sign-out/)).toBeVisible();
+  await revokeAll.click();
   await expect(page.getByText("Signed out on every device.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Sign in to Barya" })).toBeVisible();
 });

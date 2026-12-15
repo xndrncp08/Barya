@@ -31,14 +31,27 @@ case "$web" in
 esac
 
 # iOS fetches the association without following redirects and needs JSON naming the email-link path.
-association=$(curl -s -D - "$web/.well-known/apple-app-site-association")
-association_status=$(curl -s -o /dev/null -w '%{http_code}' "$web/.well-known/apple-app-site-association")
-if [ "$association_status" = 404 ]; then
+association=$(mktemp)
+trap 'rm -f "$association"' EXIT
+response=$(curl -s --max-time 30 -o "$association" -w '%{http_code} %{content_type}' "$web/.well-known/apple-app-site-association")
+association_status=${response%% *}
+if [ "$association_status" = 404 ] && [ -z "${BARYA_IOS_APP_IDS:-}" ]; then
     echo "note  no app-site association: set BARYA_IOS_APP_IDS on the web project for email links to open the app"
 else
     check "App-site association is served directly" "$association_status" 200
-    check "App-site association is JSON" "$(printf '%s' "$association" | count '^content-type: application/json')" 1
-    check "App-site association covers only /auth/confirm" "$(printf '%s' "$association" | count '"/":"/auth/confirm"')" 1
+    check "App-site association is JSON" "$(printf '%s' "$response" | count ' application/json')" 1
+    check "App IDs and email link paths" "$(node - "$association" <<'NODE'
+const assert = require("node:assert/strict");
+const { applinks, webcredentials } = JSON.parse(require("node:fs").readFileSync(process.argv[2]));
+assert.equal(applinks.details.length, 1);
+const [{ appIDs, components }] = applinks.details;
+assert.ok(appIDs.length);
+assert.deepEqual(webcredentials.apps, appIDs);
+for (const id of (process.env.BARYA_IOS_APP_IDS || "").split(",").filter(Boolean)) assert.ok(appIDs.includes(id.trim()));
+assert.deepEqual(components, ["signup", "recovery"].map(type => ({ "/": "/auth/confirm", "?": { token_hash: "?*", type } })));
+console.log("valid");
+NODE
+)" valid
 fi
 
 if [ "$failures" -gt 0 ]; then echo "$failures check(s) failed."; exit 1; fi

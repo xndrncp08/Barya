@@ -16,11 +16,14 @@ host_of() {
     host=${1#https://}
     host=${host%/}
     case "$1" in https://*) ;; *) echo "$2 must use https://." >&2; exit 1 ;; esac
-    case "$host" in ''|*[/:?#@]*) echo "$2 must be an https:// origin without a port or path." >&2; exit 1 ;; esac
+    case "$host" in ''|*[!a-zA-Z0-9.-]*|.*|*.|*..*) echo "$2 must be an https:// origin without a port or path." >&2; exit 1 ;; esac
     printf '%s' "$host"
 }
 api=$(host_of "$BARYA_STAGING_API" BARYA_STAGING_API)
 web=$(host_of "$BARYA_STAGING_WEB" BARYA_STAGING_WEB)
+
+case "$BARYA_TEAM.$BARYA_BUNDLE_PREFIX" in *[!A-Za-z0-9.-]*) echo "Invalid signing identifier." >&2; exit 1 ;; esac
+printf '%s' "$BARYA_TEAM.$BARYA_BUNDLE_PREFIX" | grep -Eq '^[A-Z0-9]{10}\.[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$' || exit 1
 
 umask 077
 {
@@ -33,7 +36,9 @@ umask 077
     if [ "${BARYA_LINKS:-}" = 1 ]; then
         echo "BARYA_APP_ENTITLEMENTS = Barya/BaryaLinks.entitlements"
         # Development builds fetch the association directly, which needs Settings > Developer > Associated Domains Development.
-        echo "BARYA_LINK_MODE = ?mode=developer"
+        if [ "${BARYA_LINK_DEVELOPER:-}" = 1 ]; then
+            echo "BARYA_LINK_MODE[config=Debug] = ?mode=developer"
+        fi
     fi
 } > "$root/apps/ios/Signing.local.xcconfig"
 

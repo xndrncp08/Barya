@@ -67,3 +67,37 @@ test("cross-origin logout cannot revoke a session or clear cookies", async (t) =
   assert.equal(response.status, 403);
   assert.equal(response.headers.get("set-cookie"), null);
 });
+
+test("password and MFA requests never substitute another tab's credentials", async (t) => {
+  const previous = process.env.BARYA_API_URL;
+  process.env.BARYA_API_URL = "https://api.example.test";
+  t.after(() => {
+    if (previous === undefined) delete process.env.BARYA_API_URL;
+    else process.env.BARYA_API_URL = previous;
+  });
+  const other = "00000000-0000-4000-8000-000000000002";
+  const calls: [string, string | null][] = [];
+  t.mock.method(globalThis, "fetch", async (url: URL, options: RequestInit) => {
+    calls.push([url.pathname, new Headers(options.headers).get("Authorization")]);
+    return Response.json({ ...renewed, user: { id: other }, expiresIn: 1800 });
+  });
+  async function post(path: string, id: string, reset = true) {
+    const request = new NextRequest("https://barya.example.test/api/" + path, {
+      method: "POST", body: "{}", headers: { origin: "https://barya.example.test", "content-type": "application/json",
+        "x-barya-user": id, cookie: `barya-access=active; barya-owner=${owner}${reset ? "; barya-reset=" + other + "%3Areset" : ""}` },
+    });
+    return POST(request, { params: Promise.resolve({ path: path.split("/") }) });
+  }
+  for (const path of ["password", "mfa"]) {
+    assert.equal((await post("account/recovery/" + path, owner)).status, 410);
+    assert.equal((await post("account/recovery/" + path, other, false)).status, 410);
+    const response = await post("account/recovery/" + path, other);
+    assert.equal(response.status, 200);
+    assert.equal(response.cookies.has("barya-access"), false);
+  }
+  assert.equal((await post("account/password", other)).status, 401);
+  assert.equal((await post("account/password", owner)).status, 200);
+  assert.deepEqual(calls, [
+    ["/v1/account/password", "Bearer reset"], ["/v1/account/mfa/verify", "Bearer reset"], ["/v1/account/password", "Bearer active"],
+  ]);
+});

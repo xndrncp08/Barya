@@ -127,9 +127,21 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
     }
     const secure = request.nextUrl.protocol === "https:" ||
       process.env.VERCEL === "1" || request.headers.get("x-forwarded-proto") === "https";
+    const owner = request.cookies.get(ownerCookie)?.value;
+    const intendedOwner = request.headers.get("x-barya-user");
+    const recovery = path === "account/recovery/password" || path === "account/recovery/mfa";
+    const reset = request.cookies.get(resetCookie)?.value;
+    const resetToken = recovery && intendedOwner && reset?.startsWith(intendedOwner + ":")
+      ? reset.slice(intendedOwner.length + 1) : undefined;
+    if (recovery && !resetToken) return error("link_expired", "Request a new reset link.", 410);
+    if (write && ["account/password", "account/reauthenticate", "account/mfa/verify", "account/sessions/revoke"].includes(path)
+        && (!owner || owner !== intendedOwner)) {
+      return error("account_changed", "Sign in again to continue.", 401);
+    }
     if (path === "session/logout" && write) {
       const revoked = await revokeSession(request).catch(() => false);
       const response = result({ signedOut: true, revoked });
+      response.cookies.set(resetCookie, "", { ...options, path: "/api/account", secure, maxAge: 0 });
       for (const name of [accessCookie, refreshCookie, ownerCookie]) {
         response.cookies.set(name, "", { ...options, secure, maxAge: 0 });
       }
@@ -160,41 +172,40 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
       if (!upstream.ok) return await translate(upstream);
       const verified = await upstream.json() as Session & { recovery: boolean };
       if (verified.recovery) {
-        const response = result({ recovery: true, email: verified.user.email, mfa: verified.user.mfa });
-        response.cookies.set(resetCookie, verified.accessToken, { ...options, path: "/api/account", secure, maxAge: Math.min(verified.expiresIn, 900) });
+        const response = result({ recovery: true, owner: verified.user.id, email: verified.user.email, mfa: verified.user.mfa });
+        response.cookies.set(resetCookie, verified.user.id + ":" + verified.accessToken, { ...options, path: "/api/account", secure, maxAge: Math.min(verified.expiresIn, 900) });
         return response;
       }
       const response = result({ recovery: false, user: verified.user });
       cookies(response, verified, secure);
       return response;
     }
-    if (path === "account/password" && write) {
-      const reset = request.cookies.get(resetCookie)?.value;
-      const token = reset ?? request.cookies.get(accessCookie)?.value;
+    if ((path === "account/password" || path === "account/recovery/password") && write) {
+      const token = resetToken ?? request.cookies.get(accessCookie)?.value;
       if (!token) return error("link_expired", "This reset link has expired. Request a new one.", 410);
       const body = await requestBody(request);
       if (body === null) return error("invalid_request", "Enter a new password.", 400);
       const upstream = await endpoint("/v1/account/password", token, body);
-      if (upstream.status === 401) return reset ? error("link_expired", "This reset link has expired. Request a new one.", 410) : error("unauthorized", "Sign in again to continue.", 401);
+      if (upstream.status === 401) return recovery ? error("link_expired", "This reset link has expired. Request a new one.", 410) : error("unauthorized", "Sign in again to continue.", 401);
       const response = await translate(upstream);
       // A new password ends every session, this browser's included.
-      if (upstream.ok) for (const name of [resetCookie, accessCookie, refreshCookie, ownerCookie]) {
+      if (upstream.ok) for (const name of recovery && owner !== intendedOwner
+        ? [resetCookie] : [resetCookie, accessCookie, refreshCookie, ownerCookie]) {
         response.cookies.set(name, "", { ...options, ...(name === resetCookie ? { path: "/api/account" } : {}), secure, maxAge: 0 });
       }
       return response;
     }
-    if ((path === "account/reauthenticate" || path === "account/mfa/verify") && write) {
-      // During recovery the step-up stays on the reset cookie, so the workspace still opens only after a new password.
-      const reset = path === "account/mfa/verify" && !request.cookies.get(accessCookie) ? request.cookies.get(resetCookie)?.value : undefined;
-      const token = reset ?? request.cookies.get(accessCookie)?.value;
+    if ((path === "account/reauthenticate" || path === "account/mfa/verify" || path === "account/recovery/mfa") && write) {
+      const token = resetToken ?? request.cookies.get(accessCookie)?.value;
       if (!token) return error("unauthorized", "Sign in again to continue.", 401);
       const body = await requestBody(request);
       if (body === null) return error("invalid_request", "Enter the code from your authenticator app.", 400);
-      const upstream = await endpoint(`/v1/${path}`, token, body, clientProof(request));
+      const upstream = await endpoint(recovery ? "/v1/account/mfa/verify" : `/v1/${path}`, token, body, clientProof(request));
       if (!upstream.ok) return await translate(upstream);
       const stepped = await upstream.json() as Session;
+      if (stepped.user.id !== intendedOwner) return error("account_changed", "Sign in again to continue.", 401);
       const response = result(stepped.user);
-      if (reset) response.cookies.set(resetCookie, stepped.accessToken, { ...options, path: "/api/account", secure, maxAge: Math.min(stepped.expiresIn, 900) });
+      if (recovery) response.cookies.set(resetCookie, stepped.user.id + ":" + stepped.accessToken, { ...options, path: "/api/account", secure, maxAge: Math.min(stepped.expiresIn, 900) });
       else cookies(response, stepped, secure);
       return response;
     }
@@ -233,8 +244,6 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
           path === "multiverse/evaluate" || path === "decisions/evaluate" || path === "replay" || path === "pulse" || path === "black-box" || path === "flight-plan" || path === "inbox" || path === "autopilot/run") && write)) {
       return error("not_found", "This route is unavailable.", 404);
     }
-    const owner = request.cookies.get(ownerCookie)?.value;
-    const intendedOwner = request.headers.get("x-barya-user");
     if (path !== "me" && (!owner || intendedOwner !== owner)) {
       return error("account_changed", "Sign in to sync this workspace.", 401);
     }

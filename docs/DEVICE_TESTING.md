@@ -48,7 +48,7 @@ Once staging is deployed (see [STAGING.md](STAGING.md)), the iPhone talks to it 
 
    - Only HTTPS origins are accepted.
    - Leave out `BARYA_LINKS=1` with a Personal Team, which cannot use associated domains. Email links then open the web app in Safari, which works the same way.
-2. With `BARYA_LINKS=1`, set `BARYA_IOS_APP_IDS=<team ID>.<bundle prefix>` on the staging web project (the script prints it). Then on the iPhone, turn on Settings > Developer > Associated Domains Development.
+2. With `BARYA_LINKS=1`, set `BARYA_IOS_APP_IDS=<team ID>.<bundle prefix>` on the staging web project (the script prints it). Run `BARYA_IOS_APP_IDS=<team ID>.<bundle prefix> scripts/check-staging.sh "$BARYA_STAGING_API" "$BARYA_STAGING_WEB"` with the same values. Normal builds use Apple's CDN. To test the origin directly, also set `BARYA_LINK_DEVELOPER=1` when generating the Debug configuration and enable Settings > Developer > Associated Domains Development on the iPhone. Reinstall after changing entitlements. Verify both mail links from Mail, then confirm an unrelated URL stays in Safari.
 3. Build and run as above. Create an account in the app with an address you can read on the phone. Use only synthetic money data.
 
 | Area | What to do | Expected |

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import dynamic from "next/dynamic";
 import { MotionConfig, motion } from "motion/react";
 import { lively, useSpotlight } from "../ui/motion";
-import { QueryClient, QueryClientProvider, keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { liveQuery } from "dexie";
 import {
   Activity, ArrowRight, BookOpen, BriefcaseBusiness, CalendarRange, CircleAlert, CircleUserRound, FlaskConical, GitBranch, Inbox as InboxIcon, LogOut, Newspaper,
@@ -146,7 +146,7 @@ function SessionGate({ sampleAvailable }: { sampleAvailable: boolean }) {
 
   if (session.isPending) return <main className="launch orbital-field"><OrbitMark size={56} reveal /><p role="status" className="inst">Opening Barya…</p></main>;
   if (!session.data || session.data.mfa === "required") return <SignIn sampleAvailable={sampleAvailable} signedIn={signedIn} expired={expired} logoutNotice={logoutNotice}
-    codeRequired={session.data?.mfa === "required"} />;
+    challengeOwner={session.data?.id} />;
   const current = session.data;
   return <Desk key={current.id} user={current} signOut={signOut} signInAgain={() => { setExpired(true); client.setQueryData(sessionKey, null); }}
     signedOutWith={async (notice) => { await setSession(); setLogoutNotice(notice); client.setQueryData(sessionKey, null); }} />;
@@ -285,7 +285,6 @@ function Desk({ user, signOut, signInAgain, signedOutWith }: { user: User; signO
     queryKey: ["forecast", user.id, currency, forecastDays, day, wallet?.version, compareVersion],
     enabled: !!wallet && !offline && ["overview","future","work","decisions"].includes(destination),
     staleTime: 60_000,
-    placeholderData: keepPreviousData,
     queryFn: ({ signal }) => {
       if (storedVersion(seenKey) === undefined && seen !== undefined) rememberVersion(seenKey, seen);
       return api<Forecast>("forecast", { owner: user.id, signal, body: {
@@ -294,7 +293,7 @@ function Desk({ user, signOut, signInAgain, signedOutWith }: { user: User; signO
     },
   });
   function acknowledge() {
-    const version = forecast.data?.walletVersion;
+    const version = currentForecast?.walletVersion;
     if (version === undefined) return;
     rememberVersion(seenKey, version);
     setReviewed((current) => ({ ...current, [seenKey]: version }));
@@ -308,7 +307,8 @@ function Desk({ user, signOut, signInAgain, signedOutWith }: { user: User; signO
   useEffect(() => {
     if (projected && projected.anchorDate === day) recordForecast(user.id, projected.currency, day, projected.walletVersion);
   }, [day, projected, user.id]);
-  const currentForecast = forecast.data?.currency === currency ? forecast.data : undefined;
+  const currentForecast = projected && projected.currency === currency && projected.anchorDate === day &&
+    projected.walletVersion === wallet?.version ? projected : undefined;
   const selection = typeof modal === "object" ? modal : undefined;
   const reconciliation = selection && "account" in selection ? selection.account : undefined;
   const detail = selection && "accountId" in selection ? selection : undefined;
@@ -426,9 +426,9 @@ function Desk({ user, signOut, signInAgain, signedOutWith }: { user: User; signO
           {destination === "wallet" && <Money accounts={accounts} entries={entries} filter={filter} setFilter={setFilter} entryFilter={entryFilter} setEntryFilter={setEntryFilter}
             open={setModal} reconcile={(account) => setModal({ account })} addAccount={() => setModal("account")} submit={submit} day={day} failed={setMessage} />}
           {destination === "paycheques" && <Paycheques owner={user.id} wallet={wallet} submit={submit} offline={offline} />}
-          {destination === "work" && <Work plans={plans} accounts={accounts} forecast={forecast.data?.currency === "CAD" ? forecast.data : undefined}
+          {destination === "work" && <Work plans={plans} accounts={accounts} forecast={currentForecast?.currency === "CAD" ? currentForecast : undefined}
             loading={forecast.isFetching} submit={submit} />}
-          {destination === "future" && <ForecastView owner={user.id} forecast={forecast.data} wallet={wallet} currency={currency} loading={forecast.isFetching} offline={offline || forecast.isError}
+          {destination === "future" && <ForecastView owner={user.id} forecast={currentForecast} wallet={wallet} currency={currency} loading={forecast.isFetching} offline={offline || forecast.isError}
             horizon={horizon} setHorizon={setHorizon} acknowledge={acknowledge} obligations={plans.obligations}
             accounts={accounts.filter((account) => account.kind !== "credit")} submit={submit} />}
           {destination === "multiverse" && <Multiverse owner={user.id} wallet={wallet} currency={currency} offline={offline} submit={submit} openBills={() => go("future")} />}

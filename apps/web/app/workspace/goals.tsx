@@ -43,10 +43,14 @@ export function Goals({ owner, wallet, pending, offline, cached, submit }: {
   const whatIf = useQuery({
     queryKey: ["goals-preview", owner, wallet.version, today, preview],
     enabled: !offline && !!preview,
-    queryFn: () => api<MultiverseResult>("multiverse/evaluate", { owner, body: { ...body, draft: preview } }),
+    queryFn: async ({ signal }) => {
+      const result = await api<MultiverseResult>("multiverse/evaluate", { owner, body: { ...body, draft: preview }, signal });
+      if (result.walletVersion !== wallet.version) throw new Error("Your wallet changed. Sync before comparing strategies.");
+      return result;
+    },
   });
   const current = baseline.data?.walletVersion === wallet.version ? baseline.data
-    : cached?.walletVersion === wallet.version ? cached : undefined;
+    : cached?.walletVersion === wallet.version && (offline || cached.anchorDate === today) ? cached : undefined;
   const ordered = [...goals.values()].sort((a, b) => a.priority - b.priority || a.deadline.localeCompare(b.deadline));
 
   return <div className="goals">

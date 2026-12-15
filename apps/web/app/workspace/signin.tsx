@@ -33,10 +33,10 @@ function explain(error: unknown, fallback: string) {
   return fallback;
 }
 
-export function SignIn({ sampleAvailable, signedIn, expired, logoutNotice, codeRequired = false }: {
-  sampleAvailable: boolean; signedIn: (user: User) => Promise<void>; expired: boolean; logoutNotice: string; codeRequired?: boolean;
+export function SignIn({ sampleAvailable, signedIn, expired, logoutNotice, challengeOwner }: {
+  sampleAvailable: boolean; signedIn: (user: User) => Promise<void>; expired: boolean; logoutNotice: string; challengeOwner?: string;
 }) {
-  const [mode, setMode] = useState<Mode>(() => codeRequired ? "code" : typeof window !== "undefined" && window.location.hash === "#create-account" ? "signup" : "signin");
+  const [mode, setMode] = useState<Mode>(() => challengeOwner ? "code" : typeof window !== "undefined" && window.location.hash === "#create-account" ? "signup" : "signin");
   // Wake an idle API while the person types; the answer is not needed.
   useEffect(() => { fetch("/api/health").catch(() => undefined); }, []);
   const [email, setEmail] = useState("");
@@ -69,7 +69,7 @@ export function SignIn({ sampleAvailable, signedIn, expired, logoutNotice, codeR
         {lede && <p className="signin-lede">{lede}</p>}
         {mode === "signin" && <SignInForm email={email} setEmail={setEmail} signedIn={signedIn} expired={expired} logoutNotice={logoutNotice}
           forgot={() => go("forgot")} confirmLater={(address) => { setSent({ email: address, kind: "signup" }); go("sent"); }} needsCode={() => go("code")} />}
-        {mode === "code" && <CodeForm signedIn={signedIn} leave={async () => { await api("session/logout", { body: {} }).catch(() => undefined); await setSession(); go("signin"); }} />}
+        {mode === "code" && <CodeForm owner={challengeOwner} signedIn={signedIn} leave={async () => { await api("session/logout", { body: {} }).catch(() => undefined); await setSession(); go("signin"); }} />}
         {mode === "signup" && <SignUpForm email={email} setEmail={setEmail} done={(address) => { setSent({ email: address, kind: "signup" }); go("sent"); }} />}
         {mode === "forgot" && <ForgotForm email={email} setEmail={setEmail} done={(address) => { setSent({ email: address, kind: "recovery" }); go("sent"); }} />}
         {mode === "sent" && sent && <CheckEmail sent={sent} back={() => go(sent.kind === "signup" ? "signup" : "forgot")} signIn={() => go("signin")} />}
@@ -143,7 +143,7 @@ function SignInForm({ email, setEmail, signedIn, expired, logoutNotice, forgot, 
 }
 
 /** The second step for an account with an authenticator: the six-digit code, with one-time-code autofill. */
-export function CodeForm({ signedIn, leave }: { signedIn: (user: User) => Promise<void>; leave: () => Promise<void> }) {
+export function CodeForm({ owner, signedIn, leave }: { owner?: string; signedIn: (user: User) => Promise<void>; leave: () => Promise<void> }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -154,7 +154,7 @@ export function CodeForm({ signedIn, leave }: { signedIn: (user: User) => Promis
     if (!/^[0-9]{6}$/.test(digits)) { setError("Enter the six digits shown in your authenticator app."); return input.current?.focus(); }
     setBusy(true);
     setError(undefined);
-    try { await signedIn(await api<User>("account/mfa/verify", { body: { code: digits } })); }
+    try { await signedIn(await api<User>("account/mfa/verify", { owner, body: { code: digits } })); }
     catch (failure) {
       setCode("");
       setError(explain(failure, "Barya could not check the code."));

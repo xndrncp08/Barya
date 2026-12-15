@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { ArrowRight, Check } from "lucide-react";
-import { ApiError, api } from "@/lib/model";
+import { getSession, setSession } from "@/lib/offline";
+import { ApiError, api, type User } from "@/lib/model";
 import { emailProblem, passwordProblem } from "@/lib/auth";
 import { OrbitMark, Wordmark } from "../../ui/orbit";
 import { CheckEmail, Checklist, EmailField, PasswordField } from "../../workspace/signin";
@@ -17,7 +18,9 @@ type State = "ready" | "checking" | "recovery" | "changed" | "expired" | "invali
  */
 export function ConfirmLink() {
   const params = useSearchParams();
-  const tokenHash = params.get("token_hash") ?? "";
+  const candidate = params.get("token_hash") ?? "";
+  const tokenHash = params.size === 2 && /^[A-Za-z0-9_-]{1,256}$/.test(candidate) ? candidate : "";
+  const [owner, setOwner] = useState("");
   const type = params.get("type") === "recovery" ? "recovery" : params.get("type") === "signup" ? "signup" : undefined;
   const [state, setState] = useState<State>(tokenHash && type ? "ready" : "invalid");
   const [email, setEmail] = useState("");
@@ -30,11 +33,14 @@ export function ConfirmLink() {
     setState("checking");
     // Once the token is spent or refused, keep it out of history and bookmarks; a network failure keeps it for a reload.
     const forget = () => window.history.replaceState(null, "", "/auth/confirm");
-    api<{ recovery: boolean; email?: string; mfa?: string }>("account/verify", { body: { tokenHash, type } })
-      .then((result) => {
+    api<{ recovery: true; email: string; mfa?: string; owner: string } | { recovery: false; user: User }>("account/verify", { body: { tokenHash, type } })
+      .then(async (result) => {
         forget();
-        if (result.recovery) { setEmail(result.email ?? ""); setCodeRequired(result.mfa === "required"); setState("recovery"); }
-        else window.location.replace("/workspace");
+        if (result.recovery) { setOwner(result.owner); setEmail(result.email ?? ""); setCodeRequired(result.mfa === "required"); setState("recovery"); }
+        else {
+          await setSession(result.user);
+          window.location.replace("/workspace");
+        }
       })
       .catch((error) => {
         const expired = error instanceof ApiError && (error.code === "link_expired" || error.status === 410);
@@ -67,7 +73,7 @@ export function ConfirmLink() {
         <p className="signin-lede" role="status">{lede}</p>
         {(state === "ready" || state === "failed") && <button className="button button-primary button-wide" onClick={verify}>
           {type === "recovery" ? "Continue" : "Confirm email address"} <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" /></button>}
-        {state === "recovery" && <NewPassword email={email} codeRequired={codeRequired} done={() => setState("changed")} expired={() => setState("expired")} />}
+        {state === "recovery" && <NewPassword owner={owner} email={email} codeRequired={codeRequired} done={() => setState("changed")} expired={() => setState("expired")} />}
         {state === "changed" && <Link className="button button-primary button-wide" href="/workspace"><Check size={16} strokeWidth={1.5} aria-hidden="true" /> Sign in</Link>}
         {(state === "expired" || state === "invalid") && <Renew kind={type ?? "recovery"} />}
         {state !== "changed" && state !== "checking" && <p className="signin-switch"><Link className="text-link" href="/workspace">Back to sign in</Link></p>}
@@ -76,7 +82,7 @@ export function ConfirmLink() {
   </main>;
 }
 
-function NewPassword({ email, codeRequired, done, expired }: { email: string; codeRequired: boolean; done: () => void; expired: () => void }) {
+function NewPassword({ owner, email, codeRequired, done, expired }: { owner: string; email: string; codeRequired: boolean; done: () => void; expired: () => void }) {
   const [needCode, setNeedCode] = useState(codeRequired);
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
@@ -96,8 +102,12 @@ function NewPassword({ email, codeRequired, done, expired }: { email: string; co
     setNote("");
     try {
       // A reset link proves the email, not the authenticator, so an account with one confirms the code first.
-      if (needCode) await api("account/mfa/verify", { body: { code } });
-      await api("account/password", { body: { password } });
+      if (needCode) {
+        await api("account/recovery/mfa", { owner, body: { code } });
+        setNeedCode(false);
+      }
+      await api("account/recovery/password", { owner, body: { password } });
+      if ((await getSession())?.user?.id === owner) await setSession();
       done();
     }
     catch (error) {

@@ -137,6 +137,29 @@ test("a removed shift lowers the estimated paycheque and the forecast explains w
 test.describe("wallet feed failure recovery", () => {
   test.use({ serviceWorkers: "block" });
 
+  test("retries a lost acknowledgement without duplicating the ledger entry", async ({ page }) => {
+    await openSample(page);
+    const account = (await readWallet()).accounts.find(({ name }) => name === "Everyday Chequing")!;
+    const description = `Lost response ${randomUUID().slice(0, 8)}`;
+    const attempts: string[] = [];
+    await page.route("**/api/wallet/mutations", async (route) => {
+      attempts.push(route.request().postData()!);
+      const response = await route.fetch();
+      expect(response.ok()).toBe(true);
+      if (attempts.length === 1) await route.abort("failed");
+      else await route.fulfill({ response });
+    });
+    await page.getByRole("button", { name: "Add transaction" }).click();
+    await page.getByLabel("Description").fill(description);
+    await page.getByRole("combobox", { name: "Account", exact: true }).selectOption(account.id);
+    await page.getByLabel("Amount (CAD)").fill("12.34");
+    await page.getByRole("button", { name: "Save transaction" }).click();
+    await expect.poll(() => attempts.length, { timeout: 15000 }).toBe(2);
+    await expect(page.getByText("1 pending change.")).toBeHidden();
+    expect(attempts[0]).toEqual(attempts[1]);
+    expect((await readWallet()).entries.filter((entry) => entry.description === description)).toHaveLength(1);
+  });
+
   test("resumes an interrupted multi-page catch-up from its persisted revision", async ({ page }) => {
     const base = await readWallet();
     await openSample(page);

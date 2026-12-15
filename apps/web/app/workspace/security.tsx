@@ -35,7 +35,7 @@ export function Security({ user, signedOut }: { user: User; signedOut: (notice: 
     <section aria-labelledby="security-password">
       <h3 id="security-password"><KeyRound size={16} strokeWidth={1.5} aria-hidden="true" /> Password</h3>
       <p className="form-note">Signed in as {info.data.email}. Changing your password signs you out on every device.</p>
-      {step.kind === "password" ? <ChangePassword email={info.data.email} mfa={enabled} cancel={() => setStep({ kind: "idle" })}
+      {step.kind === "password" ? <ChangePassword owner={user.id} email={info.data.email} mfa={enabled} cancel={() => setStep({ kind: "idle" })}
         done={() => signedOut("Password changed. Sign in with your new password on each device.")} />
         : <button className="button button-outline" onClick={() => { setNote(""); setStep({ kind: "password" }); }}>Change password</button>}
     </section>
@@ -51,15 +51,15 @@ export function Security({ user, signedOut }: { user: User; signedOut: (notice: 
         <span><strong>Authenticator app</strong><small>Added {factor.createdAt ? new Date(factor.createdAt).toLocaleDateString() : ""}</small></span>
         <button className="text-button" onClick={() => setStep({ kind: "remove", factor })}>Remove</button>
       </li>)}</ul>}
-      {step.kind === "setup" && <Confirm mfa={enabled} label="Continue" cancel={() => setStep({ kind: "idle" })} run={async () => {
+      {step.kind === "setup" && <Confirm owner={user.id} mfa={enabled} label="Continue" cancel={() => setStep({ kind: "idle" })} run={async () => {
         setStep({ kind: "scan", enrollment: await api<Enrollment>("account/mfa/enroll", { owner: user.id, body: {} }) });
       }} />}
-      {step.kind === "scan" && <Scan enrollment={step.enrollment} cancel={() => setStep({ kind: "idle" })} done={async () => {
+      {step.kind === "scan" && <Scan owner={user.id} enrollment={step.enrollment} cancel={() => setStep({ kind: "idle" })} done={async () => {
         setStep({ kind: "idle" });
         setNote("Two-step verification is on. Keep a second authenticator as a backup.");
         await refresh();
       }} />}
-      {step.kind === "remove" && <Confirm mfa label="Remove authenticator" destructive cancel={() => setStep({ kind: "idle" })} run={async () => {
+      {step.kind === "remove" && <Confirm owner={user.id} mfa label="Remove authenticator" destructive cancel={() => setStep({ kind: "idle" })} run={async () => {
         await api("account/mfa/remove", { owner: user.id, body: { factorId: step.factor.id } });
         setStep({ kind: "idle" });
         setNote(info.data!.factors.length > 1 ? "Authenticator removed." : "Two-step verification is off.");
@@ -77,13 +77,15 @@ export function Security({ user, signedOut }: { user: User; signedOut: (notice: 
       <p className="form-note">Sign out other browsers and devices if one is lost or shared. Signing out everywhere includes this browser.</p>
       <div className="form-actions">
         <button className="button button-outline" onClick={async () => {
-          try { await api("account/sessions/revoke", { body: { scope: "others" } }); setNote("Other devices are signed out."); }
+          try { await api("account/sessions/revoke", { owner: user.id, body: { scope: "others" } }); setNote("Other devices are signed out."); }
           catch (error) { setNote(explain(error, "Barya could not sign out other devices.")); }
         }}>Sign out other devices</button>
         {step.kind === "everywhere"
           ? <button className="button button-danger" onClick={async () => {
-            await api("account/sessions/revoke", { body: { scope: "global" } }).catch(() => undefined);
-            await signedOut("Signed out on every device.");
+            try {
+              await api("account/sessions/revoke", { owner: user.id, body: { scope: "global" } });
+              await signedOut("Signed out on every device.");
+            } catch (error) { setNote(explain(error, "Barya could not confirm sign-out on every device. Try again.")); }
           }}>Confirm: sign out everywhere</button>
           : <button className="text-button danger" onClick={() => setStep({ kind: "everywhere" })}>Sign out everywhere</button>}
       </div>
@@ -92,7 +94,7 @@ export function Security({ user, signedOut }: { user: User; signedOut: (notice: 
 }
 
 /** Confirms the current password, and the code when two-step verification is on, then runs the change. */
-function Confirm({ mfa, label, destructive = false, cancel, run }: { mfa: boolean; label: string; destructive?: boolean; cancel: () => void; run: () => Promise<void> }) {
+function Confirm({ owner, mfa, label, destructive = false, cancel, run }: { owner: string; mfa: boolean; label: string; destructive?: boolean; cancel: () => void; run: () => Promise<void> }) {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
@@ -106,7 +108,7 @@ function Confirm({ mfa, label, destructive = false, cancel, run }: { mfa: boolea
     setBusy(true);
     setError("");
     try {
-      await api("account/reauthenticate", { body: { password, ...(mfa ? { code } : {}) } });
+      await api("account/reauthenticate", { owner, body: { password, ...(mfa ? { code } : {}) } });
       await run();
     } catch (failure) { setError(explain(failure, "Barya could not confirm it's you.")); setCode(""); }
     finally { setBusy(false); }
@@ -122,7 +124,7 @@ function Confirm({ mfa, label, destructive = false, cancel, run }: { mfa: boolea
   </form>;
 }
 
-function Scan({ enrollment, cancel, done }: { enrollment: Enrollment; cancel: () => void; done: () => Promise<void> }) {
+function Scan({ owner, enrollment, cancel, done }: { owner: string; enrollment: Enrollment; cancel: () => void; done: () => Promise<void> }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -137,7 +139,7 @@ function Scan({ enrollment, cancel, done }: { enrollment: Enrollment; cancel: ()
     if (!/^[0-9]{6}$/.test(code)) { setError("Enter the six-digit code your authenticator shows for Barya."); return; }
     setBusy(true);
     setError("");
-    try { await api("account/mfa/verify", { body: { factorId: enrollment.factorId, code } }); await done(); }
+    try { await api("account/mfa/verify", { owner, body: { factorId: enrollment.factorId, code } }); await done(); }
     catch (failure) { setError(explain(failure, "Barya could not check the code.")); setCode(""); }
     finally { setBusy(false); }
   }}>
@@ -148,7 +150,10 @@ function Scan({ enrollment, cancel, done }: { enrollment: Enrollment; cancel: ()
     {/* eslint-disable-next-line @next/next/no-img-element -- a data URI from the API, not an optimizable asset */}
     <img className="scan-qr" src={qr} width={176} height={176} alt="QR code to add Barya to an authenticator app" />
     <p className="form-note">Can’t scan? Enter this setup key: <code className="setup-key" data-testid="setup-key">{key}</code>
-      <button type="button" className="text-button" onClick={() => { void navigator.clipboard?.writeText(enrollment.secret); setCopied(true); }}>
+      <button type="button" className="text-button" onClick={async () => {
+          try { await navigator.clipboard.writeText(enrollment.secret); setCopied(true); }
+          catch { setError("Select the setup key and copy it manually."); }
+        }}>
         <Copy size={14} aria-hidden="true" /> {copied ? "Copied" : "Copy"}</button></p>
     <CodeField value={code} change={setCode} />
     {error && <p className="field-error" role="alert">{error}</p>}
@@ -159,19 +164,19 @@ function Scan({ enrollment, cancel, done }: { enrollment: Enrollment; cancel: ()
   </form>;
 }
 
-function ChangePassword({ email, mfa, cancel, done }: { email: string; mfa: boolean; cancel: () => void; done: () => Promise<void> }) {
+function ChangePassword({ owner, email, mfa, cancel, done }: { owner: string; email: string; mfa: boolean; cancel: () => void; done: () => Promise<void> }) {
   const [next, setNext] = useState("");
   const [again, setAgain] = useState("");
   const [error, setError] = useState("");
   const first = useRef<HTMLInputElement>(null);
   const second = useRef<HTMLInputElement>(null);
   const [ready, setReady] = useState(false);
-  if (!ready) return <Confirm mfa={mfa} label="Continue" cancel={cancel} run={async () => setReady(true)} />;
+  if (!ready) return <Confirm owner={owner} mfa={mfa} label="Continue" cancel={cancel} run={async () => setReady(true)} />;
   return <form className="stack-form security-confirm" noValidate onSubmit={async (event) => {
     event.preventDefault();
     const problem = passwordProblem(next, email) ?? (next !== again ? "The passwords do not match." : undefined);
     if (problem) { setError(problem); return (next !== again && !passwordProblem(next, email) ? second : first).current?.focus(); }
-    try { await api("account/password", { body: { password: next } }); await done(); }
+    try { await api("account/password", { owner, body: { password: next } }); await done(); }
     catch (failure) { setError(explain(failure, "Barya could not change your password.")); }
   }}>
     <input type="email" name="email" autoComplete="username" value={email} readOnly hidden />

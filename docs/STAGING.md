@@ -61,6 +61,8 @@ Test accounts were disposable `@barya.test` users created directly in `auth.user
 
 ### Supabase Auth settings (dashboard, project `barya-staging`)
 
+The staging-only helper validates the two local templates with `node scripts/configure-staging-auth.mjs --templates`. With a management token in `SUPABASE_ACCESS_TOKEN`, run it with `--check` to inspect settings or `--apply` to set the staging site, add the confirmation redirect and install the two subjects and bodies. It preserves existing redirects and checks the result again. It does not configure SMTP, provider security options or signing. Keep management credentials out of application environments.
+
 1. **Authentication > URL Configuration:**
    - Site URL `https://barya-staging.vercel.app`
    - Redirect URLs: add `https://barya-staging.vercel.app/auth/confirm`
