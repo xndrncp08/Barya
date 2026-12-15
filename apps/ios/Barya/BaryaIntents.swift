@@ -46,7 +46,7 @@ struct LogExpenseIntent: AppIntent {
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
         let store = WalletStore.shared
         await store.start()
-        guard let wallet = store.wallet else { throw IntentProblem.walletUnavailable }
+        guard store.walletAccessible, let wallet = store.wallet else { throw IntentProblem.walletUnavailable }
         guard let currency = Currency(rawValue: amount.currencyCode.uppercased()),
               let account = wallet.accounts.first(where: { $0.currency == currency && $0.kind != .credit })
                 ?? wallet.accounts.first(where: { $0.currency == currency }) else { throw IntentProblem.noAccount }
@@ -58,6 +58,9 @@ struct LogExpenseIntent: AppIntent {
         try await confirm("Log \(figure) for \(description) from \(account.name)?")
         let mutation = Mutation(kind: .expense, currency: currency, amount: wire, description: description,
                                 date: ledgerDay(.now), accountId: account.id)
+        guard store.walletAccessible, store.wallet?.accounts.contains(where: { $0.id == account.id }) == true else {
+            throw IntentProblem.walletUnavailable
+        }
         guard store.enqueue(mutation) else { throw IntentProblem.saveFailed }
         await store.sync()
         return .result(dialog: "Logged \(figure) for \(description). It syncs from this device's queue.")
@@ -83,6 +86,7 @@ nonisolated struct EmploymentQuery: EntityQuery {
 
     @MainActor private static func hourly() async -> [EmploymentEntity] {
         await WalletStore.shared.start()
+        guard WalletStore.shared.walletAccessible else { return [] }
         return WalletStore.shared.local.effectiveEmployments.filter { $0.payType == .hourly }.map { EmploymentEntity(id: $0.id, name: $0.name) }
     }
 }
@@ -99,7 +103,7 @@ struct StartWorkSessionIntent: LiveActivityIntent {
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
         let store = WalletStore.shared
         await store.start()
-        guard store.wallet != nil else { throw IntentProblem.walletUnavailable }
+        guard store.walletAccessible, store.wallet != nil else { throw IntentProblem.walletUnavailable }
         let jobs = store.local.effectiveEmployments.filter { $0.payType == .hourly }
         guard let job = employer.flatMap({ chosen in jobs.first { $0.id == chosen.id } }) ?? jobs.first else {
             throw IntentProblem.noHourlyEmployment
@@ -130,6 +134,9 @@ nonisolated struct EndWorkSessionIntent: LiveActivityIntent {
         let worked = CostInTime.hours(ended.paidMinutes(at: at))
         let store = WalletStore.shared
         await store.start()
+        guard store.walletAccessible, let owner = store.session?.user.id else {
+            return .result(dialog: "Ended your session. Open Barya to review the shift.")
+        }
         let existing = store.local.effectiveShifts.first { $0.id == ended.shiftId }
         guard store.wallet != nil, let draft = ended.shiftDraft(replacing: existing) else {
             live.resolve()
@@ -141,6 +148,7 @@ nonisolated struct EndWorkSessionIntent: LiveActivityIntent {
             live.resolve()
             return .result(dialog: "Ended your session after \(worked). No shift was recorded.")
         }
+        guard store.walletAccessible, store.session?.user.id == owner else { throw IntentProblem.walletUnavailable }
         guard store.enqueue(Mutation(kind: .shift, shifts: [draft])) else { throw IntentProblem.saveFailed }
         live.resolve()
         await store.sync()
@@ -157,6 +165,7 @@ nonisolated struct ShowFinancialSummaryIntent: AppIntent {
     static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
 
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
+        guard WalletStore.shared.walletAccessible else { throw IntentProblem.walletUnavailable }
         let snapshot = LiveStore.loadSnapshot()
         return .result(dialog: IntentDialog(stringLiteral: FinancialSummary.spoken(snapshot)), view: FinancialSummaryView(snapshot: snapshot))
     }

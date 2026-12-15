@@ -39,6 +39,7 @@ struct BaryaApp: App {
                 Shield.shared.update(store: store, active: value == .active)
                 if value != .active { live.markSeen() }
             }
+            .accessibilityHidden(store.locked || phase != .active)
             .onOpenURL { url in
                 if let link = AuthLink.parse(url, domain: AuthLink.domain) { emailLink = link }
             }
@@ -104,14 +105,15 @@ struct BaryaApp: App {
 
     /// Opportunistic refresh; iOS decides whether and when it runs.
     private func refreshInBackground() async {
+        defer { CalendarSync.scheduleBackgroundRefresh(store: store) }
+        guard !store.biometricLock else { return }
         await store.start()
         await store.sync()
         if store.connection == .current {
             CalendarSync.refresh(store: store)
-            await store.sync()
+            if !store.local.queue.isEmpty { await store.sync() }
             await store.refreshWidgets()
         }
-        CalendarSync.scheduleBackgroundRefresh(store: store)
     }
 
 }

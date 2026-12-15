@@ -3,14 +3,14 @@ import Testing
 @testable import Barya
 
 private nonisolated final class LogoutProtocol: URLProtocol, @unchecked Sendable {
-    @MainActor static var respond: ((URLRequest) throws -> (Int, Data))?
+    @MainActor static var respond: ((URLRequest) async throws -> (Int, Data))?
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         Task { @MainActor in
             do {
                 let handler = try #require(Self.respond)
-                let (status, data) = try handler(request)
+                let (status, data) = try await handler(request)
                 let response = try #require(HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil))
                 client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
                 client?.urlProtocol(self, didLoad: data)
@@ -58,6 +58,28 @@ private nonisolated final class LogoutProtocol: URLProtocol, @unchecked Sendable
         #expect(failed == !["current", "expired", "invalid-refresh"].contains(mode))
         let count = mode == "expired" ? 3 : (["invalid-refresh", "wrong-owner", "outage", "limited"].contains(mode) ? 2 : 1)
         #expect(requests.count == count)
+    }
+
+    @Test(arguments: [200, 401]) func signOutDuringRefreshCannotReopenTheWallet(status: Int) async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [LogoutProtocol.self]
+        let store = WalletStore(api: API(base: URL(string: "https://closed.example.test")!, configuration: config))
+        let user = User(id: UUID(), email: nil)
+        let opened = await store.openConfirmed(Session(accessToken: "old", refreshToken: "refresh", expiresIn: 1, user: user))
+        try #require(opened == nil)
+        var refreshed = false
+        LogoutProtocol.respond = { request in
+            if request.url!.path == "/v1/wallet" { return (401, Data()) }
+            #expect(request.url!.path == "/v1/session")
+            refreshed = true
+            await store.signOut(revoke: false)
+            return (status, try JSONEncoder().encode(Session(accessToken: "renewed", refreshToken: "rotated", expiresIn: 3600, user: user)))
+        }
+        defer { LogoutProtocol.respond = nil }
+        await store.sync()
+        #expect(refreshed)
+        #expect(store.connection == .connecting)
+        #expect(store.session == nil && store.wallet == nil && !store.syncing)
     }
 
     /// Shares this suite's stub. Health checks may repeat; a password goes out once, and only to a server that answered.
@@ -112,9 +134,16 @@ private nonisolated final class LogoutProtocol: URLProtocol, @unchecked Sendable
         #expect(ServerProblem.unreachable.message(local: "10.0.0.5").contains("10.0.0.5"))
     }
 
+    @Test func localAddressesMustBeCanonical() {
+        for host in ["10.example.0.0.1", "192.168..1.1", "010.0.0.1", "172.16.0.1.example.org"] {
+            #expect(!API.isLocalDevelopmentHost(host))
+        }
+    }
+
     @Test func autoLockWaitsForItsInterval() {
         let left = Date(timeIntervalSince1970: 1_000)
         #expect(AutoLock.immediately.due(leftAt: left, now: left))
+        #expect(AutoLock.fifteenMinutes.due(leftAt: left, now: left.addingTimeInterval(-1)))
         #expect(!AutoLock.oneMinute.due(leftAt: left, now: left.addingTimeInterval(59)))
         #expect(AutoLock.oneMinute.due(leftAt: left, now: left.addingTimeInterval(60)))
         #expect(!AutoLock.fifteenMinutes.due(leftAt: left, now: left.addingTimeInterval(899)))

@@ -131,8 +131,9 @@ struct API {
 
     static func isLocalDevelopmentHost(_ host: String) -> Bool {
         if ["localhost", "127.0.0.1", "::1"].contains(host) || host.hasSuffix(".local") { return true }
-        let octets = host.split(separator: ".").compactMap { UInt8($0) }
-        guard octets.count == 4 else { return false }
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        let octets = parts.compactMap { UInt8($0) }
+        guard parts.count == 4, octets.count == 4, octets.map(String.init).joined(separator: ".") == host else { return false }
         return octets[0] == 10 || (octets[0] == 172 && (16...31).contains(octets[1])) || (octets[0] == 192 && octets[1] == 168)
     }
 

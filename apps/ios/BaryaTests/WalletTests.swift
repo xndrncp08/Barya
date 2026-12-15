@@ -805,6 +805,9 @@ struct AuthLinkTests {
             "https://staging.barya.test/auth/confirm?token_hash=ab&type=magiclink",
             "https://staging.barya.test/auth/confirm?token_hash=a%20b&type=signup",
             "https://staging.barya.test/auth/confirm?type=signup",
+            "https://staging.barya.test/auth/confirm?token_hash=ab&type=signup&type=recovery",
+            "https://staging.barya.test/auth/confirm?token_hash=ab&token_hash=cd&type=signup",
+            "https://staging.barya.test/auth/confirm?token_hash=ab&type=signup#access_token=unsafe",
             "https://staging.barya.test/auth/confirm?token_hash=\(String(repeating: "a", count: 257))&type=signup",
         ] {
             #expect(parse(rejected) == nil, "\(rejected)")

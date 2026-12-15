@@ -18,7 +18,9 @@ enum AutoLock: Int, CaseIterable, Identifiable {
         }
     }
 
-    func due(leftAt: Date, now: Date) -> Bool { now.timeIntervalSince(leftAt) >= Double(rawValue) }
+    func due(leftAt: Date, now: Date) -> Bool {
+        now < leftAt || now.timeIntervalSince(leftAt) >= Double(rawValue)
+    }
 }
 
 /// The device's biometric method, named the way iOS names it.
@@ -99,7 +101,7 @@ final class Shield {
             guard window == nil,
                   let scene = UIApplication.shared.connectedScenes.lazy.compactMap({ $0 as? UIWindowScene }).first else { return }
             let host = UIHostingController(rootView: ShieldView(store: store, state: state))
-            host.view.backgroundColor = .clear
+            host.view.backgroundColor = .black
             let cover = UIWindow(windowScene: scene)
             cover.windowLevel = .alert + 1
             cover.rootViewController = host
@@ -110,7 +112,7 @@ final class Shield {
             // Touches and the keyboard return to the app while the cover fades; a tap on the lock screen made it key.
             cover.isUserInteractionEnabled = false
             cover.windowScene?.windows.first { $0 !== cover && $0.windowLevel == .normal }?.makeKey()
-            UIView.animate(withDuration: 0.32, delay: 0, options: .curveEaseOut) { cover.alpha = 0 } completion: { _ in
+            UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.32, delay: 0, options: .curveEaseOut) { cover.alpha = 0 } completion: { _ in
                 cover.isHidden = true
             }
         }
@@ -121,6 +123,7 @@ struct ShieldView: View {
     let store: WalletStore
     let state: ShieldState
     private let biometry = Biometry.current()
+    @State private var glow = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -153,8 +156,11 @@ struct ShieldView: View {
                         Circle()
                             .fill(RadialGradient(colors: [BaryaTokens.citron.opacity(0.3), .clear], center: .center,
                                                  startRadius: 0, endRadius: 62))
-                            .phaseAnimator(reduceMotion ? [1.0] : [0.86, 1.08]) { glow, scale in glow.scaleEffect(scale) }
-                                animation: { _ in .easeInOut(duration: 2.6) }
+                            .scaleEffect(glow ? 1.08 : 0.86)
+                            .onChange(of: state.active && !reduceMotion, initial: true) { _, animate in
+                                glow = false
+                                if animate { withAnimation(.easeInOut(duration: 1.6).repeatCount(3)) { glow = true } }
+                            }
                     }
                     .accessibilityHidden(true)
                 Text("Barya is locked").font(.largeTitle.weight(.semibold)).tracking(-1.2)

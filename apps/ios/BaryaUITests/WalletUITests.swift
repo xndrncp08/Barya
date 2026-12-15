@@ -41,6 +41,9 @@ final class WalletUITests: XCTestCase {
         let older = app.buttons["event-\(updated.version - 8)"]
         XCTAssertTrue(older.waitForExistence(timeout: 15))
         XCTAssertTrue(older.isSelected)
+        app.buttons["Latest"].tap()
+        XCTAssertTrue(latest.waitForExistence(timeout: 15))
+        XCTAssertTrue(latest.isSelected)
         let after: WalletRecords = try await request(address, "/v1/wallet", token: token)
         XCTAssertEqual(after.version, updated.version)
     }
@@ -723,6 +726,14 @@ final class WalletUITests: XCTestCase {
     /// Signs in with a password and authenticator code, turns on Face ID from the offer, and checks the lock on return,
     /// on a cold launch, after a cancelled prompt and through the password route.
     @MainActor func testFaceIDLocksAndUnlocksTheWallet() async throws {
+        try await checkFaceID(removingEnrollment: false)
+    }
+
+    @MainActor func testFaceIDEnrollmentRemoval() async throws {
+        try await checkFaceID(removingEnrollment: true)
+    }
+
+    @MainActor private func checkFaceID(removingEnrollment: Bool) async throws {
         let env = ProcessInfo.processInfo.environment
         let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an API in Supabase mode.")
         let mailpit = try XCTUnwrapOrSkip(env["BARYA_TEST_MAILPIT"], "Provide the local Mailpit address.")
@@ -733,7 +744,7 @@ final class WalletUITests: XCTestCase {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         func match() {
             // The first use asks for permission once.
-            let allow = springboard.buttons["OK"]
+            let allow = springboard.buttons.matching(NSPredicate(format: "label IN %@", ["OK", "Allow"])).firstMatch
             if allow.waitForExistence(timeout: 3) { allow.tap() }
             Thread.sleep(forTimeInterval: 1)
             SimulatedFaceID.match()
@@ -766,6 +777,7 @@ final class WalletUITests: XCTestCase {
         app.activate()
         let locked = app.staticTexts["Barya is locked"]
         XCTAssertTrue(locked.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(app.tabBars.buttons["Home"].isHittable)
         keepScreenshot(of: app, named: "face-id-lock")
         match()
         XCTAssertTrue(locked.waitForNonExistence(timeout: 10), app.debugDescription)
@@ -783,12 +795,20 @@ final class WalletUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 15), app.debugDescription)
         XCTAssertTrue(locked.waitForNonExistence(timeout: 10), app.debugDescription)
 
-        // Signing in with the password instead still asks for the authenticator code.
         app.terminate()
+        if removingEnrollment { SimulatedFaceID.enroll(false) }
         app.launch()
-        XCTAssertTrue(locked.waitForExistence(timeout: 10), app.debugDescription)
-        if cancel.waitForExistence(timeout: 5) { cancel.tap() }
-        app.buttons["Sign in with password"].tap()
+        if removingEnrollment {
+            XCTAssertTrue(app.textFields["Email"].waitForExistence(timeout: 15), app.debugDescription)
+            XCTAssertFalse(app.tabBars.buttons["Home"].exists)
+            if app.alerts.buttons["OK"].exists { app.alerts.buttons["OK"].tap() }
+        } else {
+            XCTAssertTrue(locked.waitForExistence(timeout: 10), app.debugDescription)
+            if cancel.waitForExistence(timeout: 5) { cancel.tap() }
+            app.buttons["Sign in with password"].tap()
+        }
+
+        // Signing in with the password still asks for the authenticator code.
         XCTAssertTrue(app.textFields["Email"].waitForExistence(timeout: 10), app.debugDescription)
         app.textFields["Email"].tap()
         // An empty field reports its placeholder as its value.

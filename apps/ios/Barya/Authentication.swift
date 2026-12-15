@@ -492,9 +492,10 @@ struct AuthLink: Identifiable, Equatable {
     }
 
     static func parse(_ url: URL, domain: String?) -> AuthLink? {
-        guard let domain, !domain.isEmpty, url.scheme == "https", url.port == nil, url.user == nil,
+        guard let domain, !domain.isEmpty, url.scheme == "https", url.port == nil, url.user == nil, url.password == nil, url.fragment == nil,
               url.host?.lowercased() == domain.lowercased(), url.path == "/auth/confirm",
               let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+              items.count == 2,
               let token = items.first(where: { $0.name == "token_hash" })?.value, (1...256).contains(token.count),
               token.unicodeScalars.allSatisfy({ CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_").contains($0) }),
               let kind = items.first(where: { $0.name == "type" })?.value.flatMap(Kind.init(rawValue:)) else { return nil }

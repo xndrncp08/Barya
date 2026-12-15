@@ -68,6 +68,7 @@ final class WalletStore {
     }
     private var protectedAccount: String? { credentialAccount.map { $0 + "-biometric" } }
 
+    var walletAccessible: Bool { !locked && (!biometricLock || leftAt == nil) }
     var hasSetup: Bool { api != nil }
     var wallet: Wallet? { local.wallet }
     var canReviewFirst: Bool {
@@ -274,7 +275,7 @@ final class WalletStore {
     }
 
     private func adopt(_ fresh: Session) throws {
-        guard let session, fresh.user.id == session.user.id else { throw APIError(code: "account_changed", message: "Sign in again to continue.") }
+        guard walletAccessible, let session, fresh.user.id == session.user.id else { throw APIError(code: "account_changed", message: "Sign in again to continue.") }
         try saveCredential(fresh)
         self.session = fresh
     }
@@ -299,10 +300,9 @@ final class WalletStore {
         do {
             guard try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Unlock your Barya wallet.")
             else { return }
+            guard locked, biometricCheck === context else { return }
             guard let data = try keychain.readProtected(protectedAccount, context: context) else {
                 let name = Biometry.current().name
-                try keychain.remove(protectedAccount)
-                biometricLock = false
                 signInInstead()
                 message = "\(name) changed on this iPhone. Sign in with your password to turn it on again."
                 return
@@ -314,6 +314,10 @@ final class WalletStore {
             unlockProblem = nil
             locked = false
             unlocks += 1
+        } catch let error as LAError where error.code == .biometryNotEnrolled || error.code == .passcodeNotSet {
+            guard locked else { return }
+            signInInstead()
+            message = Biometry.problem(error)
         } catch where Biometry.cancelled(error) {
             return
         } catch let error as LAError {
@@ -329,6 +333,14 @@ final class WalletStore {
     /// this device and resume after signing in to the same account.
     func signInInstead() {
         biometricCheck?.invalidate()
+        biometricCheck = nil
+        if let protectedAccount {
+            do { try keychain.remove(protectedAccount) }
+            catch { unlockProblem = error.localizedDescription; return }
+        }
+        biometricLock = false
+        Self.clearWidgets()
+        pendingSignIn = nil
         session = nil
         local = LocalWallet()
         repository = nil
@@ -340,13 +352,14 @@ final class WalletStore {
 
     /// Turns Face ID on after it succeeds once, then moves the saved session behind it.
     func enableBiometrics() async -> String? {
-        guard let session, !demo, let credentialAccount, let protectedAccount else { return "Sign in to turn this on." }
+        guard let session, !demo, walletAccessible, let credentialAccount, let protectedAccount else { return "Sign in to turn this on." }
         let context = LAContext()
         context.localizedFallbackTitle = ""
         do {
             guard try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
                                                    localizedReason: "Unlock Barya with \(Biometry.current().name).") else { return nil }
-            try keychain.writeProtected(JSONEncoder().encode(session), account: protectedAccount)
+            guard let current = self.session, current.user.id == session.user.id, !locked else { return "Sign in again to continue." }
+            try keychain.writeProtected(JSONEncoder().encode(current), account: protectedAccount)
             try keychain.remove(credentialAccount)
         } catch where Biometry.cancelled(error) {
             return nil
@@ -361,7 +374,7 @@ final class WalletStore {
     }
 
     func disableBiometrics() {
-        guard let session, let credentialAccount, let protectedAccount else { return }
+        guard let session, walletAccessible, let credentialAccount, let protectedAccount else { return }
         do {
             try keychain.write(JSONEncoder().encode(session), account: credentialAccount)
             try keychain.remove(protectedAccount)
@@ -397,7 +410,7 @@ final class WalletStore {
 
     /// Signs out on this device. Without `revoke` the server already ended the session (a password change or signing out everywhere).
     func signOut(revoke: Bool = true) async {
-        guard !syncing, !authenticating else { return }
+        guard !authenticating else { return }
         let closingSession = session
         authenticating = true
         defer { authenticating = false }
@@ -453,13 +466,15 @@ final class WalletStore {
     }
 
     func sync() async {
-        guard let api, let session, !syncing, !authenticating, connection != .expired else { return }
+        guard let api, let session, walletAccessible, !syncing, !authenticating, connection != .expired else { return }
         syncing = true
+        var token = session.accessToken
         defer { syncing = false }
         do {
             do {
                 try await synchronize(api: api, token: session.accessToken)
             } catch let error as APIError where error.status == 401 {
+                try requireCurrent(session.accessToken)
                 guard let refreshToken = session.refreshToken else {
                     connection = .expired
                     return
@@ -468,18 +483,24 @@ final class WalletStore {
                 do {
                     renewed = try await api.refresh(token: refreshToken)
                 } catch let error as APIError where [400, 401, 403].contains(error.status ?? 0) {
+                    try requireCurrent(token)
                     connection = .expired
                     return
                 }
+                try requireCurrent(session.accessToken)
                 guard renewed.user.id == session.user.id else {
                     connection = .expired
                     return
                 }
                 try saveCredential(renewed)
                 self.session = renewed
-                try await synchronize(api: api, token: renewed.accessToken)
+                token = renewed.accessToken
+                try await synchronize(api: api, token: token)
             }
+            try requireCurrent(token)
             connection = .current
+        } catch where !walletAccessible || self.session?.accessToken != token || Task.isCancelled {
+            return
         } catch let error as APIError where error.status == 401 || error.status == 403 {
             connection = .expired
         } catch let error as APIError where error.status == 409 && error.code == "cursor_ahead" {
@@ -492,7 +513,7 @@ final class WalletStore {
             connection = .offline
             message = error.localizedDescription
         } catch {
-            if !Task.isCancelled { connection = Self.connection(after: error) }
+            connection = Self.connection(after: error)
         }
     }
 
@@ -646,17 +667,26 @@ final class WalletStore {
     private func authorizedPreview<Result>(
         _ preview: (API, String) async throws -> Result
     ) async throws -> Result {
-        guard let api, let original = session, connection != .expired else {
+        guard let api, let original = session, walletAccessible, connection != .expired else {
             throw APIError(code: "unauthorized", message: "Sign in to run this comparison.")
         }
+        let result: Result
         do {
-            return try await preview(api, original.accessToken)
+            result = try await preview(api, original.accessToken)
         } catch let error as APIError where error.status == 401 {
+            try requireCurrent(original.accessToken)
             await sync()
             guard let current = session, current.user.id == original.user.id,
                   current.accessToken != original.accessToken else { throw error }
-            return try await preview(api, current.accessToken)
+            result = try await preview(api, current.accessToken)
         }
+        guard walletAccessible, session?.user.id == original.user.id else { throw CancellationError() }
+        return result
+    }
+
+    // A response can arrive after a lock, a password fallback or a session replacement.
+    private func requireCurrent(_ token: String) throws {
+        guard walletAccessible, session?.accessToken == token else { throw CancellationError() }
     }
 
     private func synchronize(api: API, token: String) async throws {
@@ -667,6 +697,8 @@ final class WalletStore {
             do {
                 posted = try await api.commit(draft.mutation, token: token)
             } catch let error as APIError where [400, 404, 409, 422].contains(error.status ?? 0) {
+                try requireCurrent(token)
+                guard local.queue.first?.mutation.id == draft.mutation.id else { throw CancellationError() }
                 var next = local
                 next.queue[0].problem = QueueItem.Problem(
                     message: error.message, canReview: error.code == "version_conflict", requiresFreshVersion: true
@@ -676,6 +708,8 @@ final class WalletStore {
                 return
             }
             try Task.checkCancellation()
+            try requireCurrent(token)
+            guard local.queue.first?.mutation.id == draft.mutation.id else { throw CancellationError() }
             guard posted.version >= (wallet?.version ?? 0), posted.version > draft.mutation.expectedVersion else {
                 throw WalletSyncProblem.invalidPage
             }
@@ -689,6 +723,7 @@ final class WalletStore {
     private func catchUp(api: API, token: String) async throws {
         guard wallet?.plans.scenarios != nil, wallet?.plans.goals != nil else {
             let current = try await api.wallet(token: token)
+            try requireCurrent(token)
             guard current.version >= (wallet?.version ?? 0) else { throw WalletSyncProblem.olderServer }
             try Task.checkCancellation()
             var next = local
@@ -700,6 +735,7 @@ final class WalletStore {
             try Task.checkCancellation()
             let page = try await api.walletFeed(after: confirmed.version, token: token)
             try Task.checkCancellation()
+            try requireCurrent(token)
             let nextWallet = try confirmed.applying(page)
 
             if nextWallet.version != confirmed.version {

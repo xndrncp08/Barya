@@ -102,7 +102,10 @@ struct ReplayView: View {
                         .disabled((history?.frames.first?.id ?? 1) <= 1)
                     Button("Newer") { request = ReplayRequest(toVersion: min(version, (history?.frames.last?.id ?? 0) + 8)) }
                         .disabled((history?.frames.last?.id ?? version) >= version)
-                    Button("Latest") { request = ReplayRequest() }
+                    Button("Latest") {
+                        if request == ReplayRequest() { Task { await load() } }
+                        else { request = ReplayRequest() }
+                    }
                 }.buttonStyle(.bordered).disabled(!online || loading)
                 if let error { Text(error).font(.footnote).foregroundStyle(BaryaTokens.negative) }
                 if loading {
@@ -126,16 +129,26 @@ struct ReplayView: View {
         }
         .background(OrbitalCanvas())
         .task(id: "\(request.toVersion ?? 0)-\(request.throughDate ?? "")-\(version)-\(online)") { await load() }
-        .refreshable { await store.sync(); await load() }
+        .refreshable {
+            let previous = version
+            let wasOnline = online
+            await store.sync()
+            if wasOnline && online && version == previous && !loading { await load() }
+        }
     }
 
     private func load() async {
         error = nil
         loading = online
         guard online else { return }
-        do { page = try await store.replay(request) }
+        let target = request
+        do {
+            let result = try await store.replay(target)
+            guard target == request, online else { return }
+            page = result
+        }
         catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, target == request, online else { return }
             self.error = error.localizedDescription
         }
         loading = false
