@@ -34,6 +34,8 @@ Commit `ceb4fd0` is live on both services. The API deployed first (Render `dep-d
 | Chromium, signed in with a synthetic wallet: Goals, Gravity (a $123.45 what-if), Flight Plan ($50.00 deadline gap), Black Box, Pulse and Replay (exact $81.43 and $208.17 changes) | Pass, with the wallet version unchanged |
 | iOS simulator build using the hosted API over HTTPS: sign in and see a web-created account | Pass (`testHostedStagingSignInSeesWebChanges`) |
 
+Liftoff recheck on 2026-12-13 confirmed the live Render commit, the Vercel alias, API readiness, unauthenticated Replay rejection (401) and the authenticated sync, isolation, MFA and revocation checks. At 390 × 844 with Reduce Motion, WebKit saved and reloaded a $100 goal. Gravity showed $48.77 available after a hypothetical $201.23 purchase against $250 cash. All tools reached Pulse, Flight Plan, Black Box and Replay. Replay labelled the 30-day value as a reconstructed estimate. Both disposable users, their wallets and journal entries were removed and checked for absence.
+
 To roll back, redeploy `df3fe9f` on Render and promote Vercel `dpl_BC7G88Zii2GmM1bd7vSWKTQCeXR9`. Both releases use the same schema.
 
 ## Integrated release (2026-12-12)
