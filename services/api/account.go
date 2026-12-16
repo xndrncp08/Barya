@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/mail"
+	"net/url"
 	"strings"
 	"unicode/utf8"
 )
@@ -55,6 +56,8 @@ type verifyRequest struct {
 	TokenHash    string `json:"tokenHash"`
 	RefreshToken string `json:"refreshToken"`
 	Type         string `json:"type"`
+	// Grant comes from the return address of a reset link Barya requested; see recoveryGrants.
+	Grant string `json:"grant"`
 }
 
 type verified struct {
@@ -183,7 +186,15 @@ func (a authenticator) recover(ctx context.Context, email, clientIP string) erro
 	if err := a.limitEmail(ctx, clientIP, email); err != nil {
 		return err
 	}
-	return quiet(a.call(ctx, http.MethodPost, "/recover", "", clientIP, map[string]string{"email": email}, &struct{}{}))
+	redirect, err := a.recoveryLink(ctx, email)
+	if err != nil {
+		return errAuthUnavailable
+	}
+	path := "/recover"
+	if redirect != "" {
+		path += "?" + url.Values{"redirect_to": {redirect}}.Encode()
+	}
+	return quiet(a.call(ctx, http.MethodPost, path, "", clientIP, map[string]string{"email": email}, &struct{}{}))
 }
 
 // quiet hides provider answers that depend on whether an address has an account. Supabase's per-address
@@ -216,11 +227,14 @@ func (a authenticator) verify(ctx context.Context, input verifyRequest, clientIP
 	if input.RefreshToken != "" {
 		// Supabase's default links verify on its own server and return a signed-in session in the URL fragment.
 		// Exchanging the refresh token at once rotates it, so the copy left in the address bar stops working after
-		// Supabase's short reuse window. The type in the fragment comes from the browser, so a reset also needs the
-		// session itself to come from a recent recovery link.
+		// Supabase's short reuse window. The type in the fragment comes from the browser and every email link signs
+		// in the same way, so a reset also spends the single-use grant Barya issued to this address with the link.
 		err = a.call(ctx, http.MethodPost, "/token?grant_type=refresh_token", "", clientIP, map[string]string{"refresh_token": input.RefreshToken}, &result)
-		if err == nil && input.Type == "recovery" && !a.recoverySession(result) {
-			err = errUnauthorized
+		if err == nil && input.Type == "recovery" {
+			var redeemed bool
+			if redeemed, err = a.redeemRecovery(ctx, input.Grant, result.User.Email); err == nil && !redeemed {
+				err = errUnauthorized
+			}
 		}
 	} else {
 		err = a.call(ctx, http.MethodPost, "/verify", "", clientIP, map[string]string{"type": input.Type, "token_hash": input.TokenHash}, &result)
@@ -300,7 +314,7 @@ func (s server) verifyLink(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &input, 4<<10) {
 		return
 	}
-	link := (input.TokenHash != "") != (input.RefreshToken != "") && len(input.TokenHash) <= 256 && len(input.RefreshToken) <= 512
+	link := (input.TokenHash != "") != (input.RefreshToken != "") && len(input.TokenHash) <= 256 && len(input.RefreshToken) <= 512 && len(input.Grant) <= 128
 	if (input.Type != "signup" && input.Type != "recovery") || !link {
 		writeProblem(w, http.StatusBadRequest, "invalid_request", "This link is incomplete. Open the latest email from Barya.")
 		return

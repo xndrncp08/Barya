@@ -11,20 +11,21 @@ import { CheckEmail, Checklist, EmailField, PasswordField } from "../../workspac
 
 type State = "ready" | "checking" | "recovery" | "changed" | "expired" | "invalid" | "failed";
 type Kind = "signup" | "recovery";
-type Link = { tokenHash?: string; refreshToken?: string; type?: Kind; failure?: "expired" | "invalid" };
+type Link = { tokenHash?: string; refreshToken?: string; grant?: string; type?: Kind; failure?: "expired" | "invalid" };
 
 const kind = (value: string | null): Kind | undefined => value === "recovery" || value === "signup" ? value : undefined;
 
 /**
  * Barya's own email templates put a token hash in the query. Supabase's default links verify on Supabase first and
- * return here with the session, or the reason it failed, in the fragment.
+ * return here with the session, or the reason it failed, in the fragment. A reset Barya requested also returns with a
+ * single-use grant in the query, which the API spends to accept the session as a recovery.
  */
 function readLink(query: URLSearchParams, fragment: string): Link {
   const hash = new URLSearchParams(fragment.replace(/^#/, ""));
   const error = hash.get("error_code") ?? query.get("error_code") ?? hash.get("error") ?? query.get("error");
   if (error) return { failure: error === "otp_expired" ? "expired" : "invalid", type: kind(hash.get("type") ?? query.get("type")) };
   const refreshToken = hash.get("refresh_token");
-  if (refreshToken) return { refreshToken, type: kind(hash.get("type")) };
+  if (refreshToken) return { refreshToken, grant: query.get("grant") ?? undefined, type: kind(hash.get("type")) };
   return { tokenHash: query.get("token_hash") ?? undefined, type: kind(query.get("type")) };
 }
 
@@ -59,13 +60,13 @@ export function ConfirmLink() {
   /* eslint-enable react-hooks/set-state-in-effect */
 
   function verify(current: Link = link) {
-    const { tokenHash, refreshToken, type } = current;
+    const { tokenHash, refreshToken, grant, type } = current;
     if (started.current || !(tokenHash || refreshToken) || !type) return;
     started.current = true;
     setState("checking");
     // Once the token is spent or refused, keep it out of history and bookmarks; a network failure keeps it for a reload.
     const forget = () => window.history.replaceState(null, "", "/auth/confirm");
-    api<{ recovery: boolean; email?: string; mfa?: string }>("account/verify", { body: tokenHash ? { tokenHash, type } : { refreshToken, type } })
+    api<{ recovery: boolean; email?: string; mfa?: string }>("account/verify", { body: tokenHash ? { tokenHash, type } : { refreshToken, grant, type } })
       .then((result) => {
         forget();
         if (result.recovery) { setEmail(result.email ?? ""); setCodeRequired(result.mfa === "required"); setState("recovery"); }

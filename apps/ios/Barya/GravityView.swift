@@ -38,6 +38,7 @@ struct GravityView: View {
     @State private var currency = Currency.CAD
     @State private var days = 90
     @State private var choice = ""
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var amount = ""
     @State private var draft: SavedScenario?
     @State private var result: MultiverseResult?
@@ -60,7 +61,7 @@ struct GravityView: View {
                           version: store.wallet?.version ?? 0, ready: store.connection == .current && store.local.queue.isEmpty, retry: retry)
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
+                (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())) {
                     Picker("Compare with current plan", selection: $choice) {
                         Text("Current plan").tag("")
                         Text("Purchase tomorrow").tag("purchase")
@@ -68,7 +69,7 @@ struct GravityView: View {
                         ForEach(saved) { Text($0.name).tag($0.id.uuidString) }
                     }
                     .accessibilityIdentifier("Gravity comparison")
-                    Spacer()
+                    if !typeSize.isAccessibilitySize { Spacer() }
                     Picker("Currency", selection: $currency) {
                         ForEach(Currency.allCases) { Text($0.rawValue).tag($0) }
                     }

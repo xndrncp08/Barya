@@ -58,6 +58,7 @@ struct ReplayView: View {
     @State private var page: ReplayPage?
     @State private var error: String?
     @State private var loading = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     private var online: Bool { store.connection == .current }
     private var version: Int { store.wallet?.version ?? 0 }
     private var history: ReplayPage? {
@@ -75,16 +76,22 @@ struct ReplayView: View {
     }
 
     private var datePicker: some View {
-        DatePicker("Through", selection: utcDate, in: ...Date.now, displayedComponents: .date)
-            .environment(\.timeZone, .gmt)
-            .font(.caption).disabled(!online)
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())
+        return layout {
+            Text("Through").font(.caption)
+            if !typeSize.isAccessibilitySize { Spacer() }
+            DatePicker("Through", selection: utcDate, in: ...Date.now, displayedComponents: .date)
+                .labelsHidden().environment(\.timeZone, .gmt)
+        }
+        .disabled(!online).accessibilityElement(children: .contain)
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 datePicker
-                HStack {
+                (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())) {
                     Button("Older") { request = ReplayRequest(toVersion: (history?.frames.first?.id ?? 1) - 1) }
                         .disabled((history?.frames.first?.id ?? 1) <= 1)
                     Button("Newer") { request = ReplayRequest(toVersion: min(version, (history?.frames.last?.id ?? 0) + 8)) }

@@ -327,6 +327,7 @@ struct AutopilotView: View {
                 .orbitalRows()
             }
         }
+        .headerProminence(.increased)
         .navigationTitle("Autopilot")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

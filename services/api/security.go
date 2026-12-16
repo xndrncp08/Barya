@@ -67,36 +67,6 @@ func sessionStrength(token string) (string, time.Time) {
 	return claims.AAL, last
 }
 
-// emailLinkSignIn returns when a session was signed in from an email link, or the zero time. Supabase records
-// every link it verifies, recovery included, as "otp"; "recovery" covers releases that name it. The token comes
-// straight from Supabase, so its claims are read without checking the signature again.
-func emailLinkSignIn(token string) time.Time {
-	parts := strings.Split(token, ".")
-	if len(parts) != 3 {
-		return time.Time{}
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
-	var claims struct {
-		AMR []struct {
-			Method    string `json:"method"`
-			Timestamp int64  `json:"timestamp"`
-		} `json:"amr"`
-	}
-	if err != nil || json.Unmarshal(payload, &claims) != nil {
-		return time.Time{}
-	}
-	var last int64
-	for _, claim := range claims.AMR {
-		if (claim.Method == "otp" || claim.Method == "recovery") && claim.Timestamp > last {
-			last = claim.Timestamp
-		}
-	}
-	if last == 0 {
-		return time.Time{}
-	}
-	return time.Unix(last, 0)
-}
-
 // strengthen records the session's assurance and whether the account still needs a second factor. Without a
 // known factor list it asks the database (hosted) or Supabase, and fails closed when neither answers.
 func (a authenticator) strengthen(ctx context.Context, identity *user, token string, factorsKnown bool) error {
@@ -143,19 +113,6 @@ func (a authenticator) recentUntil(identity user) int64 {
 		return 0
 	}
 	return identity.lastAuth.Add(a.window()).Unix()
-}
-
-// recoverySession reports whether a session came from a recovery link: Supabase sent the account a recovery link,
-// then an email link signed the session in, both within the recent window. Supabase records every email link as
-// "otp" and sends magic links with the recovery token, so a magic link counts too; both prove the same inbox.
-// Signup and invitation links, password sessions and older links do not.
-func (a authenticator) recoverySession(grant tokenGrant) bool {
-	signedIn, sent := emailLinkSignIn(grant.AccessToken), grant.User.RecoverySentAt
-	if signedIn.IsZero() || sent == nil {
-		return false
-	}
-	// The sign-in time has whole seconds, so a link verified within the second it was sent reads as earlier.
-	return time.Since(signedIn) <= a.window() && !sent.After(signedIn.Add(time.Second)) && signedIn.Sub(*sent) <= a.window()
 }
 
 // verifyCode challenges a factor and verifies a six-digit code, returning the assurance level 2 session.

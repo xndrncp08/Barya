@@ -34,9 +34,11 @@
   display: grid;
   align-content: center;
   gap: clamp(24px, 4svh, 48px);
+  /* iOS Safari draws the page under its floating toolbar, so a chapter fills the large viewport (no strip of the next
+     chapter shows beneath the toolbar) and its padding keeps the content inside the small one. Elsewhere they match. */
   min-height: 100vh;
-  min-height: 100svh;
-  padding: clamp(84px, 11svh, 120px) var(--pad-x) clamp(36px, 6svh, 80px);
+  min-height: calc(100lvh + env(safe-area-inset-bottom, 0px));
+  padding: clamp(84px, 11svh, 120px) var(--pad-x) calc(clamp(36px, 6svh, 80px) + 100lvh - 100svh);
   scroll-snap-align: start;
   overflow: clip;
   background: var(--base, var(--obsidian));
@@ -70,6 +72,9 @@
 .st-signin { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 999px; color: var(--ink); font-weight: 500; text-decoration: none; transition: background 160ms ease; }
 @media (hover: hover) and (pointer: fine) { .st-signin:hover { background: rgb(40 44 42 / .7); } }
 
+/* On the ivory chapter the nav turns to a light material so it reads as glass, not grey. */
+.story:has(.st-index[data-light]) :is(.st-nav .st-brand, .st-signin) { background: rgb(255 253 247 / .62); color: #101214; box-shadow: inset 0 0 0 1px rgb(16 18 20 / .08), 0 12px 32px -14px rgb(16 18 20 / .25); }
+.st-nav .st-brand, .st-signin { transition: background 240ms ease, color 240ms ease; }
 .st-index { position: fixed; z-index: 20; right: 16px; top: 50%; translate: 0 -50%; padding: 6px; border-radius: 999px; }
 .st-index ol { display: grid; margin: 0; padding: 0; list-style: none; }
 .st-index a { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--ink); text-decoration: none; }
@@ -85,6 +90,7 @@
 @media (hover: hover) and (pointer: fine) { .st-cta:hover { transform: translateY(-1px); box-shadow: inset 0 1px 0 rgb(255 255 255 / .45), 0 22px 54px -12px rgb(199 239 89 / .62); } }
 .st-cta-dark { background: #0B0D0C; color: #F3EEE3; box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 22px 50px -18px rgb(11 13 12 / .7); }
 .st-cta-dark svg { color: var(--citron); }
+.st-link:active, .st-signin:active { opacity: .7; }
 .st-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink-2); font-weight: 500; text-decoration: underline; text-decoration-color: rgb(243 238 227 / .3); text-underline-offset: 6px; }
 @media (hover: hover) and (pointer: fine) { .st-link:hover { color: var(--ink); text-decoration-color: currentColor; } }
 
@@ -162,7 +168,8 @@
 .st-map-lines line { stroke: rgb(243 238 227 / .1); vector-effect: non-scaling-stroke; transition: stroke 240ms ease; }
 .st-map-lines line[data-on] { stroke: rgb(199 239 89 / .85); }
 .st-core { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 27%; aspect-ratio: 1; border-radius: 50%; translate: -50% -50%; background: radial-gradient(circle at 38% 32%, rgb(var(--jade) / .55), rgb(var(--jade) / .12) 62%, transparent 72%); box-shadow: inset 0 1px 0 rgb(255 255 255 / .18), 0 0 80px rgb(var(--jade) / .25); font-weight: 600; }
-.st-node { position: absolute; min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; translate: -50% -50%; background: rgb(20 23 22 / .82); color: var(--ink-2); font: 500 14px/1 var(--sans); white-space: nowrap; cursor: pointer; box-shadow: var(--edge-light); transition: background 200ms ease, color 200ms ease, box-shadow 200ms ease; }
+.st-node { position: absolute; min-height: 44px; padding: 0 14px; border: 0; border-radius: 999px; translate: -50% -50%; background: rgb(20 23 22 / .82); color: var(--ink-2); font: 500 14px/1 var(--sans); white-space: nowrap; cursor: pointer; box-shadow: var(--edge-light); transition: background 200ms ease, color 200ms ease, box-shadow 200ms ease, transform 120ms var(--st-ease); }
+.st-node:active { transform: scale(.97); }
 .st-node[aria-pressed="true"] { background: var(--citron); color: #0B0D0C; box-shadow: 0 0 36px -6px rgb(199 239 89 / .65); }
 @media (hover: hover) and (pointer: fine) { .st-node:not([aria-pressed="true"]):hover { color: var(--ink); background: rgb(40 44 42 / .9); } }
 .st-readout { display: grid; gap: 8px; width: min(100%, 520px); min-height: 7.5em; text-align: center; }

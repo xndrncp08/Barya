@@ -27,6 +27,11 @@ func TestAccountLifecycleAgainstSupabase(t *testing.T) {
 	if auth, err = auth.hosting(secret, "", 0, false); err != nil {
 		t.Fatal(err)
 	}
+	// Reset links return to the web app with a grant; record the return address Barya gives Supabase.
+	auth.webURL = "http://127.0.0.1:3000"
+	var returns []string
+	inner := auth.client
+	auth.client = &http.Client{Timeout: inner.Timeout, Transport: recordRecover{inner: inner.Transport, seen: &returns}}
 	api := httptest.NewServer(server{auth: auth}.handler())
 	defer api.Close()
 	post := func(path, token string, body any) (int, map[string]any) {
@@ -163,7 +168,7 @@ func TestAccountLifecycleAgainstSupabase(t *testing.T) {
 		}
 		return generated.ActionLink
 	}
-	follow := func(link string) url.Values {
+	land := func(link string) *url.URL {
 		client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 		response, err := client.Get(link)
 		if err != nil {
@@ -174,7 +179,10 @@ func TestAccountLifecycleAgainstSupabase(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		fragment, _ := url.ParseQuery(location.Fragment)
+		return location
+	}
+	follow := func(link string) url.Values {
+		fragment, _ := url.ParseQuery(land(link).Fragment)
 		return fragment
 	}
 	// Password sign-ins straight to Supabase Auth, so Barya's per-account sign-in budget, already spent above, does
@@ -196,13 +204,25 @@ func TestAccountLifecycleAgainstSupabase(t *testing.T) {
 		return response.StatusCode, grant.RefreshToken
 	}
 	actionLink := func(kind string) string { return generate(map[string]string{"type": kind, "email": email}) }
-	asRecovery := func(fragment url.Values) (int, map[string]any) {
-		return post("/v1/account/verify", "", map[string]string{"refreshToken": fragment.Get("refresh_token"), "type": "recovery"})
+	asRecovery := func(fragment url.Values, grant string) (int, map[string]any) {
+		return post("/v1/account/verify", "", map[string]string{"refreshToken": fragment.Get("refresh_token"), "type": "recovery", "grant": grant})
 	}
-	// Other email links sign in the same way. A magic link shares the recovery token, so it proves the same inbox;
-	// signup and invitation links do not count as a recovery.
-	if status, result := asRecovery(follow(actionLink("magiclink"))); status != http.StatusOK || result["recovery"] != true {
-		t.Fatalf("a magic link session as a recovery: %d %v", status, result)
+	// requestReset asks Barya for a reset and returns the return address it gave Supabase, grant included.
+	requestReset := func(address string) (string, string) {
+		t.Helper()
+		if status, _ := post("/v1/account/recover", "", map[string]string{"email": address}); status != http.StatusAccepted {
+			t.Fatalf("recovery for %s: %d", address, status)
+		}
+		returnTo, _ := url.Parse(returns[len(returns)-1])
+		if returnTo.Path != "/auth/confirm" || returnTo.Query().Get("grant") == "" {
+			t.Fatalf("reset return address %v", returnTo)
+		}
+		return returnTo.String(), returnTo.Query().Get("grant")
+	}
+	// Every email link signs in the same way, so without a grant from a reset Barya sent, no email-link session
+	// counts as a recovery: not a magic link, a signup link or an invitation.
+	if status, problem := asRecovery(follow(actionLink("magiclink")), ""); status != http.StatusGone || problem["code"] != "link_expired" {
+		t.Fatalf("a magic link session without a grant passed as a recovery: %d %v", status, problem)
 	}
 	stamp := time.Now().UnixNano()
 	for kind, body := range map[string]map[string]string{
@@ -213,17 +233,25 @@ func TestAccountLifecycleAgainstSupabase(t *testing.T) {
 		if fragment.Get("refresh_token") == "" {
 			t.Fatalf("%s link returned %v", kind, fragment)
 		}
-		if status, problem := asRecovery(fragment); status != http.StatusGone || problem["code"] != "link_expired" {
+		if status, problem := asRecovery(fragment, ""); status != http.StatusGone || problem["code"] != "link_expired" {
 			t.Fatalf("a %s link session passed as a recovery: %d %v", kind, status, problem)
 		}
 	}
 	_, before := passwordGrant(next)
-	defaultLink := actionLink("recovery")
-	fragment := follow(defaultLink)
-	if fragment.Get("type") != "recovery" || fragment.Get("refresh_token") == "" {
-		t.Fatalf("default recovery link returned %v", fragment)
+	// Supabase's default email carries Barya's return address, so its link lands on the confirm page with the grant.
+	returnTo, grant := requestReset(email)
+	_, stranger := requestReset("nobody-" + email)
+	defaultLink := generate(map[string]string{"type": "recovery", "email": email, "redirect_to": returnTo})
+	landing := land(defaultLink)
+	fragment, _ := url.ParseQuery(landing.Fragment)
+	if landing.Query().Get("grant") != grant || fragment.Get("type") != "recovery" || fragment.Get("refresh_token") == "" {
+		t.Fatalf("default recovery link returned %v", landing)
 	}
-	status, adopted := asRecovery(fragment)
+	if status, problem := asRecovery(fragment, stranger); status != http.StatusGone {
+		t.Fatalf("another address's grant passed: %d %v", status, problem)
+	}
+	fragment = follow(generate(map[string]string{"type": "recovery", "email": email, "redirect_to": returnTo}))
+	status, adopted := asRecovery(fragment, grant)
 	if status != http.StatusOK || adopted["recovery"] != true {
 		t.Fatalf("default recovery link: %d %v", status, adopted)
 	}
@@ -240,7 +268,7 @@ func TestAccountLifecycleAgainstSupabase(t *testing.T) {
 	}
 	// The reset signs out everywhere: the link's session cannot be replayed, its reset token cannot set another
 	// password, and a session opened before the reset no longer refreshes.
-	if status, problem := asRecovery(fragment); status != http.StatusGone {
+	if status, problem := asRecovery(fragment, grant); status != http.StatusGone {
 		t.Fatalf("a replayed default link: %d %v", status, problem)
 	}
 	if status, result := post("/v1/account/password", adopted["accessToken"].(string), map[string]string{"password": "Replayed-orbit-2030"}); status == http.StatusOK {
@@ -254,8 +282,8 @@ func TestAccountLifecycleAgainstSupabase(t *testing.T) {
 	if status != http.StatusOK || ordinary == "" {
 		t.Fatalf("sign in after the default-link reset: %d", status)
 	}
-	if status, problem := post("/v1/account/verify", "", map[string]string{"refreshToken": ordinary, "type": "recovery"}); status != http.StatusGone || problem["code"] != "link_expired" {
-		t.Fatalf("an ordinary session passed as a recovery link: %d %v", status, problem)
+	if status, problem := post("/v1/account/verify", "", map[string]string{"refreshToken": ordinary, "type": "recovery", "grant": grant}); status != http.StatusGone || problem["code"] != "link_expired" {
+		t.Fatalf("an ordinary session with a spent grant passed as a recovery link: %d %v", status, problem)
 	}
 
 	// Barya's per-recipient email budget applies to every address alike.
@@ -268,4 +296,20 @@ func TestAccountLifecycleAgainstSupabase(t *testing.T) {
 	if codes[4] != http.StatusAccepted || codes[5] != http.StatusTooManyRequests {
 		t.Fatalf("recipient limit: %v", codes)
 	}
+}
+
+// recordRecover notes the return address of every reset Barya requests from Supabase.
+type recordRecover struct {
+	inner http.RoundTripper
+	seen  *[]string
+}
+
+func (r recordRecover) RoundTrip(request *http.Request) (*http.Response, error) {
+	if strings.HasSuffix(request.URL.Path, "/recover") {
+		*r.seen = append(*r.seen, request.URL.Query().Get("redirect_to"))
+	}
+	if r.inner == nil {
+		return http.DefaultTransport.RoundTrip(request)
+	}
+	return r.inner.RoundTrip(request)
 }

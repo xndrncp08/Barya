@@ -50,3 +50,31 @@ begin
     end if;
 end;
 $$;
+
+-- Recovery grants: reachable only through their functions, spent once, for their own address, before expiry.
+do $$
+declare
+    a bytea := sha256('a'); b bytea := sha256('b'); first bytea := sha256('grant-1'); second bytea := sha256('grant-2');
+begin
+    if not has_function_privilege('barya_api', 'barya.issue_recovery_grant(bytea, bytea, integer)', 'execute')
+        or not has_function_privilege('barya_api', 'barya.redeem_recovery_grant(bytea, bytea)', 'execute')
+        or has_function_privilege('public', 'barya.redeem_recovery_grant(bytea, bytea)', 'execute') then
+        raise exception 'The recovery grant functions have the wrong execute grants';
+    end if;
+    set local role barya_api;
+    perform barya.issue_recovery_grant(first, a, 3600);
+    if barya.redeem_recovery_grant(first, b) then raise exception 'A grant was spent for another address'; end if;
+    if not barya.redeem_recovery_grant(first, a) then raise exception 'A grant was not spent for its address'; end if;
+    if barya.redeem_recovery_grant(first, a) then raise exception 'A grant was spent twice'; end if;
+    perform barya.issue_recovery_grant(first, a, 3600);
+    perform barya.issue_recovery_grant(second, a, 3600);
+    if not barya.redeem_recovery_grant(first, a) then raise exception 'An earlier grant was not spent'; end if;
+    if barya.redeem_recovery_grant(second, a) then raise exception 'A reset left another grant for the address'; end if;
+    begin
+        perform barya.issue_recovery_grant(first, a, 0);
+        raise exception 'A grant without a lifetime was accepted';
+    exception when sqlstate '22023' then null;
+    end;
+    reset role;
+end;
+$$;

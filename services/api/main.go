@@ -55,6 +55,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	if auth.webURL, err = webOrigin(os.Getenv("BARYA_WEB_URL")); err != nil {
+		return err
+	}
 	if err := auth.address.configurePeers(os.Getenv("BARYA_TRUSTED_PROXY_CIDRS")); err != nil {
 		return err
 	}

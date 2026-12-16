@@ -901,7 +901,8 @@ input.time-price { height: 48px; font: 500 22px/1 var(--sans); font-variant-nume
 /* Phone: bottom tab bar, compact header, sheets */
 @media (max-width: 767px) {
   :root { --gutter: 16px; }
-  input:not([type=checkbox], [type=radio], [type=range], [type=file]), select, textarea { font-size: 16px; }
+  /* Safari zooms into any form control under 16px when it takes focus. */
+  input:not([type=checkbox], [type=radio], [type=range], [type=file]), select, textarea, .currency-picker select { font-size: 16px; }
   .rail { inset: auto 0 0 0; width: auto; height: calc(56px + env(safe-area-inset-bottom)); flex-direction: row; padding: 0 0 env(safe-area-inset-bottom); border-right: 0; border-top: 1px solid var(--rule); }
   .rail-mark, .rail-foot, .rail-nav kbd { display: none; }
   .rail-nav { flex-direction: row; gap: 0; height: 56px; }

@@ -194,8 +194,10 @@ extension EnvironmentValues {
 extension View {
     /// A workspace list: full-width grouped surfaces on the page canvas.
     func orbitalList() -> some View {
-        // Prominent headers draw in the primary text colour; the system's secondary grey is too light on the canvas.
+        // Prominent headers and footers draw in the primary text colour: the system's secondary grey measures about 3.3:1
+        // on the canvas. Set per list: the same style at the app root crashed refreshable lists on iOS 27.
         listStyle(.insetGrouped).scrollContentBackground(.hidden).background(OrbitalCanvas()).headerProminence(.increased)
+            .foregroundStyle(BaryaTokens.text, BaryaTokens.muted)
     }
 
     /// Rows of a workspace list section.

@@ -249,6 +249,7 @@ struct DecisionLabView: View {
                 .orbitalRows()
             }
         }
+        .headerProminence(.increased)
         .scrollDismissesKeyboard(.immediately)
         .animation(reduceMotion ? nil : .snappy, value: outcome?.walletVersion)
         .animation(reduceMotion ? nil : .snappy, value: form.template)

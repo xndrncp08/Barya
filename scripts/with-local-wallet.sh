@@ -44,6 +44,7 @@ if [ "${BARYA_LOCAL_AUTH:-demo}" = supabase ]; then
     : "${SUPABASE_URL:?Export SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY and SUPABASE_SECRET_KEY from supabase status}"
     : "${SUPABASE_PUBLISHABLE_KEY:?Export SUPABASE_PUBLISHABLE_KEY from supabase status}"
     export BARYA_AUTH_VERIFY="${BARYA_AUTH_VERIFY:-user}"
+    export BARYA_WEB_URL="${BARYA_WEB_URL:-http://127.0.0.1:${BARYA_BROWSER_PORT:-3317}}"
     unset BARYA_DEMO_TOKEN BARYA_ENABLE_DEMO
 else
     export BARYA_DEMO_TOKEN="${BARYA_DEMO_TOKEN:-$(openssl rand -hex 32)}"

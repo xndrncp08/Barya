@@ -77,7 +77,7 @@ struct GoalsView: View {
                 }
                 if goals.isEmpty {
                     ContentUnavailableView("No goals yet", systemImage: "scope",
-                                           description: Text("Choose a target and see what fits around upcoming pay and bills."))
+                                           description: Text("Choose a target and see what fits around upcoming pay and bills.").foregroundStyle(BaryaTokens.muted))
                 }
                 ForEach(goals) { goal in
                     let queued = store.local.queue.contains { $0.mutation.goal?.id == goal.id }

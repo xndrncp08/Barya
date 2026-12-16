@@ -1,5 +1,29 @@
 # Barya build state
 
+## Project Precision (2026-12-16)
+
+- **Recovery authorization.** A reset Barya requests (`POST /v1/account/recover`) issues a 32-byte single-use grant and passes it to Supabase in `redirect_to`, so the default reset link returns to `/auth/confirm?grant=…`. The API keeps only SHA-256 digests of the grant and the normalised address in `barya_ops.recovery_grants` (one hour), and accepts a default-link session as a reset only by spending a grant for the session's own address; spending one spends every grant for that address. This replaces the `recovery_sent_at` timestamp match. Branded `token_hash` links are unchanged, since Supabase spends those itself. `BARYA_WEB_URL` names the web origin; without it no grant is issued and default reset links are refused.
+- **Landing page on iPhone Safari** (iPhone 15 Pro Max, iOS 26.6.1, opened through `devicectl`). Safari draws the page under its floating toolbar, so a `100svh` chapter left a strip of the next chapter beneath it. Chapters now fill `100lvh` plus the bottom safe area and pad their content by `100lvh − 100svh`, which is zero wherever the two match. Ignition instruments are 44 pt tall with press feedback, and the navigation turns to a light material on the ivory chapter. The phone-width currency picker stays at 16 px so Safari does not zoom into it.
+- **Accessibility, measured per finding.** Each contrast finding from the design tour was cropped from its screenshot and measured (most common colour as background, 98th-percentile contrast as text). Most flags were frames over blank canvas, chart fill or the floating tab bar. The real failures were the Today date on forest (4.41:1), the Inbox label (4.31:1), Replay's citron buttons (4.34:1), system-grey list footers, Autopilot and Decision Lab headers and empty-state text (about 3.3:1), and the copper pay-period labels (3.85–4.29:1). Fixes: light-mode `instrument` #56606A and `focus` #4A6400; footers and the two headers in the primary or muted colour; enamel labels in the enamel tone. In the final tour no measured text falls below 4.5:1.
+- **Accessibility text sizes.** The Inbox card drops its icon and count (the summary states the count), Replay stacks its date and buttons, Pulse tiles widen to 300 pt without the sparkline and its header stacks, and the Gravity pickers stack.
+- **Not reproduced.** "Dynamic Type partially unsupported" flags standard text styles that scale at the largest size; the clipped status lines carry longer spoken labels than their visible text; the Black Box and Forecast chart axes are covered by per-bar labels and the chart descriptor; Work's small hit area names no element, and its controls are 44–48 pt.
+
+| Check | Result |
+| --- | --- |
+| `npm run check && npm test && npm run build` | Passed |
+| `supabase/tests/local-postgres.sh` (migrations, catalog and RLS tests including recovery grants, Go race tests, grants shared across instances) | Passed |
+| Go account lifecycle against local Supabase Auth: magic, signup and invite sessions without a grant refused; another address's grant refused; the reset's own grant spent once; replay and spent-grant sessions refused | Passed |
+| Playwright `auth.spec.ts` against local Supabase (default link without a grant, unissued grant, branded reset with the authenticator code) | 3 passed |
+| Browser e2e (`scripts/with-local-wallet.sh npm run test:e2e`) | 32 passed, 5 skipped |
+| iOS unit and UI tests (simulator) | 95 passed, 13 skipped (paired, hosted and opt-in) |
+| iOS Face ID lock and unlock, two-step sign-in, email links, account creation (local Supabase) | 4 passed |
+| Landing accessibility (axe, keyboard, slider, reduced motion) in Chromium and WebKit | Clean |
+| iOS design tour at default and largest text sizes | Passed; layouts verified by screenshot |
+| iPhone 15 Pro Max cold launch (Instruments App Launch, installed build) | 250 ms process start to first frame |
+| Landing, WebKit at 430×932 (local production build) | First contentful paint 226 ms, largest 439 ms, 87 KB, 19 requests, no long tasks |
+
+Not verified: hosted reset emails (no custom SMTP), physical Face ID (needs the owner's face), and on-device scrolling hitches and battery (the UI test runner cannot be signed for the phone, and the phone was in use).
+
 ## Project Clarity, phase 3 (2026-12-15)
 
 - **Recovery sessions.** Every Supabase email link signs in with method `otp`, so the sign-in method alone cannot tell a reset link from a magic, signup or invite link. A session presented as recovery must now also come from a link Supabase sent as a recovery: the user's `recovery_sent_at` (shared by recovery and magic links, never set by signup or invite links) is at most one second after the link sign-in, and both fall within ten minutes. Replayed links, signup and invite sessions and sessions older than the reset are refused.

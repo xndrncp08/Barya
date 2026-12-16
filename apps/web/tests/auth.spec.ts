@@ -25,7 +25,10 @@ async function follow(link: string) {
   return new URL((await fetch(link, { redirect: "manual" })).headers.get("location")!);
 }
 
-/** A reset link from Supabase's built-in template, which signs in on Supabase and returns with the session in the fragment. */
+/**
+ * A reset link from Supabase's built-in template, which signs in on Supabase and returns with the session in the
+ * fragment. Made here rather than requested from Barya, it carries no grant.
+ */
 async function defaultLink(email: string) {
   const response = await fetch(`${process.env.SUPABASE_URL}/auth/v1/admin/generate_link`, {
     method: "POST", headers: { apikey: process.env.SUPABASE_SECRET_KEY!, "Content-Type": "application/json" },
@@ -218,22 +221,39 @@ test("two-step verification guards sign-in and its own removal", async ({ page }
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Set up your wallet" })).toBeVisible();
 
-  // A default reset link arrives on the home page, moves to the confirm page without its session in the address
-  // bar, and still asks for the authenticator code.
   await page.getByRole("button", { name: "Account" }).first().click();
   await page.getByRole("button", { name: "Sign out" }).click();
-  const link = await defaultLink(email);
-  await page.goto(`/${link.hash}`);
+  // A reset Barya sends still asks for the authenticator code, and its link works once.
+  await page.goto("/workspace");
+  await page.getByRole("button", { name: "Forgot password?" }).click();
+  await page.getByRole("textbox", { name: "Email" }).fill(email);
+  await page.getByRole("button", { name: "Send reset link" }).click();
+  const reset = await latestLink(email, "recovery");
+  await page.goto(reset.path);
+  await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible();
-  expect(page.url()).not.toContain("refresh_token");
   password = "orbit harbour lantern 2027";
   await page.getByLabel("New password", { exact: true }).fill(password);
   await page.getByLabel("Confirm new password", { exact: true }).fill(password);
   await page.getByLabel("Authenticator code").fill(await totp(key));
   await page.getByRole("button", { name: "Update password" }).click();
   await expect(page.getByRole("heading", { name: "Password updated" })).toBeVisible();
-  await page.goto(`/${(await follow(link.action)).hash}`);
+  await page.goto(reset.path);
+  await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "This link has expired" })).toBeVisible();
+
+  // Supabase limits reset emails to one a minute and counts generated links, so these come after the emailed reset.
+  // A default reset link Barya did not request is refused: it arrives on the home page, moves to the confirm page
+  // without its session in the address bar, and carries no grant. The confirm page sends a grant from its address
+  // with the session and clears both.
+  await page.goto(`/${(await defaultLink(email)).hash}`);
+  await expect(page.getByRole("heading", { name: "This link has expired" })).toBeVisible();
+  expect(page.url()).not.toContain("refresh_token");
+  const sent = page.waitForRequest((request) => request.url().includes("account/verify"));
+  await page.goto(`/auth/confirm?grant=not-issued${(await defaultLink(email)).hash}`);
+  expect((await sent).postDataJSON()).toMatchObject({ grant: "not-issued", type: "recovery" });
+  await expect(page.getByRole("heading", { name: "This link has expired" })).toBeVisible();
+  expect(page.url()).not.toContain("grant");
   await signIn(page, email, password);
   await page.getByLabel("Verification code", { exact: true }).fill(await totp(key));
   await page.getByRole("button", { name: "Continue" }).click();

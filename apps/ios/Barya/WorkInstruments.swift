@@ -7,6 +7,9 @@ struct PayPeriodTrack: View {
     let shifts: [Shift]
     let zone: TimeZone
     let now: Date
+    @Environment(\.onEnamel) private var onEnamel
+    /// On copper enamel the instrument grey measures 3.9:1; the enamel tone reads about 9:1.
+    private var labelTone: Color { onEnamel ? BaryaTokens.enamelInstrument : BaryaTokens.instrument }
 
     private struct Layout {
         let start: Date
@@ -50,13 +53,13 @@ struct PayPeriodTrack: View {
                     VStack(alignment: .leading, spacing: 2) { dates(spaced: false) }
                 }
                 .font(.caption2.monospaced())
-                .foregroundStyle(BaryaTokens.instrument)
+                .foregroundStyle(labelTone)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 12) { legend }
                     VStack(alignment: .leading, spacing: 4) { legend }
                 }
                 .font(.caption2)
-                .foregroundStyle(BaryaTokens.instrument)
+                .foregroundStyle(labelTone)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(summary(layout))

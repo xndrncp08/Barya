@@ -66,6 +66,7 @@ struct PulseView: View {
     @Binding var revision: Int?
     let openInbox: () -> Void
     @State private var focus = "liquidity"
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var cursor: Int?
     @State private var error: String?
     @State private var refreshed = false
@@ -150,15 +151,17 @@ struct PulseView: View {
                 HStack {
                     Text(metric.display(last)).font(.headline.monospacedDigit())
                     Spacer(minLength: 0)
-                    PulseTrace(metric: metric, cursor: .constant(nil), compact: true)
-                        .frame(width: 60, height: 28).allowsHitTesting(false).accessibilityHidden(true)
+                    if !typeSize.isAccessibilitySize {
+                        PulseTrace(metric: metric, cursor: .constant(nil), compact: true)
+                            .frame(width: 60, height: 28).allowsHitTesting(false).accessibilityHidden(true)
+                    }
                 }
                 HStack {
                     Circle().fill(last.tint.gradient).frame(width: 8, height: 8)
                     Text(last.status).font(.caption)
                 }
             }
-            .frame(width: 184, alignment: .leading)
+            .frame(width: typeSize.isAccessibilitySize ? 300 : 184, alignment: .leading)
             .padding(12).background(.regularMaterial, in: .rect(cornerRadius: 18))
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(metric.id == focus ? BaryaTokens.focus : BaryaTokens.border))
         }
@@ -170,9 +173,9 @@ struct PulseView: View {
 
     private func instrument(_ metric: PulseReport.Indicator, _ point: PulseReport.Reading) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())) {
                 Label(metric.name, systemImage: "waveform.path.ecg").font(.headline)
-                Spacer()
+                if !typeSize.isAccessibilitySize { Spacer() }
                 Text(point.status).font(.caption.weight(.medium)).foregroundStyle(point.tint)
             }
             if metric.unit == "CAD", let cents = metric.amount(point) {

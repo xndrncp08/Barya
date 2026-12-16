@@ -15,6 +15,7 @@ struct Dashboard: View {
     @State private var chartPoint: Trajectory.Point?
     @State private var showDetails = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         // The scroll view runs under the status bar so the hero's enamel reaches the top edge.
@@ -122,7 +123,7 @@ struct Dashboard: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Today").font(.title.weight(.semibold)).tracking(-0.8).fixedSize().accessibilityAddTraits(.isHeader)
                 Text(Date.now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
-                    .font(.subheadline).foregroundStyle(BaryaTokens.instrument)
+                    .font(.subheadline).foregroundStyle(BaryaTokens.enamelInstrument)
             }
         }
     }
@@ -132,11 +133,8 @@ struct Dashboard: View {
         let count = store.local.inboxAttention
         return Button { showInbox = true } label: {
             HStack(spacing: 12) {
-                Image(systemName: count > 0 ? "tray.full" : "tray")
-                    .font(.title3).foregroundStyle(count > 0 ? BaryaTokens.focus : BaryaTokens.instrument)
-                    .padding(8)
-                    .background(BaryaTokens.surfaceRaised, in: .rect(cornerRadius: 9))
-                    .symbolEffect(.bounce, value: reduceMotion ? 0 : count)
+                // At accessibility sizes the icon and the count, which the summary already states, leave the text room.
+                if !typeSize.isAccessibilitySize { inboxIcon(count) }
                 VStack(alignment: .leading, spacing: 2) {
                     InstrumentLabel("Inbox")
                     Text(inboxSummary(store.local, offline: store.connection != .current || (store.local.inbox == nil && store.inboxProblem != nil)))
@@ -144,7 +142,7 @@ struct Dashboard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
-                if count > 0 {
+                if count > 0 && !typeSize.isAccessibilitySize {
                     Text("\(count)").font(.subheadline.weight(.semibold)).monospacedDigit()
                         .padding(.horizontal, 8).frame(minWidth: 28, minHeight: 24)
                         .foregroundStyle(BaryaTokens.onAccent).background(BaryaTokens.accent, in: Capsule())
@@ -158,6 +156,14 @@ struct Dashboard: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Inbox, " + inboxSummary(store.local, offline: store.connection != .current))
         .accessibilityIdentifier("inbox-row")
+    }
+
+    private func inboxIcon(_ count: Int) -> some View {
+        Image(systemName: count > 0 ? "tray.full" : "tray")
+            .font(.title3).foregroundStyle(count > 0 ? BaryaTokens.focus : BaryaTokens.instrument)
+            .padding(8)
+            .background(BaryaTokens.surfaceRaised, in: .rect(cornerRadius: 9))
+            .symbolEffect(.bounce, value: reduceMotion ? 0 : count)
     }
 
     /// A new wallet's first steps; the instrument means little until an account holds a balance.
@@ -366,7 +372,7 @@ struct TrajectoryLegend: View {
             item("Projected", dash: [4, 3])
         }
         .font(.caption2)
-        .foregroundStyle(BaryaTokens.instrument)
+        .foregroundStyle(BaryaTokens.muted)
         .accessibilityHidden(true)
     }
 
@@ -424,7 +430,7 @@ struct WalletUnavailable: View {
             ContentUnavailableView {
                 Label("Wallet unavailable", systemImage: "tray")
             } description: {
-                Text("Connect to load your wallet before saving an offline entry.")
+                Text("Connect to load your wallet before saving an offline entry.").foregroundStyle(BaryaTokens.muted)
             } actions: {
                 Button("Check connection") { Task { await store.sync() } }
                     .disabled(store.connection == .expired)

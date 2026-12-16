@@ -1,11 +1,12 @@
 package main
 
 import (
-	"encoding/base64"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -116,31 +117,69 @@ func TestDemoAuthenticationIsolation(t *testing.T) {
 	}
 }
 
-func TestRecoverySessionNeedsARecentRecoveryLink(t *testing.T) {
-	now := time.Now()
-	grant := func(method string, signedIn time.Time, sent *time.Time) tokenGrant {
-		claims := fmt.Sprintf(`{"amr":[{"method":%q,"timestamp":%d}]}`, method, signedIn.Unix())
-		return tokenGrant{AccessToken: "h." + base64.RawURLEncoding.EncodeToString([]byte(claims)) + ".s", User: upstreamUser{RecoverySentAt: sent}}
+func TestRecoveryGrantsAreSingleUseAndBoundToTheAddress(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	a := authenticator{webURL: "https://barya.example", grants: newMemoryGrants(func() time.Time { return now })}
+	ctx := context.Background()
+	issue := func(email string) string {
+		t.Helper()
+		link, err := a.recoveryLink(ctx, email)
+		parsed, _ := url.Parse(link)
+		if err != nil || parsed.Scheme+"://"+parsed.Host+parsed.Path != "https://barya.example/auth/confirm" {
+			t.Fatalf("recovery link %q, %v", link, err)
+		}
+		return parsed.Query().Get("grant")
 	}
-	at := func(d time.Duration) *time.Time { value := now.Add(d); return &value }
-	a := authenticator{}
-	for _, c := range []struct {
-		name  string
-		grant tokenGrant
-		want  bool
-	}{
-		{"recovery or magic link just verified", grant("otp", now, at(-5*time.Second)), true},
-		{"verified in the second it was sent", grant("otp", now.Truncate(time.Second), at(0)), true},
-		{"newer Supabase naming", grant("recovery", now, at(-time.Minute)), true},
-		{"signup or invitation link", grant("otp", now, nil), false},
-		{"password session after a recovery email", grant("password", now, at(-time.Minute)), false},
-		{"link signed in too long ago", grant("otp", now.Add(-11*time.Minute), at(-12*time.Minute)), false},
-		{"recovery email sent long before the sign-in", grant("otp", now, at(-20*time.Minute)), false},
-		{"recovery email requested after an older link sign-in", grant("otp", now.Add(-time.Minute), at(-10*time.Second)), false},
-		{"not a token", tokenGrant{AccessToken: "not-a-token", User: upstreamUser{RecoverySentAt: at(0)}}, false},
+	redeem := func(grant, email string) bool {
+		t.Helper()
+		ok, err := a.redeemRecovery(ctx, grant, email)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+
+	grant := issue("Avery@Example.com")
+	if redeem(grant, "someone@example.com") {
+		t.Fatal("a grant redeemed for another address")
+	}
+	if !redeem(grant, " avery@example.com ") {
+		t.Fatal("the grant did not redeem for its own address after a refused attempt")
+	}
+	if redeem(grant, "avery@example.com") {
+		t.Fatal("a grant redeemed twice")
+	}
+	older, newer := issue("avery@example.com"), issue("avery@example.com")
+	if !redeem(older, "avery@example.com") || redeem(newer, "avery@example.com") {
+		t.Fatal("an earlier link must still work, and one reset must spend every grant for the address")
+	}
+	stale := issue("avery@example.com")
+	now = now.Add(recoveryGrantLifetime)
+	if redeem(stale, "avery@example.com") {
+		t.Fatal("an expired grant redeemed")
+	}
+	for _, missing := range []string{"", strings.Repeat("a", 129), "not-issued"} {
+		if redeem(missing, "avery@example.com") {
+			t.Fatalf("grant %q redeemed", missing)
+		}
+	}
+	if link, err := (authenticator{grants: newMemoryGrants(time.Now)}).recoveryLink(ctx, "avery@example.com"); link != "" || err != nil {
+		t.Fatalf("without a web origin no grant is issued: %q, %v", link, err)
+	}
+}
+
+func TestWebOriginAcceptsOnlyAnOrigin(t *testing.T) {
+	for raw, want := range map[string]string{
+		"": "", "https://barya.example": "https://barya.example", "https://barya.example/": "https://barya.example",
+		"http://127.0.0.1:3000": "http://127.0.0.1:3000",
 	} {
-		if got := a.recoverySession(c.grant); got != c.want {
-			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		if got, err := webOrigin(raw); err != nil || got != want {
+			t.Errorf("webOrigin(%q) = %q, %v", raw, got, err)
+		}
+	}
+	for _, raw := range []string{"http://barya.example", "https://barya.example/app", "https://barya.example?x=1", "https://u@barya.example", "barya.example", "javascript:alert(1)"} {
+		if _, err := webOrigin(raw); err == nil {
+			t.Errorf("webOrigin(%q) accepted", raw)
 		}
 	}
 }

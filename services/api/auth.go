@@ -38,8 +38,6 @@ type upstreamUser struct {
 	Email       string           `json:"email"`
 	IsAnonymous bool             `json:"is_anonymous"`
 	Factors     []upstreamFactor `json:"factors"`
-	// RecoverySentAt is when Supabase last sent a recovery or magic link, which share one token.
-	RecoverySentAt *time.Time `json:"recovery_sent_at"`
 }
 
 func (u upstreamUser) identity() (user, error) {
@@ -85,6 +83,9 @@ type authenticator struct {
 	factorCheck   func(ctx context.Context, userID string) (bool, error)
 	// recentWindow bounds how long a sign-in counts as recent for sensitive changes; zero means the default.
 	recentWindow time.Duration
+	// webURL is the origin of the web app that completes email links; grants prove a reset link came from Barya.
+	webURL string
+	grants recoveryGrants
 }
 
 // hosting configures the production authentication path. A secret key is used only for token
@@ -116,6 +117,7 @@ func (a authenticator) hosting(secretKey, proxySecret string, trustedHops int, v
 	a.senders = newLimiter(20, 15*time.Minute, time.Now)
 	a.emails = newLimiter(5, 15*time.Minute, time.Now)
 	a.verifications = newLimiter(20, 5*time.Minute, time.Now)
+	a.grants = newMemoryGrants(time.Now)
 	// Ten code attempts per user in five minutes: room for enrolling, signing in and confirming a change,
 	// while bounding guesses at a six-digit code (NIST SP 800-63B caps consecutive failures at 100).
 	a.codes = newLimiter(10, 5*time.Minute, time.Now)

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -123,5 +124,27 @@ func TestRevokedSessionsAreRejected(t *testing.T) {
 	failing = true
 	if _, err := auth.authenticate(context.Background(), token(testID(60))); !errors.Is(err, errAuthUnavailable) {
 		t.Fatalf("an unverifiable session must fail closed: %v", err)
+	}
+}
+
+func TestRecoveryGrantsAreSharedAcrossInstances(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	first := authenticator{webURL: "https://barya.example", grants: sharedGrants{pool}}
+	second := authenticator{webURL: "https://barya.example", grants: sharedGrants{pool}}
+	link, err := first.recoveryLink(ctx, "shared-grant@barya.test")
+	parsed, _ := url.Parse(link)
+	if err != nil || parsed.Query().Get("grant") == "" {
+		t.Fatalf("issue: %q, %v", link, err)
+	}
+	grant := parsed.Query().Get("grant")
+	if ok, err := second.redeemRecovery(ctx, grant, "other@barya.test"); ok || err != nil {
+		t.Fatalf("redeemed for another address: %v, %v", ok, err)
+	}
+	if ok, err := second.redeemRecovery(ctx, grant, "Shared-Grant@barya.test"); !ok || err != nil {
+		t.Fatalf("not redeemed on another instance: %v, %v", ok, err)
+	}
+	if ok, err := first.redeemRecovery(ctx, grant, "shared-grant@barya.test"); ok || err != nil {
+		t.Fatalf("redeemed twice: %v, %v", ok, err)
 	}
 }

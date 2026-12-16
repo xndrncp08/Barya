@@ -129,7 +129,7 @@ struct WorkView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(job.name).font(.title2.weight(.semibold)).tracking(-0.6)
-                        Text(rateSummary(job)).font(.caption.monospacedDigit()).foregroundStyle(BaryaTokens.instrument)
+                        Text(rateSummary(job)).font(.caption.monospacedDigit()).foregroundStyle(BaryaTokens.enamelInstrument)
                     }
                     Spacer()
                     Button("Edit employment", systemImage: "pencil") { sheet = .editEmployment }
