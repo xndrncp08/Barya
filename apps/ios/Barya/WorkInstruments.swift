@@ -238,8 +238,7 @@ struct WorkSessionPanel: View {
                 }
                 .buttonStyle(SecondaryAction())
                 .accessibilityIdentifier("start-session")
-                Text("Times paid minutes on this iPhone and shows them on the Lock Screen and in the Dynamic Island.")
-                    .font(.caption).foregroundStyle(BaryaTokens.muted)
+                .accessibilityHint("Times paid minutes and shows them on the Lock Screen and in the Dynamic Island.")
             }
             .padding(.vertical, 4)
         } else {

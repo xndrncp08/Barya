@@ -1,5 +1,20 @@
 # Barya build state
 
+## Project Clarity (2026-12-14)
+
+The iOS app shows less by default and keeps everything one tap away. No API, web or SQL change.
+
+- **Home** answers four things in order: available before payday (one figure and its payday), what is coming up, where cash is heading, the next three events, and one action. Basis, low point, confirmed cash, review change, ledger and calculation versions moved to a Forecast details sheet behind the info button; confirmed cash appears on the hero only when it differs from the headline. Recent entries and Cost in time left Home; Money and Work keep them.
+- **Shared.** Section headings lose the glowing accent and rule; basis and unit tags lose their outline; the Future chart loses its starfield; a synced wallet shows only a cloud icon (other states keep their words).
+- **Money** drops the "Wallet position" heading and helper footers. **Work** puts Cost in time in a disclosure and shortens footers. **Future** shows the currency picker only for multi-currency wallets, moves versions into a Calculation disclosure, and drops the duplicate Today row. **Inbox** replaces the enamel banner with a headline and folds the method note into "About these findings". **Pulse** drops its duplicate title and version stamp and folds formula and thresholds into "How it’s measured".
+- **Settings** is a compact account row, then Privacy (Security, hide amounts, collapsed Lock Screen preview), Sync, and Sign out last.
+- Home went from about 31 default elements to 18; Settings now fits on one screen. Before and after captures of all 17 tour screens are kept outside Git.
+
+| Check | Result |
+| --- | --- |
+| Full iOS suite on an iPhone 18 Pro simulator with the design tour | 80 unit tests passed; two UI tests that expected the old layout (Cost in time on Home, Pulse's formula always shown) were updated to open the new disclosures and pass; the Lock Screen privacy test passes with the collapsed preview |
+| Accessibility audit over the tour | 219 issues before and after; none new from these changes |
+
 ## Face ID and app privacy (2026-12-14)
 
 Merged `integration/liftoff` (`5240800`) into `feat/barya-foundation` without rewriting either branch; both now carry the iPhone connection fix and the Liftoff verification. No API, web or SQL change, so nothing was redeployed.
@@ -17,7 +32,7 @@ Merged `integration/liftoff` (`5240800`) into `feat/barya-foundation` without re
 | Two-step sign-in and Security; sign-up, confirmation and sign-in | Passed |
 | Physical iPhone 15 Pro Max | Installed. Face ID itself needs the owner: the phone was locked, so the build could not be opened remotely |
 
-Hosted email links are still pending: the Supabase dashboard was not signed in, so the Site URL, redirect URLs and templates in [STAGING.md](STAGING.md) are unchanged and links still end at `localhost`.
+Hosted authentication (staging, set in the dashboard): Site URL `https://barya-staging.vercel.app`, one redirect URL (`/auth/confirm`), no `localhost` entries, email confirmation and secure password change on, minimum password length 15. Branded templates need custom SMTP, which staging does not have, so Supabase sends its default links: confirmation verifies the address and returns to the staging home page; a recovery link returns there too, but Barya only completes resets from `/auth/confirm?token_hash=…`, so password recovery by email does not finish on staging yet. Neither email was sent during this check. Face ID was confirmed by the owner on the iPhone 15 Pro Max.
 
 ## iPhone connection to staging (2026-12-13)
 

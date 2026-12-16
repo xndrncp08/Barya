@@ -116,6 +116,7 @@ struct WalletTabs: View {
 struct SyncStatus: View {
     let store: WalletStore
     let action: () -> Void
+    var labeled = false
 
     private var label: (text: String, icon: String, color: Color) {
         if case .blocked = store.connection { return ("Wallet needs review", "exclamationmark.circle", BaryaTokens.pending) }
@@ -127,7 +128,7 @@ struct SyncStatus: View {
         }
         switch store.connection {
         case .connecting: return ("Connecting", "arrow.clockwise", BaryaTokens.muted)
-        case .current: return ("Synced", "checkmark.circle", BaryaTokens.positive)
+        case .current: return ("Synced", "checkmark.icloud", BaryaTokens.instrument)
         case .offline: return ("Offline", "wifi.slash", BaryaTokens.pending)
         case .waking: return ("Waking the server", "hourglass", BaryaTokens.muted)
         case .expired: return ("Sign in to sync", "lock", BaryaTokens.pending)
@@ -135,11 +136,14 @@ struct SyncStatus: View {
         }
     }
 
+    private var synced: Bool { store.connection == .current && store.local.queue.isEmpty }
+
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: label.icon).accessibilityHidden(true)
-                Text(label.text)
+                // A synced wallet needs no words; every other state says what is happening.
+                if labeled || !synced { Text(label.text) }
             }
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(label.color)
@@ -162,55 +166,48 @@ struct SettingsView: View {
     var body: some View {
         List {
             Section {
-                EnamelPane(style: .forest, spacing: 8) {
-                    HStack(spacing: 14) {
-                        Image("Orbit").resizable().scaledToFit().frame(width: 40, height: 40).accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Account").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                            Text(store.demo ? "Local demo" : store.session?.user.email ?? "Barya user")
-                                .foregroundStyle(BaryaTokens.muted)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
+                HStack(spacing: 12) {
+                    Image("Orbit").resizable().scaledToFit().frame(width: 32, height: 32).accessibilityHidden(true)
+                    Text(store.demo ? "Local demo" : store.session?.user.email ?? "Barya user")
+                        .lineLimit(1).truncationMode(.middle)
                 }
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-            }
-            Section("Access") {
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Account, " + (store.demo ? "Local demo" : store.session?.user.email ?? "Barya user"))
                 if store.connection == .expired && !store.demo {
                     Button("Sign in again") { showReauth = true }
                 }
+            }
+            Section {
                 if !store.demo {
                     NavigationLink { SecurityView(store: store) } label: {
                         SettingsLabel("Security", symbol: "lock.shield.fill", tint: BaryaTokens.forest)
                     }
                 }
-                Button(role: .destructive) { showSignOut = true } label: {
-                    SettingsLabel("Sign out on this device", symbol: "rectangle.portrait.and.arrow.right", tint: BaryaTokens.negative)
-                }
-                .disabled(store.syncing || store.authenticating)
-            }
-            Section {
                 Toggle(isOn: $hideAmounts) {
                     SettingsLabel("Hide amounts on the Lock Screen", symbol: "eye.slash.fill", tint: BaryaTokens.hypothetical)
                 }
                     .accessibilityIdentifier("hide-amounts")
-                LockScreenPreview(hideAmounts: hideAmounts)
-                    .listRowInsets(EdgeInsets())
+                DisclosureGroup("Lock Screen preview") {
+                    LockScreenPreview(hideAmounts: hideAmounts).listRowInsets(EdgeInsets())
+                }
             } header: {
-                Text("Lock Screen and widgets")
+                Text("Privacy")
             } footer: {
-                Text(hideAmounts
-                     ? "Work sessions show time and progress only. Widgets show dates without amounts, and Barya stops saving amounts for them."
-                     : "Work sessions show time, progress and estimated gross. Widgets show estimated amounts from the last sync.")
+                Text(hideAmounts ? "Work sessions show time and progress only. Widgets hide amounts."
+                     : "Work sessions and widgets show estimated amounts from the last sync.")
                     .foregroundStyle(BaryaTokens.muted)
             }
-            Section("Synchronization") {
-                SyncStatus(store: store, action: showQueue)
-                LabeledContent("Confirmed revision", value: store.wallet.map { String($0.version) } ?? "Unavailable")
-                Text("Barya checks for changes while the app is open. Pending entries stay on this device until the server confirms them.")
-                    .foregroundStyle(BaryaTokens.muted)
-                    .font(.subheadline)
+            Section {
+                SyncStatus(store: store, action: showQueue, labeled: true)
+                LabeledContent("Ledger revision", value: store.wallet.map { String($0.version) } ?? "Unavailable")
+            } header: {
+                Text("Sync")
+            } footer: {
+                Text("Changes made offline stay on this iPhone until the server confirms them.").foregroundStyle(BaryaTokens.muted)
+            }
+            Section {
+                Button("Sign out on this device", role: .destructive) { showSignOut = true }
+                    .disabled(store.syncing || store.authenticating)
             }
         }
         .orbitalList()
@@ -245,7 +242,6 @@ struct LockScreenPreview: View {
             started: now.addingTimeInterval(-3 * 3600 - 25 * 60), plannedEnd: now.addingTimeInterval(4 * 3600 + 35 * 60),
             pauses: [.init(start: now.addingTimeInterval(-3600), end: now.addingTimeInterval(-1800))])
         VStack(alignment: .leading, spacing: 0) {
-            InstrumentLabel("Lock Screen preview").padding([.horizontal, .top], 16)
             SessionLockScreenView(employer: session.employer, currency: session.currency,
                                   state: .init(session, at: now, hideAmounts: hideAmounts))
                 .background(BaryaTokens.surfaceRaised, in: RoundedRectangle(cornerRadius: 8))

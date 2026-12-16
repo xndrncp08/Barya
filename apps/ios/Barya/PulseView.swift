@@ -75,7 +75,6 @@ struct PulseView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Pulse").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
                 if let error { Text(error).font(.footnote).foregroundStyle(BaryaTokens.negative) }
                 if let report = store.local.pulse, report.walletVersion == store.wallet?.version {
                     reportView(report)
@@ -112,9 +111,10 @@ struct PulseView: View {
     @ViewBuilder private func reportView(_ report: PulseReport) -> some View {
         let saved = !online || !refreshed || report.anchorDate != ledgerDay(.now)
         let stamp = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(report.generatedAt)
-        let time = stamp?.formatted(date: .abbreviated, time: .standard) ?? report.generatedAt
-        Label((saved ? "Saved reading" : "Updated") + " · " + time + " · v\(report.walletVersion)", systemImage: "clock")
-            .font(.caption.monospacedDigit()).foregroundStyle(BaryaTokens.muted)
+        let time = stamp?.formatted(date: .omitted, time: .shortened) ?? report.generatedAt
+        Text((saved ? "Saved reading · " : "Updated ") + time)
+            .font(.caption).foregroundStyle(BaryaTokens.muted)
+            .accessibilityLabel((saved ? "Saved reading, " : "Updated ") + time + ", ledger version \(report.walletVersion)")
         if saved || !store.local.queue.isEmpty {
             Text("As of \(report.anchorDate). Pending changes appear after sync.").font(.footnote)
         }
@@ -212,8 +212,13 @@ struct PulseView: View {
                 Button("Last change · v\(last.version)") { cursor = last.version }
             }
             Text(point.note).font(.headline)
-            Text(metric.formula).font(.subheadline)
-            Text(metric.threshold).font(.footnote).foregroundStyle(BaryaTokens.muted)
+            DisclosureGroup("How it’s measured") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(metric.formula).font(.subheadline)
+                    Text(metric.threshold).font(.footnote).foregroundStyle(BaryaTokens.muted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
             if point.version > 0 {
                 Button("Explain v\(point.version) in Black Box") { revision = point.version; mode = .blackBox }
             }
@@ -227,7 +232,7 @@ struct PulseView: View {
                 Button("Flight Plan") { flightID = metric.milestoneId; mode = .flightPlan }
             }
         }
-        .padding(16).buttonStyle(.bordered).controlSize(.large)
+        .padding(16).buttonStyle(.borderless)
     }
 }
 

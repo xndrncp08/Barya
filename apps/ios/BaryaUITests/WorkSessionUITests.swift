@@ -79,6 +79,9 @@ final class WorkSessionUITests: XCTestCase {
         app.buttons["Settings"].tap()
         let toggle = app.switches["hide-amounts"]
         XCTAssertTrue(scrolledTo(app, toggle), app.debugDescription)
+        let disclosure = app.buttons["Lock Screen preview"]
+        XCTAssertTrue(scrolledTo(app, disclosure), app.debugDescription)
+        disclosure.tap()
         let preview = app.descendants(matching: .any)["lock-screen-preview"]
         XCTAssertTrue(scrolledTo(app, preview), app.debugDescription)
         XCTAssertEqual(toggle.value as? String, "0")

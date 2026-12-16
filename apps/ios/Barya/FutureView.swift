@@ -42,8 +42,11 @@ struct FutureView: View {
     var body: some View {
         List {
             Section {
-                Picker("Currency", selection: $currency) {
-                    ForEach(Currency.allCases) { item in Text(item.rawValue).tag(item) }
+                // Currency matters only to a wallet that holds more than one.
+                if Set(store.wallet?.accounts.map(\.currency) ?? []).count > 1 || currency != .CAD {
+                    Picker("Currency", selection: $currency) {
+                        ForEach(Currency.allCases) { item in Text(item.rawValue).tag(item) }
+                    }
                 }
                 Picker("Horizon", selection: $horizon) {
                     ForEach([30, 60, 120], id: \.self) { Text("\($0) days").tag($0) }
@@ -112,7 +115,7 @@ struct FutureView: View {
                 if let shown {
                     let day = VStack(alignment: .leading, spacing: 2) {
                         Text(shown.civil == forecast.anchorDate ? "Today, \(displayDay(shown.civil))" : displayDay(shown.civil))
-                            .font(.subheadline.monospaced()).foregroundStyle(BaryaTokens.instrument)
+                            .font(.subheadline).foregroundStyle(BaryaTokens.instrument)
                         UnitTag(shown.projected ? (shown.civil == forecast.anchorDate ? "Posted" : "Projected") : "Recorded")
                     }
                     let figure = Figure(Int64(shown.cents), code: code, scale: .workspace,
@@ -131,8 +134,8 @@ struct FutureView: View {
                     HStack(spacing: 12) { TrajectoryLegend().fixedSize(); Spacer(); markLegend.fixedSize() }
                     VStack(alignment: .leading, spacing: 6) { TrajectoryLegend(); markLegend }
                 }
-                Text("Touch and hold the chart, then slide to read any day.").font(.caption).foregroundStyle(BaryaTokens.muted)
             }
+            .accessibilityHint("Touch and hold the chart, then slide to read any day.")
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
             if let shown {
@@ -142,17 +145,19 @@ struct FutureView: View {
                         .accessibilityHint("Inspects this event")
                 }
             }
-            readout("Today, \(displayDay(forecast.anchorDate))", forecast.openingBalance, code)
             readout("Ending, \(displayDay(forecast.points.last?.date ?? forecast.anchorDate))", forecast.endingBalance, code)
             readout("Lowest", forecast.lowestBalance, code)
             if let shortfall = forecast.firstShortfall {
                 Label("Cash first falls below zero on \(displayDay(shortfall))", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(BaryaTokens.negative)
             }
+            DisclosureGroup("Calculation") {
+                LabeledContent("Includes", value: "Cash, chequing and savings in \(code)")
+                LabeledContent("Ledger version", value: String(forecast.walletVersion))
+                LabeledContent("Rule", value: forecast.calculationVersion)
+            }
         } header: {
             Text("Projected cash balance")
-        } footer: {
-            Text("Cash, chequing and savings in \(code). Wallet revision \(forecast.walletVersion) · Rule \(forecast.calculationVersion)")
         }
         if let change, change.currency == forecast.currency, change.version == forecast.walletVersion {
             whatChanged(change.comparison, in: forecast)

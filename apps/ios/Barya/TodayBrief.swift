@@ -161,22 +161,21 @@ struct TodayBriefCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            InstrumentLabel("Coming up").accessibilityAddTraits(.isHeader)
-            row("Next paycheque", icon: "banknote", tag: brief.nextPaycheque == nil ? nil : "Est") {
+            row("Next paycheque", tag: brief.nextPaycheque == nil ? nil : "Est") {
                 if let next = brief.nextPaycheque, let cents = CostInTime.cents(next.amount) {
                     Figure(cents, code: currency.rawValue, scale: .emphasis, tone: BaryaTokens.positive)
-                    Text("\(displayDay(next.date)) · estimate").font(.caption).foregroundStyle(BaryaTokens.muted)
+                    Text(displayDay(next.date)).font(.caption).foregroundStyle(BaryaTokens.muted)
                 } else {
                     Text("Add shifts in Work").foregroundStyle(BaryaTokens.muted)
                 }
             }
             Divider().overlay(BaryaTokens.border)
-            row("Bills in 14 days", icon: "calendar.badge.clock", tag: "Plan") {
+            row("Bills in 14 days", tag: "Plan") {
                 Figure(brief.billsTotal, code: currency.rawValue, scale: .emphasis)
                 Text("\(brief.billsDue) due").font(.caption).foregroundStyle(BaryaTokens.muted)
             }
             Divider().overlay(BaryaTokens.border)
-            row("Lowest projected cash", icon: "chart.line.downtrend.xyaxis", tag: "Est") {
+            row("Lowest projected cash", tag: "Est") {
                 Figure(CostInTime.cents(brief.lowest) ?? 0, code: currency.rawValue, scale: .emphasis,
                        tone: brief.lowest.hasPrefix("-") ? BaryaTokens.negative : BaryaTokens.text)
                 Text(brief.firstShortfall.map { "short on \(displayDay($0))" } ?? "next \(brief.days) days")
@@ -186,9 +185,8 @@ struct TodayBriefCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func row<Content: View>(_ title: String, icon: String, tag: String?, @ViewBuilder value: () -> Content) -> some View {
+    private func row<Content: View>(_ title: String, tag: String?, @ViewBuilder value: () -> Content) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: icon).foregroundStyle(BaryaTokens.instrument).frame(width: 22).accessibilityHidden(true)
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline) {
                     label(title, tag: tag)

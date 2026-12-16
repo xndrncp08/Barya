@@ -89,8 +89,10 @@ struct WorkView: View {
                 }
                 .orbitalRows()
                 Section {
-                    CostInTimeCard(rate: forecast.flatMap { CostInTime.rate($0.events) }, prominent: true)
-                        .padding(.vertical, 4)
+                    DisclosureGroup("Cost in time") {
+                        CostInTimeCard(rate: forecast.flatMap { CostInTime.rate($0.events) }, prominent: true)
+                            .padding(.vertical, 4)
+                    }
                 }
                 .orbitalRows()
                 employers
@@ -185,7 +187,7 @@ struct WorkView: View {
         } header: {
             Text("Employers")
         } footer: {
-            Text("Each employer withholds tax on its own pay. Select one to see its shifts and paycheques.")
+            Text("Select an employer to see its shifts and paycheques.")
         }
         .orbitalRows()
     }
@@ -262,7 +264,7 @@ struct WorkView: View {
         } header: {
             Text("Bonuses and other pay")
         } footer: {
-            Text("Taxed with the CRA bonus method on the first cheque paid on or after its date. Swipe a confirmed bonus to remove it.")
+            Text("Taxed with the CRA bonus method on the next cheque. Swipe to remove.")
         }
         .orbitalRows()
     }
@@ -294,7 +296,7 @@ struct WorkView: View {
         } header: {
             Text("Upcoming paycheques")
         } footer: {
-            Text("Estimates from recorded shifts and your terms, not payroll statements. Changes made on this device are included once they sync.")
+            Text("Estimated from your shifts and terms, not payroll statements.")
         }
         .orbitalRows()
     }
@@ -376,7 +378,7 @@ struct PaychequeDetail: View {
             } header: {
                 Text(employer)
             } footer: {
-                Text("Calculated by Barya from your recorded shifts and employment terms. Compare it with your statement in Review paycheques.")
+                Text("Compare it with your statement in Review paycheques.")
             }
         }
         .scrollContentBackground(.hidden)

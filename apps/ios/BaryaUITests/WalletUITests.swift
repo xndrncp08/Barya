@@ -69,6 +69,9 @@ final class WalletUITests: XCTestCase {
         let runway = app.buttons["Cash runway"]
         runway.tap()
         XCTAssertTrue(runway.isSelected)
+        let method = app.buttons["How it’s measured"]
+        XCTAssertTrue(scrolledTo(app, method), app.debugDescription)
+        method.tap()
         XCTAssertTrue(element(app, containing: "daily cost").waitForExistence(timeout: 5))
         liquidity.tap()
         XCTAssertTrue(element(app, containing: "81.43").waitForExistence(timeout: 5))
@@ -1310,7 +1313,7 @@ final class WalletUITests: XCTestCase {
         XCTAssertEqual(statement.documentHash?.count, 64)
     }
 
-    @MainActor func testHomeShowsTodayBriefAndCostInTime() throws {
+    @MainActor func testHomeShowsTodayBriefAndWorkShowsCostInTime() throws {
         let env = ProcessInfo.processInfo.environment
         let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an isolated synthetic API to run this test.")
         let token = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
@@ -1322,6 +1325,10 @@ final class WalletUITests: XCTestCase {
         XCTAssertTrue(scrolledTo(app, "Lowest projected cash"), app.debugDescription)
         XCTAssertTrue(element(app, containing: "Next paycheque").exists && element(app, containing: "Bills in 14 days").exists)
         keepScreenshot(of: app, named: "Barya Today Brief")
+        app.tabBars.buttons["Work"].tap()
+        let cost = app.buttons["Cost in time"]
+        XCTAssertTrue(scrolledTo(app, cost), app.debugDescription)
+        cost.tap()
         let price = app.textFields["cost-price"]
         XCTAssertTrue(scrolledTo(app, price), app.debugDescription)
         price.tap()

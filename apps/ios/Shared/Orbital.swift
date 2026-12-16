@@ -119,7 +119,7 @@ extension BaryaTokens {
     static let enamelInstrument = Color(red: 0.8, green: 0.86, blue: 0.82)
 }
 
-/// A short monospaced unit or basis tag, such as EST or V42. Text, not colour, carries the meaning.
+/// A short unit or basis tag, such as EST or CAD. Text, not colour or a frame, carries the meaning.
 struct UnitTag: View {
     let text: String
     var tone: Color = BaryaTokens.instrument
@@ -133,11 +133,8 @@ struct UnitTag: View {
     var body: some View {
         let tone = onEnamel && self.tone == BaryaTokens.instrument ? BaryaTokens.enamelInstrument : self.tone
         return Text(text.uppercased())
-            .font(.caption2.monospaced().weight(.semibold))
-            .tracking(0.6)
-            .padding(.horizontal, 4)
-            .padding(.vertical, 1)
-            .overlay(Capsule().strokeBorder(tone.opacity(0.7), lineWidth: 1))
+            .font(.caption2.weight(.semibold))
+            .tracking(0.4)
             .foregroundStyle(tone)
     }
 }
@@ -414,7 +411,6 @@ struct EditorialSection<Content: View, Trailing: View>: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) { heading; Spacer(minLength: 8); trailing }
                 VStack(alignment: .leading, spacing: 6) { heading; trailing }
             }
-            Rectangle().fill(BaryaTokens.border.opacity(0.7)).frame(height: 1).accessibilityHidden(true)
             content
         }
         .padding(.vertical, 4)
@@ -422,12 +418,8 @@ struct EditorialSection<Content: View, Trailing: View>: View {
     }
 
     private var heading: some View {
-        HStack(spacing: 9) {
-            Capsule().fill(BaryaTokens.citron).frame(width: 14, height: 3)
-                .shadow(color: BaryaTokens.citron.opacity(0.6), radius: 4).accessibilityHidden(true)
-            // A headline keeps its width, so ViewThatFits stacks the trailing view below instead of clipping it.
-            Text(title).font(.title3.weight(.semibold)).tracking(-0.4).lineLimit(1).fixedSize().accessibilityAddTraits(.isHeader)
-        }
+        // A headline keeps its width, so ViewThatFits stacks the trailing view below instead of clipping it.
+        Text(title).font(.headline).lineLimit(1).fixedSize().accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -478,16 +470,6 @@ struct DeepSpaceField: View {
             LinearGradient(colors: [Color(red: 0.07, green: 0.1, blue: 0.25), Color(red: 0.02, green: 0.035, blue: 0.1)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
             RadialGradient(colors: [Color(red: 0.48, green: 0.36, blue: 1).opacity(0.34), .clear], center: .topTrailing, startRadius: 0, endRadius: 320)
-            RadialGradient(colors: [Color(red: 0.56, green: 0.72, blue: 1).opacity(0.26), .clear], center: .bottomLeading, startRadius: 0, endRadius: 320)
-            Canvas { context, size in
-                var stars = Scatter(seed: 7)
-                for _ in 0..<80 {
-                    let radius = stars.next(0.4...1.25)
-                    let point = CGPoint(x: stars.next(0...size.width), y: stars.next(0...size.height))
-                    context.fill(Path(ellipseIn: CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2)),
-                                 with: .color(.white.opacity(stars.next(0.3...0.9))))
-                }
-            }
         }
         .accessibilityHidden(true)
     }

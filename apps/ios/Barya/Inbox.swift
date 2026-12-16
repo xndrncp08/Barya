@@ -176,15 +176,12 @@ struct InboxView: View {
     var body: some View {
         List {
             Section {
-                EnamelPane(style: .forest, spacing: 6) {
-                    InstrumentLabel(inbox.map { "Sentinel · ledger v\($0.walletVersion)" + (offline ? " · offline" : "") } ?? "Sentinel")
-                    Text(inboxSummary(store.local, offline: offline || store.inboxProblem != nil))
-                        .font(.title2.weight(.semibold)).tracking(-0.4)
-                        .contentTransition(.numericText())
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                }
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
+                Text(inboxSummary(store.local, offline: offline || store.inboxProblem != nil))
+                    .font(.title3.weight(.semibold))
+                    .contentTransition(.numericText())
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 8, trailing: 4))
                 if inbox != nil { filters }
             }
             .listRowBackground(Color.clear)
@@ -299,8 +296,10 @@ struct InboxView: View {
 
             if let inbox {
                 Section {
-                    Text("Sentinel reads posted entries, plans, a 60-day forecast and paycheque review at one ledger version. It reports observations and never changes your ledger.")
-                    Text("Ledger v\(inbox.walletVersion) · \(inbox.calculationVersion) · \(displayDay(inbox.anchorDate))").monospacedDigit()
+                    DisclosureGroup("About these findings") {
+                        Text("Sentinel reads posted entries, plans, a 60-day forecast and paycheque review at one ledger version. It reports observations and never changes your ledger.")
+                        Text("Ledger v\(inbox.walletVersion) · \(inbox.calculationVersion) · \(displayDay(inbox.anchorDate))").monospacedDigit()
+                    }
                 }
                 .font(.caption).foregroundStyle(BaryaTokens.muted)
                 .listRowBackground(Color.clear)

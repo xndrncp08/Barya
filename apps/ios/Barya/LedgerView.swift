@@ -81,8 +81,6 @@ struct LedgerView: View {
                     }
                 } header: {
                     Text("Accounts")
-                } footer: {
-                    Text("Select an account to compare it with a statement.")
                 }
                 .orbitalRows()
                 let days = wallet.activity(in: .CAD)
@@ -92,7 +90,7 @@ struct LedgerView: View {
                     } header: {
                         Text("Cash flow")
                     } footer: {
-                        Text("Confirmed income and spending on the latest \(days.count) dates with activity, CAD.")
+                        Text("Confirmed, CAD")
                     }
                     .orbitalRows()
                 }
@@ -115,7 +113,7 @@ struct LedgerView: View {
             } header: {
                 Text("Confirmed ledger")
             } footer: {
-                if search.isEmpty && !visible.isEmpty { Text("Swipe an entry to reverse it. Reversals keep the original.") }
+                if search.isEmpty && !visible.isEmpty { Text("Swipe to reverse an entry; the original stays.") }
             }
             .orbitalRows()
         }
@@ -147,16 +145,6 @@ private struct PositionReadout: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
             : AnyLayout(HStackLayout(spacing: 8))
         return VStack(alignment: .leading, spacing: 16) {
-            header {
-                HStack(spacing: 8) {
-                    Image(systemName: "wallet.bifold").foregroundStyle(BaryaTokens.focus).accessibilityHidden(true)
-                    Text("Wallet position")
-                        .accessibilityAddTraits(.isHeader)
-                }
-                .font(.headline)
-                if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
-                sync
-            }
             ForEach(currencies) { code in
                 let held = accounts.filter { $0.currency == code }
                 let cash = held.filter { $0.kind != .credit }.reduce(Int64(0)) { $0 + (CostInTime.cents($1.balance) ?? 0) }
@@ -172,6 +160,8 @@ private struct PositionReadout: View {
                 .accessibilityElement(children: .combine)
             }
         }
+        // Sync sits beside the first net figure; the navigation title already names the workspace.
+        .overlay(alignment: .topTrailing) { sync.offset(y: -12) }
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
     }
@@ -236,7 +226,7 @@ private struct AccountCard: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Image(systemName: account.kind.icon).accessibilityHidden(true)
-                Text("\(account.kind.title) · \(account.currency.rawValue)").font(.caption.monospaced())
+                Text("\(account.kind.title) · \(account.currency.rawValue)").font(.caption)
                 Spacer(minLength: 0)
             }
             .foregroundStyle(BaryaTokens.instrument)
