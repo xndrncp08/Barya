@@ -48,6 +48,7 @@ struct WalletTabs: View {
                 .environment(\.orbitalLight, .future)
                 .tabItem { Label("Future", systemImage: "chart.line.uptrend.xyaxis") }.tag(Tab.future)
         }
+        .modifier(MinimizingTabBar())
         // Enabled Autopilot rules run shortly after each synced revision while Barya is active, as on the web.
         .task(id: AutopilotTick(version: store.wallet?.version, active: phase == .active)) {
             guard phase == .active else { return }
@@ -111,6 +112,13 @@ struct WalletTabs: View {
     }
 
     private func open(_ kind: Mutation.Kind) { edit = kind }
+}
+
+/// The tab bar steps back while content scrolls down and returns on the way up, as in Apple's own apps.
+private struct MinimizingTabBar: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) { content.tabBarMinimizeBehavior(.onScrollDown) } else { content }
+    }
 }
 
 struct SyncStatus: View {

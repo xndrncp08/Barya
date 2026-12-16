@@ -1,11 +1,14 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestSupabaseAuthentication(t *testing.T) {
@@ -109,6 +112,49 @@ func TestDemoAuthenticationIsolation(t *testing.T) {
 		response := perform(handler, http.MethodGet, "/v1/me", attempt.token, "")
 		if response.Code != attempt.code {
 			t.Errorf("demo authentication status = %d, want %d", response.Code, attempt.code)
+		}
+	}
+}
+
+func TestEmailLinkSignInReadsWhenALinkSignedTheSessionIn(t *testing.T) {
+	token := func(claims string) string {
+		return "h." + base64.RawURLEncoding.EncodeToString([]byte(claims)) + ".s"
+	}
+	for _, link := range []string{
+		token(`{"amr":[{"method":"otp","timestamp":1700000000}]}`),
+		token(`{"amr":[{"method":"totp","timestamp":1700000100},{"method":"recovery","timestamp":1700000000}]}`),
+	} {
+		if got := emailLinkSignIn(link); !got.Equal(time.Unix(1700000000, 0)) {
+			t.Fatalf("email link sign-in read as %v", got)
+		}
+	}
+	for _, other := range []string{token(`{"amr":[{"method":"password","timestamp":1700000000}]}`), token(`{}`), "not-a-token", token(`not json`)} {
+		if !emailLinkSignIn(other).IsZero() {
+			t.Fatalf("%q counted as an email link sign-in", other)
+		}
+	}
+}
+
+func TestVerifyLinkTakesExactlyOneLinkCredential(t *testing.T) {
+	auth, err := newAuthenticator("http://127.0.0.1:1", "publishable", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := httptest.NewServer(server{auth: auth}.handler())
+	defer api.Close()
+	for _, body := range []string{
+		`{"type":"recovery"}`,
+		`{"type":"recovery","tokenHash":"abc","refreshToken":"def"}`,
+		`{"type":"other","refreshToken":"def"}`,
+		`{"type":"recovery","refreshToken":"` + strings.Repeat("a", 513) + `"}`,
+	} {
+		response, err := http.Post(api.URL+"/v1/account/verify", "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		if response.StatusCode != http.StatusBadRequest {
+			t.Fatalf("%s: %d", body, response.StatusCode)
 		}
 	}
 }

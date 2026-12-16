@@ -102,7 +102,7 @@ struct GoalsView: View {
                         } else if let projection = store.local.goalForecast, projection.version == store.wallet?.version,
                                   let item = projection.goals.first(where: { $0.id == goal.id }) {
                             GoalTrajectory(goal: item)
-                            Text("Ledger v\(projection.version) · \(displayDay(projection.day))").font(.caption.monospaced()).foregroundStyle(BaryaTokens.instrument)
+                            Text("As of \(displayDay(projection.day))").accessibilityLabel("As of \(displayDay(projection.day)), ledger version \(projection.version)").font(.caption).foregroundStyle(BaryaTokens.instrument)
                         }
                     }
                 }

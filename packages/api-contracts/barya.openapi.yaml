@@ -103,16 +103,19 @@ paths:
       security: []
       description: >-
         Exchanges a confirmation or recovery link for a session. A recovery session is used to set a new
-        password. An expired or reused link answers 410 with code link_expired.
+        password. An expired or reused link answers 410 with code link_expired. Send tokenHash from Barya's own
+        email templates, or refreshToken from the URL fragment that Supabase's default links return; exactly one.
+        A recovery refreshToken must come from a recovery sign-in.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [tokenHash, type]
+              required: [type]
               properties:
                 tokenHash: {type: string, maxLength: 256}
+                refreshToken: {type: string, maxLength: 512}
                 type: {type: string, enum: [signup, recovery]}
       responses:
         '200':

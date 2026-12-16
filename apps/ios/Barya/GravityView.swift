@@ -153,8 +153,9 @@ private struct GravityMap: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(branch.name).font(.title3.bold())
-            Text("\(comparing ? "Hypothetical" : "Estimated") · \(currency.rawValue) · v\(branch.evaluatedAt) · through \(displayDay(branch.points.last?.date ?? ""))")
-                .font(.caption.monospacedDigit()).foregroundStyle(BaryaTokens.muted)
+            Text("\(comparing ? "Hypothetical" : "Estimated") · through \(displayDay(branch.points.last?.date ?? ""))")
+                .font(.caption).foregroundStyle(BaryaTokens.muted)
+                .accessibilityLabel("\(comparing ? "Hypothetical" : "Estimated"), \(currency.rawValue), ledger version \(branch.evaluatedAt), through \(displayDay(branch.points.last?.date ?? ""))")
             if baseline.evaluatedAt != branch.evaluatedAt {
                 Text("Pinned scenario. Differences from v\(baseline.evaluatedAt) include wallet changes.").font(.footnote)
             }
@@ -248,7 +249,7 @@ private struct GravityOrbit: View {
             }.frame(height: 392)
             HStack {
                 Button("Zoom out", systemImage: "minus") { zoom -= 0.5 }.disabled(zoom == 1).labelStyle(.iconOnly)
-                Button("\(Int(zoom * 100))%") { zoom = 1 }.font(.footnote.monospaced()).accessibilityLabel("Reset zoom \(Int(zoom * 100))%")
+                Button("\(Int(zoom * 100))%") { zoom = 1 }.font(.footnote).accessibilityLabel("Reset zoom \(Int(zoom * 100))%")
                 Button("Zoom in", systemImage: "plus") { zoom += 0.5 }.disabled(zoom == 2).labelStyle(.iconOnly)
             }.buttonStyle(.bordered).tint(.white).padding(.bottom, 8)
         }

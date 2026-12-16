@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/mail"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -52,8 +53,9 @@ type accountRequest struct {
 }
 
 type verifyRequest struct {
-	TokenHash string `json:"tokenHash"`
-	Type      string `json:"type"`
+	TokenHash    string `json:"tokenHash"`
+	RefreshToken string `json:"refreshToken"`
+	Type         string `json:"type"`
 }
 
 type verified struct {
@@ -211,7 +213,20 @@ func (a authenticator) verify(ctx context.Context, input verifyRequest, clientIP
 		}
 	}
 	var result tokenGrant
-	if err := a.call(ctx, http.MethodPost, "/verify", "", clientIP, map[string]string{"type": input.Type, "token_hash": input.TokenHash}, &result); err != nil {
+	var err error
+	if input.RefreshToken != "" {
+		// Supabase's default links verify on its own server and return a signed-in session in the URL fragment.
+		// Exchanging the refresh token at once rotates it, so the copy left in the address bar stops working after
+		// Supabase's short reuse window. A reset needs a session that an email link signed in within the recent
+		// window, the same proof of inbox control a recovery link gives, so a password session cannot pose as one.
+		err = a.call(ctx, http.MethodPost, "/token?grant_type=refresh_token", "", clientIP, map[string]string{"refresh_token": input.RefreshToken}, &result)
+		if err == nil && input.Type == "recovery" && time.Since(emailLinkSignIn(result.AccessToken)) > defaultRecentWindow {
+			err = errUnauthorized
+		}
+	} else {
+		err = a.call(ctx, http.MethodPost, "/verify", "", clientIP, map[string]string{"type": input.Type, "token_hash": input.TokenHash}, &result)
+	}
+	if err != nil {
 		if errors.Is(err, errUnauthorized) {
 			return verified{}, errLinkExpired
 		}
@@ -286,7 +301,8 @@ func (s server) verifyLink(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &input, 4<<10) {
 		return
 	}
-	if (input.Type != "signup" && input.Type != "recovery") || input.TokenHash == "" || len(input.TokenHash) > 256 {
+	link := (input.TokenHash != "") != (input.RefreshToken != "") && len(input.TokenHash) <= 256 && len(input.RefreshToken) <= 512
+	if (input.Type != "signup" && input.Type != "recovery") || !link {
 		writeProblem(w, http.StatusBadRequest, "invalid_request", "This link is incomplete. Open the latest email from Barya.")
 		return
 	}

@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { Figure, InstrumentLabel } from "./ui/figure";
 import { OrbitMark, OrbitTrace, Wordmark } from "./ui/orbit";
 import { HeroInstrument, HeroTrajectory, ShiftDemo } from "./landing-demo";
+import { AuthForward } from "./auth-forward";
 
 const sheet = [
   { title: "Exact", lines: ["Money is counted in whole cents, never floating point.", "The ledger is append-only; a correction is a reversal you can see.", "Every forecast names the ledger version it was calculated from."] },
@@ -14,6 +15,7 @@ const sheet = [
 export default async function Landing() {
   await connection();
   return <main className="landing">
+    <AuthForward />
     <div className="ambient" aria-hidden="true"><span className="glow-a" /><span className="glow-b" /><span className="glow-c" /></div>
     <header className="landing-nav">
       <Link href="/" className="landing-brand" aria-label="Barya home"><OrbitMark size={28} /><Wordmark height={18} /></Link>

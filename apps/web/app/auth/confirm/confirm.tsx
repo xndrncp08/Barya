@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Check } from "lucide-react";
 import { ApiError, api } from "@/lib/model";
 import { emailProblem, passwordProblem } from "@/lib/auth";
@@ -10,6 +10,23 @@ import { OrbitMark, Wordmark } from "../../ui/orbit";
 import { CheckEmail, Checklist, EmailField, PasswordField } from "../../workspace/signin";
 
 type State = "ready" | "checking" | "recovery" | "changed" | "expired" | "invalid" | "failed";
+type Kind = "signup" | "recovery";
+type Link = { tokenHash?: string; refreshToken?: string; type?: Kind; failure?: "expired" | "invalid" };
+
+const kind = (value: string | null): Kind | undefined => value === "recovery" || value === "signup" ? value : undefined;
+
+/**
+ * Barya's own email templates put a token hash in the query. Supabase's default links verify on Supabase first and
+ * return here with the session, or the reason it failed, in the fragment.
+ */
+function readLink(query: URLSearchParams, fragment: string): Link {
+  const hash = new URLSearchParams(fragment.replace(/^#/, ""));
+  const error = hash.get("error_code") ?? query.get("error_code") ?? hash.get("error") ?? query.get("error");
+  if (error) return { failure: error === "otp_expired" ? "expired" : "invalid", type: kind(hash.get("type") ?? query.get("type")) };
+  const refreshToken = hash.get("refresh_token");
+  if (refreshToken) return { refreshToken, type: kind(hash.get("type")) };
+  return { tokenHash: query.get("token_hash") ?? undefined, type: kind(query.get("type")) };
+}
 
 /**
  * Completes an email link. The one-time token is spent only when the person presses the button: mail scanners
@@ -17,20 +34,38 @@ type State = "ready" | "checking" | "recovery" | "changed" | "expired" | "invali
  */
 export function ConfirmLink() {
   const params = useSearchParams();
-  const tokenHash = params.get("token_hash") ?? "";
-  const type = params.get("type") === "recovery" ? "recovery" : params.get("type") === "signup" ? "signup" : undefined;
-  const [state, setState] = useState<State>(tokenHash && type ? "ready" : "invalid");
+  const [link, setLink] = useState(() => readLink(params, ""));
+  const { type } = link;
+  // A fragment is only readable in the browser, so a link without a token hash waits for it before saying anything.
+  const [state, setState] = useState<State>(link.tokenHash && type ? "ready" : "checking");
   const [email, setEmail] = useState("");
   const [codeRequired, setCodeRequired] = useState(false);
   const started = useRef(false);
 
-  function verify() {
-    if (started.current || !tokenHash || !type) return;
+  /* eslint-disable react-hooks/set-state-in-effect -- the fragment exists only in the browser and is read once, after hydration */
+  useEffect(() => {
+    if (link.tokenHash) return;
+    const found = readLink(params, window.location.hash);
+    // A session or error in the fragment leaves the address bar and history at once.
+    if (window.location.hash) window.history.replaceState(null, "", "/auth/confirm");
+    setLink(found);
+    if (found.failure) setState(found.failure);
+    // Supabase already spent the email token, so there is nothing for a mail scanner to use up; finish straight away.
+    else if (found.refreshToken && found.type) verify(found);
+    else setState("invalid");
+  // Runs once for the link the page opened with.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  function verify(current: Link = link) {
+    const { tokenHash, refreshToken, type } = current;
+    if (started.current || !(tokenHash || refreshToken) || !type) return;
     started.current = true;
     setState("checking");
     // Once the token is spent or refused, keep it out of history and bookmarks; a network failure keeps it for a reload.
     const forget = () => window.history.replaceState(null, "", "/auth/confirm");
-    api<{ recovery: boolean; email?: string; mfa?: string }>("account/verify", { body: { tokenHash, type } })
+    api<{ recovery: boolean; email?: string; mfa?: string }>("account/verify", { body: tokenHash ? { tokenHash, type } : { refreshToken, type } })
       .then((result) => {
         forget();
         if (result.recovery) { setEmail(result.email ?? ""); setCodeRequired(result.mfa === "required"); setState("recovery"); }
@@ -47,7 +82,7 @@ export function ConfirmLink() {
   const copy: Record<State, [string, string]> = {
     ready: type === "recovery" ? ["Reset your password", "Continue to choose a new password for your Barya account."]
       : ["Confirm your email", "Confirm this address to finish creating your Barya account."],
-    checking: [type === "recovery" ? "Checking your reset link" : "Confirming your email", "One moment."],
+    checking: [type === "recovery" ? "Checking your reset link" : type === "signup" ? "Confirming your email" : "Checking your link", "One moment."],
     recovery: ["Choose a new password", "This signs out your other devices. You then sign in with the new password."],
     changed: ["Password updated", "Sign in with your new password. Your other devices were signed out."],
     expired: ["This link has expired", "Links work once and for one hour. Request a new one below."],
@@ -65,7 +100,7 @@ export function ConfirmLink() {
         <OrbitMark size={56} reveal={state === "checking"} />
         <h1 id="confirm-heading">{title}</h1>
         <p className="signin-lede" role="status">{lede}</p>
-        {(state === "ready" || state === "failed") && <button className="button button-primary button-wide" onClick={verify}>
+        {(state === "ready" || state === "failed") && <button className="button button-primary button-wide" onClick={() => verify()}>
           {type === "recovery" ? "Continue" : "Confirm email address"} <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" /></button>}
         {state === "recovery" && <NewPassword email={email} codeRequired={codeRequired} done={() => setState("changed")} expired={() => setState("expired")} />}
         {state === "changed" && <Link className="button button-primary button-wide" href="/workspace"><Check size={16} strokeWidth={1.5} aria-hidden="true" /> Sign in</Link>}

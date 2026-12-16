@@ -41,7 +41,7 @@ export function Pulse({owner, version, pending, offline, cached, go}: Props) {
   const saved = query.data?.walletVersion !== version || query.isError || offline || data.anchorDate !== today;
   return <div className="pulse">
     <header><h2>Pulse</h2><div role="status">
-      <Activity size={16}/>{saved ? "Saved reading" : "Updated"} · {new Date(data.generatedAt).toLocaleString("en-CA")} · v{version}
+      <Activity size={16}/>{saved ? "Saved reading · " : "Updated "}{new Date(data.generatedAt).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" })}
     </div></header>
     {(saved || pending) && <p className="notice">As of {data.anchorDate}. Pending changes appear after sync.</p>}
     <Console report={data} go={go} />

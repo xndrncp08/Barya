@@ -67,6 +67,36 @@ func sessionStrength(token string) (string, time.Time) {
 	return claims.AAL, last
 }
 
+// emailLinkSignIn returns when a session was signed in from an email link, or the zero time. Supabase records
+// every link it verifies, recovery included, as "otp"; "recovery" covers releases that name it. The token comes
+// straight from Supabase, so its claims are read without checking the signature again.
+func emailLinkSignIn(token string) time.Time {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return time.Time{}
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	var claims struct {
+		AMR []struct {
+			Method    string `json:"method"`
+			Timestamp int64  `json:"timestamp"`
+		} `json:"amr"`
+	}
+	if err != nil || json.Unmarshal(payload, &claims) != nil {
+		return time.Time{}
+	}
+	var last int64
+	for _, claim := range claims.AMR {
+		if (claim.Method == "otp" || claim.Method == "recovery") && claim.Timestamp > last {
+			last = claim.Timestamp
+		}
+	}
+	if last == 0 {
+		return time.Time{}
+	}
+	return time.Unix(last, 0)
+}
+
 // strengthen records the session's assurance and whether the account still needs a second factor. Without a
 // known factor list it asks the database (hosted) or Supabase, and fails closed when neither answers.
 func (a authenticator) strengthen(ctx context.Context, identity *user, token string, factorsKnown bool) error {

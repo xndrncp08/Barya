@@ -49,6 +49,14 @@ extension XCTestCase {
         return Date.ISO8601FormatStyle(timeZone: .current).year().month().day().format(date)
     }
 
+    /// Opens a workspace tab. A tab bar minimized by scrolling comes back when the content scrolls up or the bar is tapped.
+    @nonobjc @MainActor func openTab(_ app: XCUIApplication, _ name: String) {
+        let tab = app.tabBars.buttons[name]
+        if !tab.isHittable { app.swipeDown() }
+        if !tab.isHittable { app.tabBars.firstMatch.tap() }
+        tab.tap()
+    }
+
     @nonobjc @MainActor func keepScreenshot(of app: XCUIApplication, named name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name

@@ -75,7 +75,7 @@ function Roadmap({ plan, wallet, submit, go, pending, initial }: Props & { plan:
   const alternatives = (Object.keys(tools) as (keyof typeof tools)[]).filter(k => k !== destination);
   return <>
     <header className="fp-head">
-      <div><h2>Flight Plan</h2><p>90 days · CAD · {dateLabel(plan.anchorDate, true)} – {dateLabel(plan.points.at(-1)!.date)} · v{plan.walletVersion}</p></div>
+      <div><h2>Flight Plan</h2><p title={`Ledger version ${plan.walletVersion}`}>{dateLabel(plan.anchorDate, true)} – {dateLabel(plan.points.at(-1)!.date)} · CAD</p></div>
       <SegmentedControl label="Milestones" value={filter} onChange={value => {setFocus(""); setFilter(value);}}
         options={[{value:"All", label:"All " + steps.length}, ...(risks.length ? [{value:"Attention", label:"Attention " + risks.length}] : []),
           ...(steps.some(s => s.kind === "goal") ? [{value:"Goals", label:"Goals"}] : [])]} />

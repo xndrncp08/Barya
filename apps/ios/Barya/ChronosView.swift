@@ -148,7 +148,7 @@ struct ChronosView: View {
             .orbitalRows()
             Section {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(displayDay(selected.date)).font(.subheadline.monospaced()).foregroundStyle(BaryaTokens.instrument)
+                    Text(displayDay(selected.date)).font(.subheadline).foregroundStyle(BaryaTokens.instrument)
                     Spacer()
                     Figure(Int64(Trajectory.cents(selected.balance)), code: currency.rawValue, scale: .section)
                 }

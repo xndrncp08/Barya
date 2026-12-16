@@ -309,7 +309,7 @@ struct AutopilotView: View {
                         }
                     }
                 } header: {
-                    HStack { Text("Envelopes"); Spacer(); Text("Virtual allocations").font(.caption.monospaced()) }
+                    HStack { Text("Envelopes"); Spacer(); Text("Virtual allocations").font(.caption) }
                 }
                 .orbitalRows()
                 Section {

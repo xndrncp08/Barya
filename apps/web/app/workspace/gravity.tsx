@@ -111,7 +111,7 @@ function GravityMap({ baseline, branch, currency, initial }: Comparison & { init
   }
   const output = nodes.filter(n => n.inputs.includes(focus));
   return <section className="gravity-frame pane" aria-label="Gravity">
-    <header><div><h2>{branch.name}</h2><p className="inst">{compare ? "Hypothetical" : "Estimated"} · {currency} · v{branch.evaluatedAt} · through {dateLabel(branch.points.at(-1)!.date)}</p></div>
+    <header><div><h2>{branch.name}</h2><p className="inst">{compare ? "Hypothetical" : "Estimated"} · through {dateLabel(branch.points.at(-1)!.date)}</p></div>
       <SegmentedControl label="Gravity view" options={["Map","List"].map(value => ({ value, label: value }))} value={view} onChange={setView} />
     </header>
     {branch.evaluatedAt !== baseline.evaluatedAt && <p className="notice">Pinned scenario. Differences from v{baseline.evaluatedAt} include wallet changes.</p>}

@@ -143,6 +143,87 @@ func TestAccountLifecycleAgainstSupabase(t *testing.T) {
 		t.Fatalf("an earlier session survived the password change: %d", status)
 	}
 
+	// Supabase's default email links go to its own /verify, which signs the person in and returns to the site with
+	// the session, or the reason it failed, in the URL fragment. Barya completes them from the refresh token.
+	actionLink := func(kind string) string {
+		data, _ := json.Marshal(map[string]string{"type": kind, "email": email})
+		request, _ := http.NewRequest(http.MethodPost, base+"/auth/v1/admin/generate_link", strings.NewReader(string(data)))
+		request.Header.Set("apikey", secret)
+		request.Header.Set("Content-Type", "application/json")
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		var generated struct {
+			ActionLink string `json:"action_link"`
+		}
+		if json.NewDecoder(response.Body).Decode(&generated) != nil || generated.ActionLink == "" {
+			t.Fatalf("generate_link: %d", response.StatusCode)
+		}
+		return generated.ActionLink
+	}
+	follow := func(link string) url.Values {
+		client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		response, err := client.Get(link)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		location, err := url.Parse(response.Header.Get("Location"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fragment, _ := url.ParseQuery(location.Fragment)
+		return fragment
+	}
+	// Password sign-ins straight to Supabase Auth, so Barya's per-account sign-in budget, already spent above, does
+	// not stand between the test and the password state it checks.
+	passwordGrant := func(password string) (int, string) {
+		data, _ := json.Marshal(map[string]string{"email": email, "password": password})
+		request, _ := http.NewRequest(http.MethodPost, base+"/auth/v1/token?grant_type=password", strings.NewReader(string(data)))
+		request.Header.Set("apikey", publishable)
+		request.Header.Set("Content-Type", "application/json")
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		var grant struct {
+			RefreshToken string `json:"refresh_token"`
+		}
+		_ = json.NewDecoder(response.Body).Decode(&grant)
+		return response.StatusCode, grant.RefreshToken
+	}
+	defaultLink := actionLink("recovery")
+	fragment := follow(defaultLink)
+	if fragment.Get("type") != "recovery" || fragment.Get("refresh_token") == "" {
+		t.Fatalf("default recovery link returned %v", fragment)
+	}
+	status, adopted := post("/v1/account/verify", "", map[string]string{"refreshToken": fragment.Get("refresh_token"), "type": "recovery"})
+	if status != http.StatusOK || adopted["recovery"] != true {
+		t.Fatalf("default recovery link: %d %v", status, adopted)
+	}
+	latest := "Default-link-orbit-2029"
+	if status, result := post("/v1/account/password", adopted["accessToken"].(string), map[string]string{"password": latest}); status != http.StatusOK || result["changed"] != true {
+		t.Fatalf("reset from a default link: %d %v", status, result)
+	}
+	if status, _ := passwordGrant(next); status != http.StatusBadRequest {
+		t.Fatalf("the password before the default-link reset still works: %d", status)
+	}
+	// A used link comes back with an error, which the confirm page shows as expired.
+	if used := follow(defaultLink); used.Get("error_code") != "otp_expired" {
+		t.Fatalf("a used default link returned %v", used)
+	}
+	// An ordinary session cannot pose as a recovery link.
+	status, ordinary := passwordGrant(latest)
+	if status != http.StatusOK || ordinary == "" {
+		t.Fatalf("sign in after the default-link reset: %d", status)
+	}
+	if status, problem := post("/v1/account/verify", "", map[string]string{"refreshToken": ordinary, "type": "recovery"}); status != http.StatusGone || problem["code"] != "link_expired" {
+		t.Fatalf("an ordinary session passed as a recovery link: %d %v", status, problem)
+	}
+
 	// Barya's per-recipient email budget applies to every address alike.
 	limited := fmt.Sprintf("limit-%d@barya.test", time.Now().UnixNano())
 	codes := []int{}

@@ -61,7 +61,7 @@ export function Replay({owner,version,offline,cached,pending}:Props) {
      !page ? <ErrorState retry={()=>void query.refetch()}>Sync this wallet to load Replay.</ErrorState> :
      !page.frames.length ? <p className="notice">No wallet revisions through this date.</p> :
      <>
-      <p className="rp-stamp" role="status">{saved?"Saved playback":"Reconstructed"} · {new Date(page.generatedAt).toLocaleString("en-CA")} · v{first}–{last}
+      <p className="rp-stamp" role="status">{saved?"Saved playback · ":"Updated "}{new Date(page.generatedAt).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" })}
         {pending && " · Pending changes excluded"}{saved && " · Only the saved range is available"}</p>
       <Player key={owner+":"+last} frames={page.frames}/>
     </>}

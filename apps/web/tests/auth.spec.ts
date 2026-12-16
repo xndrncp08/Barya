@@ -20,6 +20,21 @@ async function latestLink(email: string, type: "signup" | "recovery", after = 0)
   throw new Error(`No ${type} email reached ${email}`);
 }
 
+/** Follows Supabase's /verify as a browser would and returns where it sends the person. */
+async function follow(link: string) {
+  return new URL((await fetch(link, { redirect: "manual" })).headers.get("location")!);
+}
+
+/** A reset link from Supabase's built-in template, which signs in on Supabase and returns with the session in the fragment. */
+async function defaultLink(email: string) {
+  const response = await fetch(`${process.env.SUPABASE_URL}/auth/v1/admin/generate_link`, {
+    method: "POST", headers: { apikey: process.env.SUPABASE_SECRET_KEY!, "Content-Type": "application/json" },
+    body: JSON.stringify({ type: "recovery", email }),
+  });
+  const { action_link: action } = await response.json() as { action_link: string };
+  return { action, hash: (await follow(action)).hash };
+}
+
 async function signIn(page: Page, email: string, password: string) {
   await page.goto("/workspace");
   await page.getByRole("textbox", { name: "Email" }).fill(email);
@@ -151,9 +166,9 @@ async function openSecurity(page: Page) {
 }
 
 test("two-step verification guards sign-in and its own removal", async ({ page }, info) => {
-  test.setTimeout(240_000);
+  test.setTimeout(360_000);
   const email = `twostep-${Date.now()}@barya.test`;
-  const password = "orbit lantern river 2026";
+  let password = "orbit lantern river 2026";
   await page.goto("/workspace");
   await page.getByRole("button", { name: "Create an account" }).click();
   await page.getByRole("textbox", { name: "Email" }).fill(email);
@@ -199,6 +214,27 @@ test("two-step verification guards sign-in and its own removal", async ({ page }
   await page.reload();
   await expect(page.getByRole("heading", { name: "Enter your verification code" })).toBeVisible();
   expect((await page.request.get("/api/wallet")).status()).not.toBe(200);
+  await page.getByLabel("Verification code", { exact: true }).fill(await totp(key));
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Set up your wallet" })).toBeVisible();
+
+  // A default reset link arrives on the home page, moves to the confirm page without its session in the address
+  // bar, and still asks for the authenticator code.
+  await page.getByRole("button", { name: "Account" }).first().click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  const link = await defaultLink(email);
+  await page.goto(`/${link.hash}`);
+  await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible();
+  expect(page.url()).not.toContain("refresh_token");
+  password = "orbit harbour lantern 2027";
+  await page.getByLabel("New password", { exact: true }).fill(password);
+  await page.getByLabel("Confirm new password", { exact: true }).fill(password);
+  await page.getByLabel("Authenticator code").fill(await totp(key));
+  await page.getByRole("button", { name: "Update password" }).click();
+  await expect(page.getByRole("heading", { name: "Password updated" })).toBeVisible();
+  await page.goto(`/${(await follow(link.action)).hash}`);
+  await expect(page.getByRole("heading", { name: "This link has expired" })).toBeVisible();
+  await signIn(page, email, password);
   await page.getByLabel("Verification code", { exact: true }).fill(await totp(key));
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Set up your wallet" })).toBeVisible();

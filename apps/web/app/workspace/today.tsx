@@ -90,6 +90,11 @@ function Overview({ wallet, currency, forecast, forecastNote, forecastPending, i
             ? <>your next paycheque on <strong>{dayLabel(window.payday.date)}</strong></>
             : <>the end of the {forecast!.points.length}-day forecast</>}{window.lowest < 0n ? "." : " without going below zero."}</p>
           <PaydayBand forecast={forecast!} through={window.through} lowest={window.lowest} lowestDate={window.lowestDate} />
+          {comparison && <button className="text-button since-button" onClick={() => setDrill({ kind: "changes" })}>
+            <Figure value={changed!} currency={currency} signed tone="auto" /><span className="inst">since your last review</span></button>}
+          <details className="lead-method">
+            <summary>How this is calculated</summary>
+            <p>Barya takes the lowest projected balance from today through {window.payday ? "payday, counting bills due that day before the pay arrives" : "the forecast horizon"}. It includes posted cash, planned bills and estimated pay. Enter spending in the ledger to include it.</p>
           <Readout className="instrument-facts" items={[
             { key: "horizon", label: "Horizon", value: <span className="mono">{daysBetween(today, window.through)} days · {dayLabel(window.through)}</span> },
             { key: "basis", label: "Basis", value: <span className="basis-line"><UnitTag tone="confirmed">Posted</UnitTag><UnitTag tone="estimated">Est</UnitTag><UnitTag tone="planned">Plan</UnitTag></span> },
@@ -97,9 +102,6 @@ function Overview({ wallet, currency, forecast, forecastNote, forecastPending, i
               <Figure value={changed!} currency={currency} signed tone="auto" /><span className="inst">{comparison.causes.length} {comparison.causes.length === 1 ? "change" : "changes"}</span></button> : <span className="inst">No change</span> },
             { key: "source", label: "Source", value: <Provenance items={[["Ledger version", <span key="v" className="mono">v{forecast!.walletVersion}</span>], ["Calculation", <span key="c" className="mono">{forecast!.calculationVersion}</span>], ["Anchor", dayLabel(forecast!.anchorDate)]]} label={`Ledger v${forecast!.walletVersion}`} /> },
           ]} />
-          <details className="lead-method">
-            <summary>How this is calculated</summary>
-            <p>Barya takes the lowest projected balance from today through {window.payday ? "payday, counting bills due that day before the pay arrives" : "the forecast horizon"}. It includes posted cash, planned bills and estimated pay. Enter spending in the ledger to include it.</p>
           </details>
         </> : <div className={forecastPending ? "forecast-loading" : undefined}>
           <p className="instrument-sentence" role="status">{forecastNote}</p>

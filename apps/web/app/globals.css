@@ -1445,3 +1445,16 @@ input:not([type=checkbox], [type=radio], [type=range], [type=file]), select, tex
 .goal-strategy { padding: 12px 16px; }
 .goal-outcomes { display: grid; gap: 8px; padding-inline-start: 16px; font: 400 13px/1.4 var(--sans); }
 .goal-outcomes span { display: block; color: var(--barya-muted); }
+
+/* Clarity: labels speak in the interface typeface and basis tags drop their frames. The monospace stays for
+   tables, codes, keys and values marked .mono. */
+.inst, .instrument-label, .basis, .unit, .readout dt, .instrument-side dt, .legend, .eyebrow, .status, .sync-message,
+.finding-meta, .finding-facts dt, .impact-grid dt, .tab-count, .currency-picker select, .segmented button, .agenda-date,
+.tl-date, .confidence, .rule-state, .finding-status, .chart-data summary, .drill h3, .promote h3, .pane-title .count,
+.wf-label small, .paycheque-list summary small, .paycheque-net small, .term-value small, .review-head small,
+.review-expected small, .deposit-list span, .lineage-name small, .rule-toggles legend, .signin-or, .setup-index {
+  font-family: var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.unit { border-color: transparent; padding: 0 1px; }
+.lead-method .instrument-facts { margin-top: 10px; }

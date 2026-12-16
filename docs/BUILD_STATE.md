@@ -1,5 +1,25 @@
 # Barya build state
 
+## Project Clarity, phase 2 (2026-12-15)
+
+- **Password recovery with Supabase's default links.** Without custom SMTP, Supabase sends its own links: it verifies them itself and returns to the Site URL with the session in the address fragment. The home page now passes that fragment to `/auth/confirm`, which clears it from the address bar and sends the refresh token to `POST /v1/account/verify` (additive: `refreshToken` beside `tokenHash`, exactly one). The API exchanges the token at once, which rotates it. For a reset it accepts only a session an email link signed in within the last 10 minutes; Supabase records every link sign-in as `otp`, so this is the same proof of inbox control a recovery gives, and a password session is refused as an expired link. The reset then takes the existing path: a 15-minute reset cookie, the authenticator code when two-step verification is on, then sign-out everywhere. A used or expired link shows "This link has expired". Barya's branded `token_hash` links are unchanged. On iOS, default links finish in the browser; the reset revokes the app's session, which then asks for the new password. Password length (15 on staging) and two-step rules are unchanged.
+- **Ignition (iOS).** Replay, Black Box and Flight Plan drop their large titles, since the mode chip already names the screen. Replay, Flight Plan, Gravity and Goals move ledger versions and UTC notes into accessibility labels and show plain dates and short times. Captions across Ignition use the interface typeface instead of monospace.
+- **Web.** Today's hero folds horizon, basis, review state and source into "How this is calculated", and shows the change since the last review on its own line only when there is one. Labels, legends and basis tags use the interface typeface, and tags lose their frames; tables, codes and keys keep monospace. Flight Plan, Gravity, Pulse and Replay drop version stamps (Flight Plan keeps it as a tooltip) and show short times. iOS shows the same facts in the same places.
+- **Tab bar (iOS 26 and later).** It minimises while content scrolls down and returns on the way up, as in Apple's own apps; tapping it or scrolling up restores it. UI tests open tabs through a helper that restores it first.
+
+| Check | Result |
+| --- | --- |
+| Go unit tests for the link rules (exactly one credential, email-link sign-in time) | Passed |
+| Go account lifecycle against local Supabase Auth, default links included: recovery link to session, reset, old password refused, used link reported as `otp_expired`, a password session refused as a recovery | Passed |
+| Playwright `auth.spec.ts` against local Supabase Auth and Mailpit: branded confirmation and reset, then a default reset link arriving on `/` with two-step verification on: new password with authenticator code, used link shows expired, sign-in with the new password and code | 3 passed |
+| `npm run check && npm test && npm run build` | Passed; 36 web unit tests |
+| `supabase/tests/local-postgres.sh` (migrations, RLS, Go race and integration) | Passed |
+| Web end-to-end (`scripts/with-local-wallet.sh npm run test:e2e`) | 32 passed, 5 skipped (they need Supabase Auth and ran above, or the tour) |
+| Full iOS suite on an iPhone 18 Pro simulator, tab bar minimising | 80 unit tests passed; 27 UI tests, 15 passed and 12 skipped that need Supabase, a paired browser or hosted staging; the design tour passed |
+| Web design tour with axe on 12 views, light and dark, desktop and mobile | No violations |
+| iOS accessibility audit over the tour | 222 items: 79 contrast, 91 partial Dynamic Type. Text in Barya's `muted` colour (about 7:1 on the canvas) is still flagged over translucent layers, so those flags look like sampling artefacts. Form section headers use the system secondary grey. Giving them `muted` through the list style also recoloured destructive buttons, so it was reverted; they remain as before |
+| Hosted email click-through | Not verified: staging has no custom SMTP and no email was sent. The local runs use the same Supabase verify endpoint and default link format |
+
 ## Project Clarity (2026-12-14)
 
 The iOS app shows less by default and keeps everything one tap away. No API, web or SQL change.
@@ -32,7 +52,7 @@ Merged `integration/liftoff` (`5240800`) into `feat/barya-foundation` without re
 | Two-step sign-in and Security; sign-up, confirmation and sign-in | Passed |
 | Physical iPhone 15 Pro Max | Installed. Face ID itself needs the owner: the phone was locked, so the build could not be opened remotely |
 
-Hosted authentication (staging, set in the dashboard): Site URL `https://barya-staging.vercel.app`, one redirect URL (`/auth/confirm`), no `localhost` entries, email confirmation and secure password change on, minimum password length 15. Branded templates need custom SMTP, which staging does not have, so Supabase sends its default links: confirmation verifies the address and returns to the staging home page; a recovery link returns there too, but Barya only completes resets from `/auth/confirm?token_hash=…`, so password recovery by email does not finish on staging yet. Neither email was sent during this check. Face ID was confirmed by the owner on the iPhone 15 Pro Max.
+Hosted authentication (staging, set in the dashboard): Site URL `https://barya-staging.vercel.app`, one redirect URL (`/auth/confirm`), no `localhost` entries, email confirmation and secure password change on, minimum password length 15. Branded templates need custom SMTP, which staging does not have, so Supabase sends its default links: confirmation verifies the address and returns to the staging home page; a recovery link returns there too, and at that time Barya only completed resets from `/auth/confirm?token_hash=…` (fixed in phase 2 above). Neither email was sent during this check. Face ID was confirmed by the owner on the iPhone 15 Pro Max.
 
 ## iPhone connection to staging (2026-12-13)
 

@@ -129,7 +129,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Exchanges a confirmation or recovery link for a session. A recovery session is used to set a new password. An expired or reused link answers 410 with code link_expired. */
+        /** @description Exchanges a confirmation or recovery link for a session. A recovery session is used to set a new password. An expired or reused link answers 410 with code link_expired. Send tokenHash from Barya's own email templates, or refreshToken from the URL fragment that Supabase's default links return; exactly one. A recovery refreshToken must come from a recovery sign-in. */
         post: operations["verifyEmailLink"];
         delete?: never;
         options?: never;
@@ -1801,7 +1801,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    tokenHash: string;
+                    tokenHash?: string;
+                    refreshToken?: string;
                     /** @enum {string} */
                     type: "signup" | "recovery";
                 };

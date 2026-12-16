@@ -16,7 +16,7 @@ final class WorkSessionUITests: XCTestCase {
         app.launchEnvironment["BARYA_SESSION_BACKDATE_MINUTES"] = "95"
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
-        app.tabBars.buttons["Work"].tap()
+        openTab(app, "Work")
         let start = app.buttons["start-session"]
         XCTAssertTrue(scrolledTo(app, start), app.debugDescription)
         start.tap()
@@ -93,7 +93,7 @@ final class WorkSessionUITests: XCTestCase {
         keepScreenshot(of: app, named: "Barya Privacy Setting")
 
         goBack(app)
-        app.tabBars.buttons["Work"].tap()
+        openTab(app, "Work")
         let start = app.buttons["start-session"]
         XCTAssertTrue(scrolledTo(app, start), app.debugDescription)
         start.tap()
@@ -137,7 +137,7 @@ final class WorkSessionUITests: XCTestCase {
         app.launchEnvironment["BARYA_SESSION_BACKDATE_MINUTES"] = "175"
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
-        app.tabBars.buttons["Work"].tap()
+        openTab(app, "Work")
         let start = app.buttons["start-session"]
         XCTAssertTrue(scrolledTo(app, start), app.debugDescription)
         start.tap()

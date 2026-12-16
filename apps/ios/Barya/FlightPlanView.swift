@@ -84,7 +84,7 @@ struct FlightPlanView: View {
         ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
-                    Text("Flight Plan").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader).id("top")
+                    Color.clear.frame(height: 0).id("top")
                     if let error { Text(error).foregroundStyle(BaryaTokens.negative) }
                     if let plan = store.local.flightPlan, plan.walletVersion == store.wallet?.version {
                         roadmap(plan, reader: reader)
@@ -124,8 +124,8 @@ struct FlightPlanView: View {
         let choices = ["All"] + (alerts.isEmpty ? [] : ["Attention"]) + (goals.isEmpty ? [] : ["Goals"])
         let active = choices.contains(filter) ? filter : "All"
         let steps = active == "Goals" ? goals : active == "Attention" ? alerts : all
-        Text("90 days · CAD · \(plan.anchorDate) · v\(plan.walletVersion)")
-            .font(.caption.monospaced()).foregroundStyle(BaryaTokens.muted)
+        Text("Next 90 days · CAD").font(.caption).foregroundStyle(BaryaTokens.muted)
+            .accessibilityLabel("Next 90 days from \(displayDay(plan.anchorDate)), CAD, ledger version \(plan.walletVersion)")
         if !online || !store.local.queue.isEmpty || plan.anchorDate != ledgerDay(.now) {
             Text("Saved plan. Pending changes appear after sync.").font(.footnote)
         }
@@ -169,7 +169,7 @@ struct FlightPlanView: View {
                 .background(current ? Color.indigo.gradient : Color.secondary.opacity(0.12).gradient, in: Circle())
             VStack(alignment: .leading, spacing: 4) {
                 Text(displayDay(item.date) + " · " + item.topic.label + (item.attention ? " · Review" : ""))
-                    .font(.caption.monospaced()).foregroundStyle(BaryaTokens.muted)
+                    .font(.caption).foregroundStyle(BaryaTokens.muted)
                 Text(item.title).font(.headline)
                 if let impact = item.impact { Text(impact).font(.subheadline.monospacedDigit()) }
             }

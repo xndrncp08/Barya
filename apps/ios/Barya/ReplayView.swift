@@ -74,12 +74,8 @@ struct ReplayView: View {
         })
     }
 
-    private var title: some View {
-        Text("Replay").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader).fixedSize()
-    }
-
     private var datePicker: some View {
-        DatePicker("Through UTC", selection: utcDate, in: ...Date.now, displayedComponents: .date)
+        DatePicker("Through", selection: utcDate, in: ...Date.now, displayedComponents: .date)
             .environment(\.timeZone, .gmt)
             .font(.caption).disabled(!online)
     }
@@ -87,16 +83,7 @@ struct ReplayView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                ViewThatFits(in: .horizontal) {
-                    HStack {
-                        title
-                        datePicker
-                    }
-                    VStack(alignment: .leading) {
-                        title
-                        datePicker
-                    }
-                }
+                datePicker
                 HStack {
                     Button("Older") { request = ReplayRequest(toVersion: (history?.frames.first?.id ?? 1) - 1) }
                         .disabled((history?.frames.first?.id ?? 1) <= 1)
@@ -111,9 +98,10 @@ struct ReplayView: View {
                     if let first = history.frames.first, let last = history.frames.last {
                         let saved = !online || page == nil || error != nil
                         let timestamp = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(history.generatedAt)
-                        let time = timestamp?.formatted(date: .abbreviated, time: .standard) ?? history.generatedAt
-                        Text((saved ? "Saved playback" : "Reconstructed") + " · " + time + " · v\(first.id)–\(last.id)")
-                            .font(.caption.monospacedDigit()).foregroundStyle(BaryaTokens.muted)
+                        let time = timestamp?.formatted(date: .abbreviated, time: .shortened) ?? history.generatedAt
+                        Text((saved ? "Saved playback · " : "Updated ") + time)
+                            .font(.caption).foregroundStyle(BaryaTokens.muted)
+                            .accessibilityLabel((saved ? "Saved playback, " : "Updated ") + time + ", versions \(first.id) to \(last.id), dates in UTC")
                         if !store.local.queue.isEmpty { Text("Pending changes excluded").font(.caption) }
                         ReplayPlayer(frames: history.frames, selection: last.id).id(last.event.id)
                     } else {
@@ -273,7 +261,7 @@ private struct ReplayPlayer: View {
         .chartXAxis {
             AxisMarks(values: frames.map { String($0.id) }) { value in
                 AxisGridLine().foregroundStyle(.white.opacity(0.1))
-                AxisValueLabel { if let v = value.as(String.self) { Text("v" + v).font(.caption2.monospaced()).foregroundStyle(.white) } }
+                AxisValueLabel { if let v = value.as(String.self) { Text("v" + v).font(.caption2).foregroundStyle(.white) } }
             }
         }
         .chartXSelection(value: selectionBinding)
@@ -320,7 +308,7 @@ private struct ReplayPlayer: View {
 
     private var evidence: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Black Box · " + event.basis + " · v\(selection)").font(.caption.monospaced())
+            Text("Black Box · " + event.basis + " · v\(selection)").font(.caption)
             Text(event.title).font(.title2.bold())
             Text(event.explanation)
             DisclosureGroup("Before and after") {
@@ -330,7 +318,7 @@ private struct ReplayPlayer: View {
                 ForEach(event.records, id: \.self) { Text($0) }
             }
             Divider()
-            Text("30-day check · " + current.targetDate).font(.caption.monospaced())
+            Text("30-day check · " + current.targetDate).font(.caption)
             Text("Reconstructed estimate · " + display(current.expected)).font(.headline)
             if let difference = current.difference {
                 Text("Recorded " + display(current.actual) + " · Difference " + difference)

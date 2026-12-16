@@ -72,7 +72,7 @@ Test accounts were disposable `@barya.test` users created directly in `auth.user
 
    Leaked-password protection needs the Pro plan, so leave it off. The API still rejects common, sequential and personal passwords.
 3. **Authentication > Multi-Factor:** confirm that TOTP (App Authenticator) is enabled; it is on by default.
-4. **Authentication > Emails > Templates** (Supabase allows template edits only once custom SMTP is set up; until then the default templates send `{{ .ConfirmationURL }}` links):
+4. **Authentication > Emails > Templates** (Supabase allows template edits only once custom SMTP is set up; until then the default templates send `{{ .ConfirmationURL }}` links, which Supabase verifies itself before returning to the Site URL with the session in the address fragment. Barya's home page passes that fragment to `/auth/confirm`, which signs in, or for a reset asks for the new password and the authenticator code. Both kinds of link work; the branded ones avoid the extra hop):
    - "Confirm signup": subject `Confirm your Barya account`, body from `supabase/templates/confirmation.html`
    - "Reset password": subject `Reset your Barya password`, body from `supabase/templates/recovery.html`
 5. **Authentication > Emails > Security notifications** (if the plan offers them): turn on "password changed", "MFA factor enrolled" and "MFA factor unenrolled", with the matching templates and the subjects in `supabase/config.toml`.

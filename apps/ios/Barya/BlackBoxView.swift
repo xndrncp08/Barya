@@ -75,8 +75,7 @@ struct BlackBoxView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
-                Text("Black Box").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                Text("Revision history · 90-day CAD outlook").font(.subheadline).foregroundStyle(BaryaTokens.muted)
+                Text("How each change moved your 90-day cash outlook, in CAD.").font(.subheadline).foregroundStyle(BaryaTokens.muted)
                 if latest == 0 {
                     ContentUnavailableView("Add an account to begin recording wallet history", systemImage: "wallet.bifold")
                 } else {
@@ -144,7 +143,7 @@ struct BlackBoxView: View {
                             withAnimation(reduce ? nil : .snappy) { selected = event.version }
                         } label: {
                             VStack(alignment: .leading, spacing: 5) {
-                                Text("v\(event.version) · \(event.basis)").font(.caption.monospaced())
+                                Text("v\(event.version) · \(event.basis)").font(.caption)
                                 Text(event.title).font(.headline).lineLimit(2)
                                 Text(event.forecast.difference).font(.subheadline.monospacedDigit())
                             }
@@ -168,7 +167,7 @@ struct BlackBoxView: View {
 
     private func diagnosis(_ recording: WalletRecording, _ event: WalletRecording.Event) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("v\(event.version) · \(event.kind) · \(event.basis)").font(.caption.monospaced())
+            Text("v\(event.version) · \(event.kind) · \(event.basis)").font(.caption)
             Text(event.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
             Text(event.timestamp).font(.footnote).foregroundStyle(BaryaTokens.muted)
             Text(event.explanation)
@@ -179,7 +178,7 @@ struct BlackBoxView: View {
                     Divider()
                     VStack(alignment: .leading, spacing: 6) {
                         Text(item.label).font(.headline)
-                        Text(item.basis + " · " + item.currency.rawValue).font(.caption.monospaced())
+                        Text(item.basis + " · " + item.currency.rawValue).font(.caption)
                         Text(item.comparison).font(.subheadline.monospacedDigit())
                         Text(item.difference).font(.headline.monospacedDigit())
                         if !item.detail.isEmpty { Text(item.detail).font(.footnote).foregroundStyle(BaryaTokens.muted) }
@@ -226,7 +225,7 @@ private struct RecorderChart: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label("Estimated ending cash · " + recording.anchorDate, systemImage: "waveform.path.ecg")
-                .font(.caption.monospaced()).foregroundStyle(.white.opacity(0.9))
+                .font(.caption).foregroundStyle(.white.opacity(0.9))
             if let last = recording.events.last, let cents = CostInTime.cents(last.forecast.after) {
                 Figure(cents, scale: .workspace, tone: .white)
             }
@@ -274,7 +273,7 @@ private struct RecorderChart: View {
             AxisMarks(values: recording.events.map { String($0.version) }) { value in
                 AxisGridLine().foregroundStyle(.white.opacity(0.14))
                 AxisValueLabel {
-                    if let revision = value.as(String.self) { Text("v\(revision)").font(.caption2.monospaced()).foregroundStyle(.white) }
+                    if let revision = value.as(String.self) { Text("v\(revision)").font(.caption2).foregroundStyle(.white) }
                 }
             }
         }

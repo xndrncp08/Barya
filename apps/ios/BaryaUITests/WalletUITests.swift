@@ -17,7 +17,7 @@ final class WalletUITests: XCTestCase {
         app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 20))
-        app.tabBars.buttons["Future"].tap()
+        openTab(app, "Future")
         app.buttons["All tools"].tap()
         app.buttons["Replay"].tap()
         let latest = app.buttons["event-\(updated.version)"]
@@ -60,7 +60,7 @@ final class WalletUITests: XCTestCase {
         app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 20))
-        app.tabBars.buttons["Future"].tap()
+        openTab(app, "Future")
         app.buttons["Pulse"].tap()
         let liquidity = app.buttons["Liquidity"]
         XCTAssertTrue(liquidity.waitForExistence(timeout: 15), app.debugDescription)
@@ -101,7 +101,7 @@ final class WalletUITests: XCTestCase {
         app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 20))
-        app.tabBars.buttons["Future"].tap()
+        openTab(app, "Future")
         app.buttons["All tools"].tap()
         app.buttons["Black Box"].tap()
         let current = app.buttons["revision-\(before.version)"]
@@ -141,7 +141,7 @@ final class WalletUITests: XCTestCase {
         app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15))
-        app.tabBars.buttons["Future"].tap()
+        openTab(app, "Future")
         app.buttons["All tools"].tap()
         app.buttons["Flight Plan"].tap()
         let goals = app.segmentedControls.buttons["Goals"]
@@ -189,7 +189,7 @@ final class WalletUITests: XCTestCase {
         app.launchEnvironment["BARYA_DEMO_TOKEN"] = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15))
-        app.tabBars.buttons["Future"].tap()
+        openTab(app, "Future")
         app.buttons["All tools"].tap()
         app.buttons["Gravity"].tap()
         let expenses = app.buttons["Expenses"].firstMatch
@@ -220,7 +220,7 @@ final class WalletUITests: XCTestCase {
         app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15))
-        app.tabBars.buttons["Future"].tap()
+        openTab(app, "Future")
         app.buttons["Goals"].tap()
         if let shared = env["BARYA_GOALS_SHARED"] {
             XCTAssertTrue(app.staticTexts["\(shared) updated"].waitForExistence(timeout: 15), app.debugDescription)
@@ -256,7 +256,7 @@ final class WalletUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
 
-        app.tabBars.buttons["Money"].tap()
+        openTab(app, "Money")
         app.buttons["wallet-add"].tap()
         app.buttons["New account"].tap()
         let accountName = "Native QA " + UUID().uuidString.prefix(8)
@@ -312,7 +312,7 @@ final class WalletUITests: XCTestCase {
         app.terminate()
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
-        app.tabBars.buttons["Money"].tap()
+        openTab(app, "Money")
         XCTAssertTrue(revealAccount(accountName).waitForExistence(timeout: 5), app.debugDescription)
         keepScreenshot(of: app, named: "Barya Wallet")
     }
@@ -325,7 +325,7 @@ final class WalletUITests: XCTestCase {
         app.launchEnvironment["BARYA_DEMO_TOKEN"] = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 20))
-        app.tabBars.buttons["Future"].tap()
+        openTab(app, "Future")
         app.buttons["All tools"].tap()
         app.buttons["Multiverse"].tap()
         app.buttons["New scenario"].tap()
@@ -375,7 +375,7 @@ final class WalletUITests: XCTestCase {
         app.launchEnvironment["BARYA_DEMO_TOKEN"] = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 20))
-        app.tabBars.buttons["Future"].tap()
+        openTab(app, "Future")
         app.buttons["All tools"].tap()
         app.buttons["Decisions"].tap()
         app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Finance or pay cash'")).firstMatch.tap()
@@ -476,7 +476,7 @@ final class WalletUITests: XCTestCase {
         app.launchEnvironment["BARYA_DEMO_TOKEN"] = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 20))
-        app.tabBars.buttons["Money"].tap()
+        openTab(app, "Money")
         app.navigationBars.buttons["Autopilot"].tap()
         let newRule = app.navigationBars.buttons["New rule"]
         XCTAssertTrue(newRule.waitForExistence(timeout: 20), app.debugDescription)
@@ -525,7 +525,7 @@ final class WalletUITests: XCTestCase {
         app.launchEnvironment["BARYA_DEMO_TOKEN"] = try XCTUnwrap(env["BARYA_TEST_DEMO_TOKEN"])
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 20))
-        app.tabBars.buttons["Future"].tap()
+        openTab(app, "Future")
         app.buttons["All tools"].tap()
         app.buttons["Multiverse"].tap()
 
@@ -663,7 +663,7 @@ final class WalletUITests: XCTestCase {
         app.launch()
         // A session left by an earlier test on this server signs out first.
         if !app.textFields["Email"].waitForExistence(timeout: 5) {
-            app.tabBars.buttons["Home"].tap()
+            openTab(app, "Home")
             app.buttons["Settings"].tap()
             app.buttons["Sign out on this device"].tap()
             app.buttons["Sign out"].tap()
@@ -867,7 +867,7 @@ final class WalletUITests: XCTestCase {
         // A session left by an earlier test signs out first, so the link opens on a signed-out device.
         var app = launch(nil)
         if !app.textFields["Email"].waitForExistence(timeout: 5) {
-            app.tabBars.buttons["Home"].tap()
+            openTab(app, "Home")
             app.buttons["Settings"].tap()
             app.buttons["Sign out on this device"].tap()
             app.buttons["Sign out"].tap()
@@ -939,7 +939,7 @@ final class WalletUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         if !app.textFields["Email"].waitForExistence(timeout: 10) {
-            app.tabBars.buttons["Home"].tap()
+            openTab(app, "Home")
             app.buttons["Settings"].tap()
             app.buttons["Sign out on this device"].tap()
             app.buttons["Sign out"].tap()
@@ -951,7 +951,7 @@ final class WalletUITests: XCTestCase {
         app.secureTextFields["Password"].typeText(password)
         app.buttons["Sign in"].tap()
         XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 60), app.debugDescription)
-        app.tabBars.buttons["Money"].tap()
+        openTab(app, "Money")
         XCTAssertTrue(app.staticTexts["Staging sync account"].waitForExistence(timeout: 30), app.debugDescription)
         keepScreenshot(of: app, named: "staging-money")
     }
@@ -986,14 +986,14 @@ final class WalletUITests: XCTestCase {
         app.buttons["Settings"].tap()
         visit("settings")
         goBack(app)
-        app.tabBars.buttons["Money"].tap()
+        openTab(app, "Money")
         visit("money")
         app.navigationBars.buttons["Autopilot"].tap()
         visit("autopilot")
         goBack(app)
-        app.tabBars.buttons["Work"].tap()
+        openTab(app, "Work")
         visit("work")
-        app.tabBars.buttons["Future"].tap()
+        openTab(app, "Future")
         visit("forecast")
         for mode in ["Goals", "Pulse", "Flight Plan", "Gravity", "Black Box", "Replay", "History", "Multiverse", "Decisions"] {
             app.buttons["All tools"].tap()
@@ -1016,7 +1016,7 @@ final class WalletUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15))
 
-        app.tabBars.buttons["Future"].tap()
+        openTab(app, "Future")
         let chart = app.descendants(matching: .any)["cash-trajectory"].firstMatch
         let readout = app.descendants(matching: .any)["trajectory-readout"].firstMatch
         XCTAssertTrue(chart.waitForExistence(timeout: 8), app.debugDescription)
@@ -1061,7 +1061,7 @@ final class WalletUITests: XCTestCase {
         XCTAssertTrue(projection.waitForExistence(timeout: 8), app.debugDescription)
         keepScreenshot(of: app, named: "Barya Multiverse")
 
-        app.tabBars.buttons["Money"].tap()
+        openTab(app, "Money")
         let account = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Everyday Chequing")).firstMatch
         XCTAssertTrue(account.waitForExistence(timeout: 8), app.debugDescription)
         keepScreenshot(of: app, named: "Barya Money")
@@ -1087,7 +1087,7 @@ final class WalletUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
 
-        app.tabBars.buttons["Work"].tap()
+        openTab(app, "Work")
         let setup = app.buttons["Set up employment"]
         if setup.waitForExistence(timeout: 3) {
             setup.tap()
@@ -1172,7 +1172,7 @@ final class WalletUITests: XCTestCase {
         keepScreenshot(of: app, named: "Barya Employment Terms Claims")
         app.buttons["Cancel"].tap()
 
-        app.tabBars.buttons["Future"].tap()
+        openTab(app, "Future")
         XCTAssertTrue(app.staticTexts["Projected cash balance"].waitForExistence(timeout: 12), app.debugDescription)
         app.buttons["Add bill"].tap()
         let bill = app.textFields["bill-name"]
@@ -1208,7 +1208,7 @@ final class WalletUITests: XCTestCase {
         app.launchEnvironment["BARYA_DEMO_TOKEN"] = token
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
-        app.tabBars.buttons["Work"].tap()
+        openTab(app, "Work")
         XCTAssertTrue(scrolledTo(app, "Review paycheques"), app.debugDescription)
         app.buttons["Review paycheques"].tap()
 
@@ -1240,7 +1240,7 @@ final class WalletUITests: XCTestCase {
         app.launchEnvironment["BARYA_FAKE_CALENDAR"] = "1"
         app.launch()
         XCTAssertTrue(app.buttons["Synced"].waitForExistence(timeout: 15), app.debugDescription)
-        app.tabBars.buttons["Work"].tap()
+        openTab(app, "Work")
         XCTAssertTrue(scrolledTo(app, "Import from Calendar"), app.debugDescription)
         app.buttons["Import from Calendar"].tap()
 
@@ -1325,7 +1325,7 @@ final class WalletUITests: XCTestCase {
         XCTAssertTrue(scrolledTo(app, "Lowest projected cash"), app.debugDescription)
         XCTAssertTrue(element(app, containing: "Next paycheque").exists && element(app, containing: "Bills in 14 days").exists)
         keepScreenshot(of: app, named: "Barya Today Brief")
-        app.tabBars.buttons["Work"].tap()
+        openTab(app, "Work")
         let cost = app.buttons["Cost in time"]
         XCTAssertTrue(scrolledTo(app, cost), app.debugDescription)
         cost.tap()
