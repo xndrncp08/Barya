@@ -18,6 +18,9 @@
 | Full iOS suite on an iPhone 18 Pro simulator, tab bar minimising | 80 unit tests passed; 27 UI tests, 15 passed and 12 skipped that need Supabase, a paired browser or hosted staging; the design tour passed |
 | Web design tour with axe on 12 views, light and dark, desktop and mobile | No violations |
 | iOS accessibility audit over the tour | 222 items: 79 contrast, 91 partial Dynamic Type. Text in Barya's `muted` colour (about 7:1 on the canvas) is still flagged over translucent layers, so those flags look like sampling artefacts. Form section headers use the system secondary grey. Giving them `muted` through the list style also recoloured destructive buttons, so it was reverted; they remain as before |
+| CI (`Verify`: wallet and ios) on `ac28f39` | Passed |
+| Staging: API on Render first, then web on Vercel (`barya-staging`), not production | Deployed. On https://barya-staging.vercel.app an expired default link and a recovery fragment with a refused session both move from `/` to `/auth/confirm`, clear the fragment and show "This link has expired"; `/`, `/workspace`, `/auth/confirm` and the API's `/readyz` answer 200 |
+| Physical iPhone 15 Pro Max | Installed against staging |
 | Hosted email click-through | Not verified: staging has no custom SMTP and no email was sent. The local runs use the same Supabase verify endpoint and default link format |
 
 ## Project Clarity (2026-12-14)
