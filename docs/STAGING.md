@@ -14,12 +14,13 @@ Secrets live only in the provider settings and in the untracked `.barya-local/st
 
 ## What was set up (automated)
 
-1. **Migrations:** all eight, applied in order as `postgres`. Each applied text matches its file (MD5 compared on the server), and the SHA-256 values are recorded in `supabase/migrations/applied.sha256`.
+1. **Migrations:** all nine, applied in order as `postgres`. Each applied text matches its file (MD5 compared on the server), and the SHA-256 values are recorded in `supabase/migrations/applied.sha256`.
 2. **Runtime login:** `barya_runtime` (login, noinherit, no superuser or RLS bypass), granted `barya_api`, with no `auth` grants.
 3. **Render service:**
    - `DATABASE_URL` points at the session pooler, with `verify-full` against Supabase's root CA (secret file `supabase-ca.crt`).
    - `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` are set.
    - `BARYA_PROXY_SECRET`, `BARYA_SESSION_CHECK=supabase`, and trusted proxy hops 3 with the CIDRs in `render.yaml`.
+   - `BARYA_WEB_URL=https://barya-staging.vercel.app`, where reset links return with their single-use grant.
 4. **Vercel project:** `BARYA_API_URL` and `BARYA_PROXY_SECRET`, marked sensitive. `BARYA_IOS_APP_IDS` is unset, so email links open in Safari, which works with a free Apple account.
 
 ## Current release (2026-12-13)

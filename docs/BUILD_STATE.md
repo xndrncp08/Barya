@@ -19,8 +19,10 @@
 | iOS Face ID lock and unlock, two-step sign-in, email links, account creation (local Supabase) | 4 passed |
 | Landing accessibility (axe, keyboard, slider, reduced motion) in Chromium and WebKit | Clean |
 | iOS design tour at default and largest text sizes | Passed; layouts verified by screenshot |
-| iPhone 15 Pro Max cold launch (Instruments App Launch, installed build) | 250 ms process start to first frame |
+| iPhone 15 Pro Max cold launch (Instruments App Launch) | Previous build 250 ms process start to first frame; this build 279 ms on its first launch after install, all of the difference in system framework initialisation (83 ms against 45 ms). UIKit start to first frame: 142 ms and 145 ms |
 | Landing, WebKit at 430×932 (local production build) | First contentful paint 226 ms, largest 439 ms, 87 KB, 19 requests, no long tasks |
+
+Staging release: migration `recovery_grants` applied to the staging project (stored text matches the file by MD5; `barya_api` may execute both functions, `anon` and `authenticated` may not, and the runtime role cannot read the table), `BARYA_WEB_URL` set on Render, API `2d82845` live with `/readyz` 200, web deployed to `barya-staging.vercel.app` with the new landing CSS served, hosted checks (used and rejected reset links show "This link has expired"; `/`, `/workspace`, `/auth/confirm` 200), and the build installed on the iPhone.
 
 Not verified: hosted reset emails (no custom SMTP), physical Face ID (needs the owner's face), and on-device scrolling hitches and battery (the UI test runner cannot be signed for the phone, and the phone was in use).
 
