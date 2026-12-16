@@ -20,6 +20,10 @@
 | Web design tour with axe, 12 views | No violations |
 | Full iOS suite on an iPhone 18 Pro simulator | 80 unit tests passed; 27 UI tests, 15 passed and 12 skipped (Supabase, paired browser or hosted staging), 0 failed |
 | iOS design tour at the default and the largest accessibility text size | Both pass. Default size: 74 contrast, 81 partial Dynamic Type, 27 clipped. Largest size: 22 contrast, 4 clipped, 0 Dynamic Type. The clipped items at the largest size are captions whose spoken label is longer than the visible text, and the remaining contrast flags sit over gradients and translucent layers, in text colours that measure above 4.5:1 against the canvas |
+| CI (`Verify`: wallet and ios) on `75c5cbd` | Passed |
+| Staging: API on Render first, then web on Vercel (`barya-staging`), not production | Deployed. An expired default link and a recovery fragment with a refused session both land on `/auth/confirm` with "This link has expired"; `/`, `/workspace`, `/auth/confirm` and `/readyz` answer 200; the landing page renders seven chapters with working controls and no console errors in Chromium and WebKit |
+| Physical iPhone 15 Pro Max | Installed against staging |
+| Hosted email click-through | Not verified: staging still has no custom SMTP and no email was sent |
 
 ## Project Clarity, phase 2 (2026-12-15)
 
