@@ -94,6 +94,7 @@ struct FutureWorkspace: View {
                             Button { mode = item } label: {
                                 Text(item.rawValue)
                                     .font(.subheadline.weight(item == mode ? .semibold : .regular))
+                                    .foregroundStyle(item == mode ? BaryaTokens.text : BaryaTokens.muted)
                                     .padding(.horizontal, 9).frame(minHeight: 44)
                                     .background(.thinMaterial.opacity(item == mode ? 1 : 0), in: Capsule())
                                     .contentShape(Capsule())
@@ -110,7 +111,7 @@ struct FutureWorkspace: View {
                     Section("Look back") { destinations([.replay, .history]) }
                     Section("Compare") { destinations([.multiverse, .decisions]) }
                 } label: {
-                    Label("Tools", systemImage: "square.grid.2x2").font(.subheadline).frame(minHeight: 44)
+                    Label("Tools", systemImage: "square.grid.2x2").font(.subheadline).foregroundStyle(BaryaTokens.text).frame(minHeight: 44)
                 }.accessibilityLabel("All tools")
             }
             .padding(.horizontal, 12)

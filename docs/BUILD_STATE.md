@@ -1,5 +1,26 @@
 # Barya build state
 
+## Project Clarity, phase 3 (2026-12-15)
+
+- **Recovery sessions.** Every Supabase email link signs in with method `otp`, so the sign-in method alone cannot tell a reset link from a magic, signup or invite link. A session presented as recovery must now also come from a link Supabase sent as a recovery: the user's `recovery_sent_at` (shared by recovery and magic links, never set by signup or invite links) is at most one second after the link sign-in, and both fall within ten minutes. Replayed links, signup and invite sessions and sessions older than the reset are refused.
+- **Landing page.** Seven full-screen chapters (Barya, Work, Today, Future, Decisions, Ignition, Begin) on native scrolling with CSS scroll snap: mandatory for fine pointers, proximity on touch, none below 600px of height, and chapters grow when their content needs it. Every chapter uses Barya's own components and a synthetic sample: the shift-to-paycheque demo, an iPhone Home drawn with the product's figures, the 91-day trajectory, a purchase slider that re-runs the 60-day forecast without touching a ledger, and the eleven Ignition instruments around the forecast. Motion is CSS: the hero enters once, later chapters rise on a scroll-driven view timeline where supported, and the light behind each chapter drifts. Reduce Motion keeps every chapter still and complete. Obsidian, forest, jade and ivory carry the page; citron marks only the calls to action and the active state. A chapter index (desktop) and the keyboard reach every chapter.
+- **Web workspace.** The top bar shows sync state as a dot when connected and up to date (the label stays for screen readers and appears for every other state), the currency picker loses its caption, Today's briefing drops its instrument label, and Cost in time on Work folds into a disclosure.
+- **iOS.** Grouped list headers use increased prominence so they draw in the primary text colour, and the Future mode switch draws unselected modes in `muted` instead of the tint.
+
+| Check | Result |
+| --- | --- |
+| Supabase email-link probe (local Auth) | Magic, recovery, signup and invite links all sign in with `otp`; only recovery and magic links set `recovery_sent_at`, and a new magic link replaces an outstanding recovery token |
+| Go unit tests, including the recovery-session table (recent recovery or magic link, same-second verification, signup, invite, password session, stale link, stale send, later request) | 74 passed |
+| Go account lifecycle against local Supabase Auth: magic-link session accepted as recovery; signup and invite sessions refused; recovery reset; replayed link refused; reused reset token refused; a session opened before the reset refused | Passed |
+| Playwright `auth.spec.ts` against local Supabase Auth and Mailpit | 3 passed |
+| `npm run check && npm test && npm run build` | Passed; 36 web unit tests |
+| `supabase/tests/local-postgres.sh` (migrations, RLS, Go race and integration) | Passed |
+| Web end-to-end (`scripts/with-local-wallet.sh npm run test:e2e`) | 32 passed, 5 skipped (Supabase Auth, run above, or the tour) |
+| Landing in Chromium and WebKit at 1440×900 and 390×844 | No console errors or horizontal overflow; axe clean; the purchase slider works from the keyboard; Reduce Motion removes the scroll-driven motion. At 1280×720, 1366×768, 1440×800, 1440×900, 1024×768 and 1920×1080 every chapter is exactly one screen; tablets and phones grow taller chapters where needed |
+| Web design tour with axe, 12 views | No violations |
+| Full iOS suite on an iPhone 18 Pro simulator | 80 unit tests passed; 27 UI tests, 15 passed and 12 skipped (Supabase, paired browser or hosted staging), 0 failed |
+| iOS design tour at the default and the largest accessibility text size | Both pass. Default size: 74 contrast, 81 partial Dynamic Type, 27 clipped. Largest size: 22 contrast, 4 clipped, 0 Dynamic Type. The clipped items at the largest size are captions whose spoken label is longer than the visible text, and the remaining contrast flags sit over gradients and translucent layers, in text colours that measure above 4.5:1 against the canvas |
+
 ## Project Clarity, phase 2 (2026-12-15)
 
 - **Password recovery with Supabase's default links.** Without custom SMTP, Supabase sends its own links: it verifies them itself and returns to the Site URL with the session in the address fragment. The home page now passes that fragment to `/auth/confirm`, which clears it from the address bar and sends the refresh token to `POST /v1/account/verify` (additive: `refreshToken` beside `tokenHash`, exactly one). The API exchanges the token at once, which rotates it. For a reset it accepts only a session an email link signed in within the last 10 minutes; Supabase records every link sign-in as `otp`, so this is the same proof of inbox control a recovery gives, and a password session is refused as an expired link. The reset then takes the existing path: a 15-minute reset cookie, the authenticator code when two-step verification is on, then sign-out everywhere. A used or expired link shows "This link has expired". Barya's branded `token_hash` links are unchanged. On iOS, default links finish in the browser; the reset revokes the app's session, which then asks for the new password. Password length (15 on staging) and two-step rules are unchanged.

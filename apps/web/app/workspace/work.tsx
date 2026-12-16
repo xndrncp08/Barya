@@ -515,7 +515,8 @@ function CostInTime({ events }: { events: ForecastEvent[] }) {
     }
   }
   return <section className="pane time-panel" aria-labelledby="time-heading">
-    <header className="pane-head"><h2 id="time-heading">Cost in time</h2>{rate && <InstrumentLabel>{money(rate.net * 60n / rate.minutes, "CAD")} take-home per hour</InstrumentLabel>}</header>
+    <details>
+    <summary className="pane-head"><h2 id="time-heading">Cost in time</h2>{rate && <InstrumentLabel>{money(rate.net * 60n / rate.minutes, "CAD")} take-home per hour</InstrumentLabel>}</summary>
     <div className="time-body">
       <div className="time-inputs">
         <Field label="Price (CAD)"><input className="time-price" inputMode="decimal" value={typed} onChange={(event) => setPrice(event.target.value.trim())} placeholder="120.00" /></Field>
@@ -524,5 +525,6 @@ function CostInTime({ events }: { events: ForecastEvent[] }) {
       {result}
       {rate && <p className="form-note">Take-home is estimated net pay after CPP, EI and income tax, across the paycheques in the forecast.</p>}
     </div>
+    </details>
   </section>;
 }

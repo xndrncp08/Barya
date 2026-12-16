@@ -997,6 +997,9 @@ final class WalletUITests: XCTestCase {
         visit("forecast")
         for mode in ["Goals", "Pulse", "Flight Plan", "Gravity", "Black Box", "Replay", "History", "Multiverse", "Decisions"] {
             app.buttons["All tools"].tap()
+            // At the largest text sizes the menu scrolls, so lower tools start below its edge.
+            let tool = app.buttons[mode].firstMatch
+            for _ in 0..<4 where !(tool.exists && tool.isHittable) { app.swipeUp() }
             app.buttons[mode].firstMatch.tap()
             visit(mode.lowercased())
         }

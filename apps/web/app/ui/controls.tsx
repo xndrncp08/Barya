@@ -69,7 +69,7 @@ export type SyncState = "connected" | "connecting" | "offline" | "interrupted" |
 
 /** Sync status as a dot and a word; pending changes pulse until they reach Barya. */
 export function StatusIndicator({ state, label, pending = 0 }: { state: SyncState; label: string; pending?: number }) {
-  return <span className={`status status-${state}${pending ? " status-pending" : ""}`}><span className="status-dot" aria-hidden="true" /><span className="status-label">{label}</span></span>;
+  return <span className={`status status-${state}${pending ? " status-pending" : ""}`}><span className="status-dot" aria-hidden="true" /><span className={state === "connected" && !pending ? "status-label visually-hidden" : "status-label"}>{label}</span></span>;
 }
 
 export function EmptyState({ icon: Icon, title, children, action }: { icon?: LucideIcon; title?: string; children?: ReactNode; action?: ReactNode }) {

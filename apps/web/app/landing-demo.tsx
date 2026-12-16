@@ -4,36 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { useInView, useReducedMotion } from "motion/react";
 import { Pause, Play } from "lucide-react";
 import { dateLabel, money } from "@/lib/money";
-import { addDays } from "@/lib/intelligence";
-import { ChartFrame, ChartLegend, type ChartMarker } from "./ui/chart";
+import { ChartFrame, ChartLegend } from "./ui/chart";
 import { Figure, InstrumentLabel, UnitTag } from "./ui/figure";
+import { addDays } from "@/lib/intelligence";
 import { CountingFigure } from "./ui/counting";
 
-// Synthetic sample: 30 posted days and 60 projected, with fortnightly pay and planned bills.
-const start = "2026-11-01";
-const today = 30;
-const length = 91;
-const dates = Array.from({ length }, (_, i) => addDays(start, i));
-const events: { index: number; label: string; amount: bigint; mark: ChartMarker["mark"] }[] = [];
-for (const at of [6, 20, 34, 48, 62, 76, 90]) events.push({ index: at, label: "Paycheque", amount: 114_680n, mark: "pay" });
-for (const at of [15, 45, 75]) events.push({ index: at, label: "Rent", amount: -124_000n, mark: "bill" });
-for (const at of [22, 52, 82]) events.push({ index: at, label: "Phone plan", amount: -4_700n, mark: "bill" });
-const balances: bigint[] = [];
-let running = 96_420n;
-for (let i = 0; i < length; i++) {
-  if (i > 0 && i <= today && i % 2 === 0) running -= BigInt((i * 37) % 25 + 12) * 100n;
-  for (const event of events) if (event.index === i) running += event.amount;
-  balances.push(running);
-}
-const sampleLow = balances.slice(today, 34).reduce((a, b) => a < b ? a : b);
-
-export function HeroInstrument() {
-  return <div className="hero-instrument">
-    <p className="instrument-label">Available before payday <UnitTag tone="estimated">Est</UnitTag></p>
-    <Figure value={sampleLow} currency="CAD" size="hero" />
-    <p className="instrument-sentence">before the paycheque on <strong>{dateLabel(dates[34], true)}</strong>, without going below zero.</p>
-  </div>;
-}
+import { balances, beforePayday as sampleLow, dates, events, today } from "./landing-sample";
 
 /** A wide trajectory drawn by the product's chart from synthetic data; drag or use the arrow keys. */
 export function HeroTrajectory() {
@@ -47,7 +23,7 @@ export function HeroTrajectory() {
       <UnitTag tone={past ? "confirmed" : "estimated"}>{past ? "Posted" : "Projected"}</UnitTag>
       <span className="readout-events">{happening.map((event) => `${event.label} ${event.amount > 0n ? "+" : ""}${money(event.amount, "CAD")}`).join(" · ") || "Synthetic sample data"}</span>
     </div>
-    <ChartFrame label="Sample cash trajectory" dates={dates} currency="CAD" index={index} onIndex={setIndex} today={today} height={300} compactHeight={200}
+    <ChartFrame label="Sample cash trajectory" dates={dates} currency="CAD" index={index} onIndex={setIndex} today={today} height={250} compactHeight={200}
       series={[
         { id: "posted", label: "Posted cash", values: balances.map((value, i) => i <= today ? value : undefined), line: "solid" },
         { id: "projected", label: "Projected cash", values: balances.map((value, i) => i >= today ? value : undefined), line: "dashed" },

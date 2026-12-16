@@ -194,7 +194,8 @@ extension EnvironmentValues {
 extension View {
     /// A workspace list: full-width grouped surfaces on the page canvas.
     func orbitalList() -> some View {
-        listStyle(.insetGrouped).scrollContentBackground(.hidden).background(OrbitalCanvas())
+        // Prominent headers draw in the primary text colour; the system's secondary grey is too light on the canvas.
+        listStyle(.insetGrouped).scrollContentBackground(.hidden).background(OrbitalCanvas()).headerProminence(.increased)
     }
 
     /// Rows of a workspace list section.

@@ -357,7 +357,7 @@ function Desk({ user, signOut, signInAgain, signedOutWith }: { user: User; signO
           <h1>{active.label}</h1>
           <time className="topbar-date inst" dateTime={day}>{new Intl.DateTimeFormat("en-CA", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`))}</time>
           <span className="topbar-spacer" />
-          {(page === "overview" || page === "future") && destination !== "inbox" && destination !== "flight-plan" && destination !== "black-box" && destination !== "pulse" && destination !== "replay" && <label className="currency-picker"><span className="inst" aria-hidden="true">Currency</span>
+          {(page === "overview" || page === "future") && destination !== "inbox" && destination !== "flight-plan" && destination !== "black-box" && destination !== "pulse" && destination !== "replay" && <label className="currency-picker">
             <select aria-label="Currency" value={currency} onChange={(event) => setCurrency(event.target.value as Currency)}>{currencies.map((unit) => <option key={unit}>{unit}</option>)}</select></label>}
           <StatusIndicator state={syncState} label={syncLabel} pending={pending} />
           <button className="search-trigger" onClick={openCommand} aria-keyshortcuts="Meta+K Control+K">

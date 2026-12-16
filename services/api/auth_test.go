@@ -116,21 +116,31 @@ func TestDemoAuthenticationIsolation(t *testing.T) {
 	}
 }
 
-func TestEmailLinkSignInReadsWhenALinkSignedTheSessionIn(t *testing.T) {
-	token := func(claims string) string {
-		return "h." + base64.RawURLEncoding.EncodeToString([]byte(claims)) + ".s"
+func TestRecoverySessionNeedsARecentRecoveryLink(t *testing.T) {
+	now := time.Now()
+	grant := func(method string, signedIn time.Time, sent *time.Time) tokenGrant {
+		claims := fmt.Sprintf(`{"amr":[{"method":%q,"timestamp":%d}]}`, method, signedIn.Unix())
+		return tokenGrant{AccessToken: "h." + base64.RawURLEncoding.EncodeToString([]byte(claims)) + ".s", User: upstreamUser{RecoverySentAt: sent}}
 	}
-	for _, link := range []string{
-		token(`{"amr":[{"method":"otp","timestamp":1700000000}]}`),
-		token(`{"amr":[{"method":"totp","timestamp":1700000100},{"method":"recovery","timestamp":1700000000}]}`),
+	at := func(d time.Duration) *time.Time { value := now.Add(d); return &value }
+	a := authenticator{}
+	for _, c := range []struct {
+		name  string
+		grant tokenGrant
+		want  bool
+	}{
+		{"recovery or magic link just verified", grant("otp", now, at(-5*time.Second)), true},
+		{"verified in the second it was sent", grant("otp", now.Truncate(time.Second), at(0)), true},
+		{"newer Supabase naming", grant("recovery", now, at(-time.Minute)), true},
+		{"signup or invitation link", grant("otp", now, nil), false},
+		{"password session after a recovery email", grant("password", now, at(-time.Minute)), false},
+		{"link signed in too long ago", grant("otp", now.Add(-11*time.Minute), at(-12*time.Minute)), false},
+		{"recovery email sent long before the sign-in", grant("otp", now, at(-20*time.Minute)), false},
+		{"recovery email requested after an older link sign-in", grant("otp", now.Add(-time.Minute), at(-10*time.Second)), false},
+		{"not a token", tokenGrant{AccessToken: "not-a-token", User: upstreamUser{RecoverySentAt: at(0)}}, false},
 	} {
-		if got := emailLinkSignIn(link); !got.Equal(time.Unix(1700000000, 0)) {
-			t.Fatalf("email link sign-in read as %v", got)
-		}
-	}
-	for _, other := range []string{token(`{"amr":[{"method":"password","timestamp":1700000000}]}`), token(`{}`), "not-a-token", token(`not json`)} {
-		if !emailLinkSignIn(other).IsZero() {
-			t.Fatalf("%q counted as an email link sign-in", other)
+		if got := a.recoverySession(c.grant); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
 	}
 }

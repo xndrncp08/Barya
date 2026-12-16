@@ -145,8 +145,8 @@ func TestAccountLifecycleAgainstSupabase(t *testing.T) {
 
 	// Supabase's default email links go to its own /verify, which signs the person in and returns to the site with
 	// the session, or the reason it failed, in the URL fragment. Barya completes them from the refresh token.
-	actionLink := func(kind string) string {
-		data, _ := json.Marshal(map[string]string{"type": kind, "email": email})
+	generate := func(body map[string]string) string {
+		data, _ := json.Marshal(body)
 		request, _ := http.NewRequest(http.MethodPost, base+"/auth/v1/admin/generate_link", strings.NewReader(string(data)))
 		request.Header.Set("apikey", secret)
 		request.Header.Set("Content-Type", "application/json")
@@ -195,12 +195,35 @@ func TestAccountLifecycleAgainstSupabase(t *testing.T) {
 		_ = json.NewDecoder(response.Body).Decode(&grant)
 		return response.StatusCode, grant.RefreshToken
 	}
+	actionLink := func(kind string) string { return generate(map[string]string{"type": kind, "email": email}) }
+	asRecovery := func(fragment url.Values) (int, map[string]any) {
+		return post("/v1/account/verify", "", map[string]string{"refreshToken": fragment.Get("refresh_token"), "type": "recovery"})
+	}
+	// Other email links sign in the same way. A magic link shares the recovery token, so it proves the same inbox;
+	// signup and invitation links do not count as a recovery.
+	if status, result := asRecovery(follow(actionLink("magiclink"))); status != http.StatusOK || result["recovery"] != true {
+		t.Fatalf("a magic link session as a recovery: %d %v", status, result)
+	}
+	stamp := time.Now().UnixNano()
+	for kind, body := range map[string]map[string]string{
+		"signup": {"type": "signup", "email": fmt.Sprintf("link-signup-%d@barya.test", stamp), "password": "Signup-orbit-2029"},
+		"invite": {"type": "invite", "email": fmt.Sprintf("link-invite-%d@barya.test", stamp)},
+	} {
+		fragment := follow(generate(body))
+		if fragment.Get("refresh_token") == "" {
+			t.Fatalf("%s link returned %v", kind, fragment)
+		}
+		if status, problem := asRecovery(fragment); status != http.StatusGone || problem["code"] != "link_expired" {
+			t.Fatalf("a %s link session passed as a recovery: %d %v", kind, status, problem)
+		}
+	}
+	_, before := passwordGrant(next)
 	defaultLink := actionLink("recovery")
 	fragment := follow(defaultLink)
 	if fragment.Get("type") != "recovery" || fragment.Get("refresh_token") == "" {
 		t.Fatalf("default recovery link returned %v", fragment)
 	}
-	status, adopted := post("/v1/account/verify", "", map[string]string{"refreshToken": fragment.Get("refresh_token"), "type": "recovery"})
+	status, adopted := asRecovery(fragment)
 	if status != http.StatusOK || adopted["recovery"] != true {
 		t.Fatalf("default recovery link: %d %v", status, adopted)
 	}
@@ -214,6 +237,17 @@ func TestAccountLifecycleAgainstSupabase(t *testing.T) {
 	// A used link comes back with an error, which the confirm page shows as expired.
 	if used := follow(defaultLink); used.Get("error_code") != "otp_expired" {
 		t.Fatalf("a used default link returned %v", used)
+	}
+	// The reset signs out everywhere: the link's session cannot be replayed, its reset token cannot set another
+	// password, and a session opened before the reset no longer refreshes.
+	if status, problem := asRecovery(fragment); status != http.StatusGone {
+		t.Fatalf("a replayed default link: %d %v", status, problem)
+	}
+	if status, result := post("/v1/account/password", adopted["accessToken"].(string), map[string]string{"password": "Replayed-orbit-2030"}); status == http.StatusOK {
+		t.Fatalf("a used reset token set another password: %v", result)
+	}
+	if status, _ := post("/v1/session", "", map[string]string{"refreshToken": before}); status != http.StatusUnauthorized {
+		t.Fatalf("a session from before the reset still refreshes: %d", status)
 	}
 	// An ordinary session cannot pose as a recovery link.
 	status, ordinary := passwordGrant(latest)

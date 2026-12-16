@@ -1,83 +1,141 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { ArrowRight } from "lucide-react";
-import { Figure, InstrumentLabel } from "./ui/figure";
+import { dateLabel } from "@/lib/money";
+import { Figure } from "./ui/figure";
 import { OrbitMark, OrbitTrace, Wordmark } from "./ui/orbit";
-import { HeroInstrument, HeroTrajectory, ShiftDemo } from "./landing-demo";
+import { HeroTrajectory, ShiftDemo } from "./landing-demo";
+import { ChapterIndex, DecisionDemo, HeroField, IgnitionMap } from "./landing-story";
+import { balances, beforePayday, dates, lowestAhead, nextBill, nextPay, payday, today } from "./landing-sample";
 import { AuthForward } from "./auth-forward";
+import "./landing.css";
 
-const sheet = [
-  { title: "Exact", lines: ["Money is counted in whole cents, never floating point.", "The ledger is append-only; a correction is a reversal you can see.", "Every forecast names the ledger version it was calculated from."] },
-  { title: "Private", lines: ["Pay statements are read on your device; only their text is sent.", "Balances, pay and forecasts come from deterministic rules.", "Financial data is not sent to outside AI services by default."] },
-  { title: "Everywhere", lines: ["A keyboard-first web workspace with a ⌘K command palette.", "Changes made offline queue on the device and sync later.", "A native iPhone app reads the same ledger and calculations."] },
+const chapters = [
+  { id: "top", label: "Barya" },
+  { id: "work", label: "Work" },
+  { id: "today", label: "Today" },
+  { id: "future", label: "Future" },
+  { id: "decisions", label: "Decisions" },
+  { id: "ignition", label: "Ignition" },
+  { id: "begin", label: "Begin" },
 ];
+
+/** The next 60 days of the sample forecast, drawn as the iPhone's Home draws it. */
+function Spark() {
+  const values = balances.slice(today, today + 61).map(Number);
+  const low = Math.min(...values), high = Math.max(...values);
+  const points = values.map((value, i) => `${(i / 60 * 300).toFixed(1)},${(84 - (value - low) / (high - low) * 76).toFixed(1)}`);
+  return <svg className="st-spark" viewBox="0 0 300 84" preserveAspectRatio="none" aria-hidden="true">
+    <path className="st-spark-area" d={`M0,84L${points.join("L")}L300,84Z`} />
+    <path className="st-spark-line" d={`M${points.join("L")}`} />
+  </svg>;
+}
+
+function Head({ id, number, title, children }: { id: string; number: string; title: string; children: React.ReactNode }) {
+  return <header className="st-head">
+    <p className="st-kicker st-rise" style={{ "--i": 0 } as React.CSSProperties}>{number}</p>
+    <h2 id={id} className="st-rise" style={{ "--i": 1 } as React.CSSProperties}>{title}</h2>
+    <p className="st-body st-rise" style={{ "--i": 2 } as React.CSSProperties}>{children}</p>
+  </header>;
+}
 
 export default async function Landing() {
   await connection();
-  return <main className="landing">
+  return <main className="story theme-dark">
     <AuthForward />
-    <div className="ambient" aria-hidden="true"><span className="glow-a" /><span className="glow-b" /><span className="glow-c" /></div>
-    <header className="landing-nav">
-      <Link href="/" className="landing-brand" aria-label="Barya home"><OrbitMark size={28} /><Wordmark height={18} /></Link>
-      <nav aria-label="Site"><a href="#demonstration" className="text-button">How it works</a><Link className="button button-outline" href="/workspace">Sign in</Link></nav>
+    <header className="st-nav">
+      <Link href="/" className="st-brand" aria-label="Barya home"><OrbitMark size={26} /><Wordmark height={16} /></Link>
+      <Link className="st-signin" href="/workspace">Sign in</Link>
     </header>
+    <ChapterIndex chapters={chapters} />
 
-    <section className="landing-hero" aria-labelledby="hero-heading">
-      <OrbitTrace className="hero-orbit landing-orbit" />
-      <div className="hero-top">
-        <div className="hero-copy">
-          <InstrumentLabel as="p">A personal financial operating system</InstrumentLabel>
-          <h1 id="hero-heading">Money meets time.</h1>
-          <p className="hero-lede">Barya connects the hours you work to the cash you will have. It projects your accounts forward, tells you what you can spend before payday, and explains every change.</p>
-          <div className="hero-actions">
-            <Link className="button button-primary button-large" href="/workspace">Open Barya <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" /></Link>
-            <a className="text-button" href="#demonstration">Watch a shift reach the forecast</a>
-          </div>
+    <section id="top" className="chapter st-hero" aria-labelledby="hero-heading">
+      <div className="st-backdrop" aria-hidden="true">
+        <span className="st-hero-anchor" />
+        <OrbitTrace className="st-orbit" />
+        <HeroField />
+      </div>
+      <h1 id="hero-heading"><span className="st-in" style={{ "--i": 0 } as React.CSSProperties}>Money </span><span className="st-in st-metal" style={{ "--i": 1 } as React.CSSProperties}>meets time.</span></h1>
+      <div className="st-hero-copy">
+        <p className="st-lede st-in" style={{ "--i": 2 } as React.CSSProperties}>Barya turns the hours you work into the cash you will have, and tells you what you can spend before payday.</p>
+        <div className="st-actions st-in" style={{ "--i": 3 } as React.CSSProperties}>
+          <Link className="st-cta" href="/workspace">Open Barya <ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" /></Link>
+          <a className="st-link" href="#work">See how it works</a>
         </div>
-        <HeroInstrument />
       </div>
-      <HeroTrajectory />
-    </section>
-
-    <section id="demonstration" className="demonstration" aria-labelledby="demo-heading">
-      <header className="section-head">
-        <h2 id="demo-heading">One shift, all the way to the forecast.</h2>
-        <p>Work is part of the plan. Remove a shift and the paycheque it belonged to is re-estimated, and the projection moves with it, in the same moment.</p>
-      </header>
-      <ShiftDemo />
-    </section>
-
-    <section className="explained" aria-labelledby="explained-heading">
-      <div className="explained-copy">
-        <h2 id="explained-heading">Every change, explained.</h2>
-        <p>When the forecast moves, Barya shows the earlier projection, each event whose amount changed, and the record that caused it.</p>
+      <div className="st-hero-card st-in" style={{ "--i": 4 } as React.CSSProperties}>
+        <p className="st-kicker">Available before payday</p>
+        <Figure value={beforePayday} currency="CAD" size="hero" />
+        <p className="st-card-note">Before the paycheque on {dateLabel(dates[payday], true)}, without going below zero.</p>
       </div>
-      <ol className="waterfall wide-waterfall" aria-label="Sample explanation">
-        <li className="wf-total"><span className="wf-label">Reviewed forecast<small className="mono">Mon Dec 1</small></span><span className="wf-track" aria-hidden="true"><span className="wf-bar" style={{ left: "0%", width: "92%" }} /></span><Figure value={241_850n} currency="CAD" /></li>
-        <li className="wf-down"><span className="wf-label">Paycheque, Fri Dec 11<small className="mono">Saturday shift removed</small></span><span className="wf-track" aria-hidden="true"><span className="wf-bar" style={{ left: "86%", width: "6%" }} /></span><Figure value={-16_125n} currency="CAD" signed tone="negative" /></li>
-        <li className="wf-up"><span className="wf-label">Phone plan<small className="mono">Bill lowered</small></span><span className="wf-track" aria-hidden="true"><span className="wf-bar" style={{ left: "86%", width: "1.4%" }} /></span><Figure value={1_200n} currency="CAD" signed tone="positive" /></li>
-        <li className="wf-total"><span className="wf-label">Current forecast<small className="mono">Today</small></span><span className="wf-track" aria-hidden="true"><span className="wf-bar" style={{ left: "0%", width: "87.4%" }} /></span><Figure value={226_925n} currency="CAD" /></li>
-      </ol>
+      <a className="st-next" href="#work"><span className="visually-hidden">Next: Work</span></a>
     </section>
 
-    <section className="spec-sheet" aria-labelledby="sheet-heading">
-      <h2 id="sheet-heading" className="inst">Built like an instrument</h2>
-      <div className="sheet-columns">{sheet.map((column) => <section key={column.title} aria-labelledby={`sheet-${column.title}`}>
-        <h3 id={`sheet-${column.title}`}>{column.title}</h3>
-        <ul>{column.lines.map((line) => <li key={line}>{line}</li>)}</ul>
-      </section>)}</div>
+    <section id="work" className="chapter st-work" aria-labelledby="work-heading">
+      <Head id="work-heading" number="01 · Work" title="See your time become income.">
+        Log a shift and Barya estimates the paycheque with the CRA payroll tables, then moves your forecast in the same moment.
+      </Head>
+      <div className="st-stage st-rise" style={{ "--i": 3 } as React.CSSProperties}><ShiftDemo /></div>
     </section>
 
-    <section className="closing" aria-labelledby="closing-heading">
-      <OrbitMark size={72} />
-      <h2 id="closing-heading">See your next payday before it arrives.</h2>
-      <Link className="button button-primary button-large" href="/workspace">Open Barya <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" /></Link>
-      <p className="inst">Accounts are created by the administrator.</p>
+    <section id="today" className="chapter st-today" aria-labelledby="today-heading">
+      <Head id="today-heading" number="02 · Today" title="Know what you can actually afford.">
+        One number answers it: what you can spend before payday without going below zero, with every bill due before the pay already counted.
+      </Head>
+      <div className="st-phone st-rise" style={{ "--i": 3 } as React.CSSProperties}>
+        <div className="st-phone-screen" role="group" aria-label="Today in Barya, sample">
+          <div className="st-phone-top"><OrbitMark size={22} /><p><strong>Today</strong><span>{dateLabel(dates[today])}</span></p></div>
+          <div className="st-phone-hero">
+            <p className="st-kicker">Available before payday</p>
+            <Figure value={beforePayday} currency="CAD" size="xl" />
+            <p>Payday {dateLabel(dates[payday], true)} · in {payday - today} days</p>
+          </div>
+          <ul className="st-phone-rows">
+            <li><span>Next paycheque</span><Figure value={nextPay.amount} currency="CAD" signed tone="positive" /><small>{dateLabel(dates[nextPay.index], true)}</small></li>
+            <li><span>{nextBill.label}</span><Figure value={-nextBill.amount} currency="CAD" /><small>{dateLabel(dates[nextBill.index], true)}</small></li>
+            <li><span>Lowest projected cash</span><Figure value={lowestAhead} currency="CAD" /><small>next 60 days</small></li>
+          </ul>
+          <div className="st-phone-chart"><p>Forecast</p><Spark /></div>
+        </div>
+      </div>
     </section>
 
-    <footer className="landing-foot">
-      <span className="landing-brand"><OrbitMark size={22} /><Wordmark height={14} /></span>
-      <span className="inst">Money meets time.</span>
-    </footer>
+    <section id="future" className="chapter st-future" aria-labelledby="future-heading">
+      <Head id="future-heading" number="03 · Future" title="See where your money is going.">
+        Ninety days of posted and projected cash, every paycheque and bill on the line. Drag through time, or use the arrow keys.
+      </Head>
+      <div className="st-panel st-rise" style={{ "--i": 3 } as React.CSSProperties}><HeroTrajectory /></div>
+    </section>
+
+    <section id="decisions" className="chapter st-decisions" aria-labelledby="decisions-heading">
+      <Head id="decisions-heading" number="04 · Decisions" title="Explore possibilities before committing.">
+        Try a purchase against your forecast. Barya shows what it would leave you, and nothing touches your ledger until you decide.
+      </Head>
+      <div className="st-rise" style={{ "--i": 3 } as React.CSSProperties}><DecisionDemo /></div>
+    </section>
+
+    <section id="ignition" className="chapter st-ignition-chapter" aria-labelledby="ignition-heading">
+      <Head id="ignition-heading" number="05 · Ignition" title="Intelligence, all connected.">
+        Eleven instruments read one ledger, so a single change reaches every forecast, alert and goal. Every result comes from rules you can inspect.
+      </Head>
+      <div className="st-rise" style={{ "--i": 3 } as React.CSSProperties}><IgnitionMap /></div>
+    </section>
+
+    <section id="begin" className="chapter st-closing" aria-labelledby="closing-heading">
+      <div className="st-closing-main">
+        <OrbitMark size={88} className="st-rise" />
+        <h2 id="closing-heading" className="st-rise" style={{ "--i": 1 } as React.CSSProperties}>See your next payday before it arrives.</h2>
+        <Link className="st-cta st-cta-dark st-rise" style={{ "--i": 2 } as React.CSSProperties} href="/workspace">Open Barya <ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" /></Link>
+      </div>
+      <ul className="st-principles">
+        <li><strong>Exact.</strong> Whole cents and an append-only ledger.</li>
+        <li><strong>Private.</strong> Deterministic rules; no outside AI by default.</li>
+        <li><strong>Everywhere.</strong> Web and iPhone, even offline.</li>
+      </ul>
+      <footer className="st-foot">
+        <span className="st-brand"><OrbitMark size={20} /><Wordmark height={13} /></span>
+        <span>Accounts are created by the administrator.</span>
+      </footer>
+    </section>
   </main>;
 }

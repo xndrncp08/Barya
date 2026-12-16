@@ -127,23 +127,35 @@ func (a authenticator) strengthen(ctx context.Context, identity *user, token str
 	return nil
 }
 
-func (a authenticator) recent(identity user) bool {
-	window := a.recentWindow
-	if window == 0 {
-		window = defaultRecentWindow
+func (a authenticator) window() time.Duration {
+	if a.recentWindow == 0 {
+		return defaultRecentWindow
 	}
-	return !identity.lastAuth.IsZero() && time.Since(identity.lastAuth) <= window
+	return a.recentWindow
+}
+
+func (a authenticator) recent(identity user) bool {
+	return !identity.lastAuth.IsZero() && time.Since(identity.lastAuth) <= a.window()
 }
 
 func (a authenticator) recentUntil(identity user) int64 {
 	if identity.lastAuth.IsZero() {
 		return 0
 	}
-	window := a.recentWindow
-	if window == 0 {
-		window = defaultRecentWindow
+	return identity.lastAuth.Add(a.window()).Unix()
+}
+
+// recoverySession reports whether a session came from a recovery link: Supabase sent the account a recovery link,
+// then an email link signed the session in, both within the recent window. Supabase records every email link as
+// "otp" and sends magic links with the recovery token, so a magic link counts too; both prove the same inbox.
+// Signup and invitation links, password sessions and older links do not.
+func (a authenticator) recoverySession(grant tokenGrant) bool {
+	signedIn, sent := emailLinkSignIn(grant.AccessToken), grant.User.RecoverySentAt
+	if signedIn.IsZero() || sent == nil {
+		return false
 	}
-	return identity.lastAuth.Add(window).Unix()
+	// The sign-in time has whole seconds, so a link verified within the second it was sent reads as earlier.
+	return time.Since(signedIn) <= a.window() && !sent.After(signedIn.Add(time.Second)) && signedIn.Sub(*sent) <= a.window()
 }
 
 // verifyCode challenges a factor and verifies a six-digit code, returning the assurance level 2 session.

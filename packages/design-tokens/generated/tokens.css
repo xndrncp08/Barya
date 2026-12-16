@@ -31,7 +31,7 @@
   --barya-chart-expense: #B3261E;
   --barya-chart-projection: #525A62;
 }
-:root[data-theme="dark"] {
+:root[data-theme="dark"], .theme-dark {
   --barya-canvas: #08090A;
   --barya-surface: #101214;
   --barya-surface-raised: #181B1E;

@@ -89,7 +89,7 @@ def main():
     css = "\n".join([
         "/* Generated from tokens.json */",
         css_block(":root", base | light),
-        css_block(':root[data-theme="dark"]', dark),
+        css_block(':root[data-theme="dark"], .theme-dark', dark),
         "@media (prefers-color-scheme: dark) {",
         css_block(':root:not([data-theme="light"])', dark, indentation=2),
         "}",

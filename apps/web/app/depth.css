@@ -11,7 +11,7 @@
 @property --amb-3 { syntax: "<color>"; inherits: true; initial-value: #f2c14e; }
 @property --spin { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 
-:root {
+:root, .theme-dark {
   /* Springs as easing curves: a gentle settle and a lively one with a little overshoot. */
   --spring: linear(0, .009, .035 2.1%, .141 4.4%, .723 15.5%, .938 20.6%, 1.017 24.5%, 1.051 28.5%, 1.055 31.6%, 1.045 36.4%, 1.012 47.2%, .998 55.1%, 1.001 72.3%, 1);
   --settle: linear(0, .006, .025 2.8%, .101 6.1%, .539 18.9%, .721 25.3%, .849 31.5%, .937 38.1%, .968 41.8%, .991 45.7%, 1.006 50.1%, 1.015 55%, 1.017 63.9%, 1.001 85.9%, 1);
@@ -28,7 +28,7 @@
   /* A faint echo of the Orbit mark's ellipse, used as a field line behind each workspace. */
   --orbit-lines: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 800' fill='none'%3E%3Cg stroke='%23808a84' stroke-width='1'%3E%3Cellipse cx='900' cy='120' rx='760' ry='300' transform='rotate(-14 900 120)' opacity='.5'/%3E%3Cellipse cx='900' cy='120' rx='980' ry='420' transform='rotate(-14 900 120)' opacity='.32'/%3E%3Cellipse cx='900' cy='120' rx='1220' ry='560' transform='rotate(-14 900 120)' opacity='.18'/%3E%3C/g%3E%3C/svg%3E");
 }
-:root[data-theme="dark"] {
+:root[data-theme="dark"], .theme-dark {
   --amb-strength: .72;
   --grain-strength: .5;
   --lit: rgb(255 255 255 / .07);
@@ -68,24 +68,6 @@
   100% { transform: translate3d(3vmax, -2vmax, 0) scale(.96); }
 }
 .stage { position: relative; z-index: 1; }
-.landing { isolation: isolate; --amb-1: #c7ef59; --amb-2: #1e7a52; --amb-3: #8fb8ff; }
-.landing > .ambient { z-index: -1; }
-/* The landing hero: translucent so the ambient light reaches it, an orbit behind the instrument, a lit horizon below. */
-.landing-hero { position: relative; isolation: isolate; overflow: hidden; background: radial-gradient(ellipse at 85% 0%, var(--hero-field), transparent 76%); }
-.landing-hero::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(150% 62% at 72% 122%, transparent 59.3%, color-mix(in srgb, var(--barya-citron) 60%, transparent) 59.8%, color-mix(in srgb, var(--barya-citron) 14%, transparent) 61%, transparent 66%),
-    radial-gradient(150% 62% at 72% 122%, color-mix(in srgb, var(--barya-citron) 12%, transparent), transparent 60%);
-}
-.landing-orbit { inset: 4% -6% auto auto; width: min(860px, 62%); }
-.landing-orbit ellipse { stroke: color-mix(in srgb, var(--barya-text) 30%, transparent); }
-.landing-orbit ellipse + ellipse { stroke: color-mix(in srgb, var(--barya-text) 12%, transparent); }
-.landing-orbit .satellite { fill: var(--barya-focus); filter: drop-shadow(0 0 6px var(--barya-citron)) drop-shadow(0 0 14px var(--glow-citron)); }
 .launch { position: relative; overflow: hidden; }
 
 /* ---------------------------------------------------------------- Floating chrome (glass) */

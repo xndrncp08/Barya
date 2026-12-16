@@ -130,7 +130,7 @@ function Overview({ wallet, currency, forecast, forecastNote, forecastPending, i
 
       <div className="today-log">
         <section className="pane briefing" aria-labelledby="briefing-heading">
-          <header className="pane-head"><h2 id="briefing-heading">Mission briefing</h2><InstrumentLabel>Sentinel</InstrumentLabel></header>
+          <header className="pane-head"><h2 id="briefing-heading">Mission briefing</h2></header>
           <section className="brief-block" aria-labelledby="unusual-heading">
             <header><h3 id="unusual-heading">Unusual</h3><InstrumentLabel>{findings.length ? `${findings.length} open` : ""}</InstrumentLabel></header>
             {findings.length ? <ul className="brief-rows findings">{findings.map((finding) => <li key={finding.fingerprint} className={`severity-${finding.severity}`}>

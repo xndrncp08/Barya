@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/mail"
 	"strings"
-	"time"
 	"unicode/utf8"
 )
 
@@ -217,10 +216,10 @@ func (a authenticator) verify(ctx context.Context, input verifyRequest, clientIP
 	if input.RefreshToken != "" {
 		// Supabase's default links verify on its own server and return a signed-in session in the URL fragment.
 		// Exchanging the refresh token at once rotates it, so the copy left in the address bar stops working after
-		// Supabase's short reuse window. A reset needs a session that an email link signed in within the recent
-		// window, the same proof of inbox control a recovery link gives, so a password session cannot pose as one.
+		// Supabase's short reuse window. The type in the fragment comes from the browser, so a reset also needs the
+		// session itself to come from a recent recovery link.
 		err = a.call(ctx, http.MethodPost, "/token?grant_type=refresh_token", "", clientIP, map[string]string{"refresh_token": input.RefreshToken}, &result)
-		if err == nil && input.Type == "recovery" && time.Since(emailLinkSignIn(result.AccessToken)) > defaultRecentWindow {
+		if err == nil && input.Type == "recovery" && !a.recoverySession(result) {
 			err = errUnauthorized
 		}
 	} else {

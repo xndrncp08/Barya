@@ -38,6 +38,8 @@ type upstreamUser struct {
 	Email       string           `json:"email"`
 	IsAnonymous bool             `json:"is_anonymous"`
 	Factors     []upstreamFactor `json:"factors"`
+	// RecoverySentAt is when Supabase last sent a recovery or magic link, which share one token.
+	RecoverySentAt *time.Time `json:"recovery_sent_at"`
 }
 
 func (u upstreamUser) identity() (user, error) {
