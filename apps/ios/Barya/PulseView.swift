@@ -212,12 +212,14 @@ struct PulseView: View {
                 Button("Last change · v\(last.version)") { cursor = last.version }
             }
             Text(point.note).font(.headline)
-            DisclosureGroup("How it’s measured") {
+            DisclosureGroup {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(metric.formula).font(.subheadline)
                     Text(metric.threshold).font(.footnote).foregroundStyle(BaryaTokens.muted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+            } label: {
+                Text("How it’s measured").foregroundStyle(BaryaTokens.text)
             }
             if point.version > 0 {
                 Button("Explain v\(point.version) in Black Box") { revision = point.version; mode = .blackBox }

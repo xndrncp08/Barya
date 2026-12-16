@@ -13,7 +13,7 @@ The iOS app shows less by default and keeps everything one tap away. No API, web
 | Check | Result |
 | --- | --- |
 | Full iOS suite on an iPhone 18 Pro simulator with the design tour | 80 unit tests passed; two UI tests that expected the old layout (Cost in time on Home, Pulse's formula always shown) were updated to open the new disclosures and pass; the Lock Screen privacy test passes with the collapsed preview |
-| Accessibility audit over the tour | 219 issues before and after; none new from these changes |
+| Accessibility audit over the tour | 218 issues before, 198 after. Most remaining differences are moved or renamed text on the same backgrounds; the two new disclosure labels that inherited a low-contrast tint now use the text colour. Muted captions over the ambient canvas still fail contrast in places, as before |
 
 ## Face ID and app privacy (2026-12-14)
 

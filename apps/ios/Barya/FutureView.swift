@@ -151,10 +151,12 @@ struct FutureView: View {
                 Label("Cash first falls below zero on \(displayDay(shortfall))", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(BaryaTokens.negative)
             }
-            DisclosureGroup("Calculation") {
+            DisclosureGroup {
                 LabeledContent("Includes", value: "Cash, chequing and savings in \(code)")
                 LabeledContent("Ledger version", value: String(forecast.walletVersion))
                 LabeledContent("Rule", value: forecast.calculationVersion)
+            } label: {
+                Text("Calculation").foregroundStyle(BaryaTokens.text)
             }
         } header: {
             Text("Projected cash balance")
