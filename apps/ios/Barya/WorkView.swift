@@ -132,11 +132,13 @@ struct WorkView: View {
                         Text(rateSummary(job)).font(.caption.monospacedDigit()).foregroundStyle(BaryaTokens.enamelInstrument)
                     }
                     Spacer()
-                    Button("Edit employment", systemImage: "pencil") { sheet = .editEmployment }
-                        .buttonStyle(.borderless)
-                        .labelStyle(.iconOnly)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .background(BaryaTokens.surfaceRaised, in: Circle())
+                    // The frame and shape sit inside the label: a borderless button hit-tests its label, not frames around it.
+                    Button { sheet = .editEmployment } label: {
+                        Label("Edit employment", systemImage: "pencil").labelStyle(.iconOnly)
+                            .frame(width: 44, height: 44).contentShape(Circle())
+                    }
+                    .buttonStyle(.borderless)
+                    .background(BaryaTokens.surfaceRaised, in: Circle())
                 }
                 if let check {
                     PayPeriodTrack(paycheck: check, shifts: store.local.effectiveShifts.filter { $0.employmentId == job.id },
