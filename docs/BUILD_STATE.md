@@ -1,5 +1,30 @@
 # Barya build state
 
+## Precision audit (2026-12-19)
+
+An audit of `3ba482e`, with staging serving `2d82845`. One defect was fixed (`b1cbf6c`); CI `Verify` passed on it.
+
+- **Tap targets.** The Work "Edit employment" button kept its 44-point frame outside a borderless button, which hit-tests only its label, so only the pencil glyph responded. The frame and a circular content shape now sit inside the label. The iOS audit's small-hit-area findings went from 1 to 0, and `testWorkShiftsEstimatePaychequesAndFutureBills` passes.
+- **Audit variance.**
+  - Two design tours of the same build on fresh installs (iPhone 18 Pro, light, default text size) reported 72 and 76 contrast findings, and 20 and 34 clipped.
+  - On Today alone, one run flagged none and the other flagged 14, nearly every label at once. The audit sometimes runs while the entrance transition is still settling.
+  - A tour on an install that earlier UI tests had used reached 97 and 52.
+  - Compare audits only between fresh installs, and expect differences of about 15 in clipped text. No regression was found.
+- **Hosted staging (`2d82845`):**
+  - `scripts/check-staging.sh`: 13 of 13 checks pass.
+  - `scripts/smoke-staging.mjs` with two disposable accounts: all checks pass. ES256 sign-in, two-way sync between the web proxy and the direct API, tenant isolation (404), two-step enforcement on both paths, and sign-out plus sign-out everywhere.
+  - A reset request returned 202 and stored one live single-use grant that expires after an hour. Supabase sent no email, because there is no custom SMTP.
+- **Web idle** (local production build, Chromium at 1440 × 900):
+  - Landing: 651 ms of main-thread work in 30 s, with no requests.
+  - Sign-in: 57 ms.
+  - Today and Future, once the bounded entrance motion has finished: 17–18 ms per 30 s, heap about 8 MB.
+  - The wallet feed is polled every 4 s by design: 8 requests per 30 s, with no re-render when nothing changed.
+- **iOS idle** (simulator, optimized build): sign-in 8.7% CPU and 56 MB; Today at rest 7.8% CPU and 53 MB.
+- **Not verified or not done:**
+  - Install on the owner's iPhone 15 Pro Max: the build is signed, but the phone was locked.
+  - Physical Face ID, and hosted reset emails.
+  - Deleting the two disposable staging accounts: the SQL tool's confirmation expired three times. The guarded statement is in the owner's local `.barya-local/staging/delete-smoke-20261217.sql`.
+
 ## Project Precision (2026-12-16)
 
 - **Recovery authorization.** A reset Barya requests (`POST /v1/account/recover`) issues a 32-byte single-use grant and passes it to Supabase in `redirect_to`, so the default reset link returns to `/auth/confirm?grant=…`. The API keeps only SHA-256 digests of the grant and the normalised address in `barya_ops.recovery_grants` (one hour), and accepts a default-link session as a reset only by spending a grant for the session's own address; spending one spends every grant for that address. This replaces the `recovery_sent_at` timestamp match. Branded `token_hash` links are unchanged, since Supabase spends those itself. `BARYA_WEB_URL` names the web origin; without it no grant is issued and default reset links are refused.
