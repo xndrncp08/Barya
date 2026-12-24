@@ -75,6 +75,17 @@ struct SecureWallet {
         }
     }
 
+    /// Removes a scope's encrypted wallet and then its key, so nothing of that account stays on this device. The file
+    /// goes first: a key without its file is harmless, but a file without its key could never be opened again.
+    static func erase(directory: URL, scope: String, keychain: DeviceKeychain) throws {
+        let digest = digest(scope)
+        for suffix in ["", "-journal", "-wal", "-shm"] {
+            let file = directory.appending(path: digest + ".sqlite3" + suffix)
+            if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
+        }
+        try keychain.remove("wallet-" + digest)
+    }
+
     static func digest(_ value: String) -> String {
         SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined()
     }

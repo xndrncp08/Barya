@@ -34,6 +34,8 @@ type storage interface {
 	flightPlan(context.Context, string, string) (flightPlan, error)
 	inbox(context.Context, string, string) (inboxResult, error)
 	autopilot(context.Context, string, string, bool, string) (autopilotResult, error)
+	export(context.Context, string) (int64, map[string]json.RawMessage, error)
+	erase(context.Context, string) error
 	ready(context.Context) error
 }
 
@@ -65,6 +67,8 @@ func (s server) handler() http.Handler {
 	mux.HandleFunc("POST /v1/account/mfa/enroll", s.authorized(s.enrollFactor))
 	mux.HandleFunc("POST /v1/account/mfa/remove", s.authorized(s.removeFactor))
 	mux.HandleFunc("POST /v1/account/sessions/revoke", s.stepUp(s.revokeSessions))
+	mux.HandleFunc("GET /v1/account/export", s.authorized(s.exportAccount))
+	mux.HandleFunc("POST /v1/account/delete", s.authorized(s.deleteAccount))
 	mux.HandleFunc("GET /v1/me", s.stepUp(func(w http.ResponseWriter, _ *http.Request, identity user) {
 		writeJSON(w, http.StatusOK, identity)
 	}))

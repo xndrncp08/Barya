@@ -159,6 +159,28 @@ struct WalletTests {
         #expect(bytes.range(of: Data(points[2].note.utf8)) == nil)
     }
 
+    @Test func erasingAWalletRemovesOnlyItsFileAndKey() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let keychain = DeviceKeychain(service: "com.barya.ios.test.\(UUID())")
+        let scopes = ["https://api.barya.test|leaving", "https://api.barya.test|staying"]
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+            for scope in scopes { try? keychain.remove("wallet-" + SecureWallet.digest(scope)) }
+        }
+        var local = LocalWallet(wallet: Wallet(version: 1, accounts: [], entries: []))
+        let enqueued = local.enqueue(Mutation(kind: .expense, description: "synthetic-erase"))
+        #expect(enqueued)
+        for scope in scopes { try SecureWallet(directory: directory, scope: scope, keychain: keychain).save(local) }
+        try SecureWallet.erase(directory: directory, scope: scopes[0], keychain: keychain)
+        #expect(!FileManager.default.fileExists(atPath: directory.appending(path: SecureWallet.digest(scopes[0]) + ".sqlite3").path))
+        #expect(try keychain.read("wallet-" + SecureWallet.digest(scopes[0])) == nil)
+        #expect(try SecureWallet(directory: directory, scope: scopes[0], keychain: keychain).load() == LocalWallet())
+        #expect(try SecureWallet(directory: directory, scope: scopes[1], keychain: keychain).load() == local)
+        // Erasing again, with nothing left of the first scope's wallet, still succeeds.
+        try SecureWallet.erase(directory: directory, scope: scopes[0], keychain: keychain)
+        try SecureWallet.erase(directory: directory, scope: scopes[0], keychain: keychain)
+    }
+
     @Test func walletFeedMergesBalancesAndLateEntriesAcrossPages() throws {
         let chequing = UUID()
         let credit = UUID()

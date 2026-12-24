@@ -1,5 +1,25 @@
 # Barya build state
 
+## Data export and account deletion (2026-12-23)
+
+Accounts can now take their data with them and delete themselves, on web and iOS, as App Store guideline 5.1.1(v) requires of an app with sign-up. Additive API (`GET /v1/account/export`, `POST /v1/account/delete`) and one new migration (`20261223000000_account_erasure.sql`); [ARCHITECTURE.md](ARCHITECTURE.md#export-and-deletion) has the design.
+
+- **Export.** Security > Your data downloads a JSON file (web) or saves one through the Files exporter (iOS): every stored row of the account read at one wallet version, one array per table, history included, amounts in minor units. A database test fails when a table is missing from the export.
+- **Deletion.** Security > Delete account asks for the password, and the authenticator code when one is set, then the API ends every session, erases the wallet through `barya.erase_wallet()` and deletes the Supabase Auth user with the secret key. If that last step fails the API says `deletion_incomplete`; signing in again and repeating finishes it. Web removes the workspace's IndexedDB record; iOS signs out and removes the encrypted SQLite file and then its key, so queued changes go too.
+- **Append-only still holds for the runtime role.** It has no DELETE privilege. Erasure is a security-definer function scoped by `barya.user_id`, the setting row-level security uses, and every table carries an owner `erasure_scope` policy because forced RLS binds the owner too. The catalog test checks both.
+- **Deploy order:** apply the migration, then the API (its readiness check now requires `barya.erase_wallet()`), then web, then the iOS build. Hosted deletion needs `SUPABASE_SECRET_KEY` on the API, which staging already has; without it deletion answers `deletion_unavailable`.
+- `scripts/smoke-staging.mjs --delete-accounts` ends a smoke run by deleting both disposable accounts, one directly with its code and one through the web proxy.
+
+| Check | Result |
+| --- | --- |
+| Go deletion order with stubbed Auth: no secret key, missing or wrong confirmation and a stale sign-in touch nothing; sessions end, then the erase, then the Auth user; an already deleted user completes; an Auth failure reports `deletion_incomplete`; a failed erase never deletes the user | Passed |
+| Go and Postgres (`TestExportAndEraseWithPostgres`): two filled wallets, export of every table in schema order with history and no owner or digest columns, an unscoped erase refused (42501), erasure leaves no row of the owner in any table, the other wallet byte-identical, a repeat erase and a fresh wallet afterwards | Passed |
+| `supabase/tests/catalog_policies.sql`: owner erasure policy on every table, execute grants and security definer | Passed |
+| Hosted rehearsal (`scripts/rehearse-staging.sh`, migrations applied as `postgres` on local Supabase, session check on): an account with two-step verification refuses deletion from a session without the code, deletes from one with it, both sessions answer 401, the password no longer signs in, no rows remain | Passed, with the hosted-mode and two-step tests |
+| Playwright `auth.spec.ts` against local Supabase and Mailpit: the new test (download, wrong password, deletion, refused sign-in) on a fresh build | Passed; the three existing auth tests passed in the same session |
+| iOS UI `testAccountExportAndDeletion` against local Supabase: sign-in with the code, the Files exporter opens, deletion with password and code, refused sign-in | Passed |
+| iOS unit tests, including erasing one offline wallet leaves another intact | 81 passed |
+
 ## Precision audit (2026-12-19)
 
 An audit of `3ba482e`, with staging serving `2d82845`. One defect was fixed (`b1cbf6c`); CI `Verify` passed on it.

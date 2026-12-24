@@ -152,17 +152,33 @@ Plan records travel in the same feed. A page reports `planChanges`: the number o
 
 Foreground delivery still uses polling. Supabase Realtime wakeups, paginated historical browsing, and partial mutation acknowledgements remain open. The initial snapshot and successful mutation replies currently contain complete wallet history. Deploy the additive Go endpoint before updating clients.
 
+## Export and deletion
+
+`GET /v1/account/export` returns every stored row of the account in one read-only repeatable-read transaction: one array per table, history included (closed plan rows keep `valid_to`), amounts in integer minor units. Request digests and the owner column are left out. A database test fails when a table in the `barya` schema is missing from the export list.
+
+`POST /v1/account/delete` needs `{"confirm":"delete"}`, a sign-in within the recent window (the clients confirm the password, and the authenticator code when one is set, just before) and assurance level 2 when the account has an authenticator. In order it:
+
+1. ends every session (`/logout?scope=global`), so no other device can write during the erase;
+2. calls `barya.erase_wallet()`, which deletes every row of the owner the transaction is scoped to, plan and settings tables first, then the journal, accounts, mutations and wallet state, after locking the wallet row;
+3. deletes the Supabase Auth user with the secret key, which also removes its sessions and authenticators.
+
+If the last step fails the wallet is already erased and every session has ended; the API answers `deletion_incomplete`, and signing in again and repeating the request completes it (an already deleted user counts as deleted).
+
+The runtime role still cannot delete anything. `barya.erase_wallet()` is a security-definer function owned by the migration owner, reachable only by the runtime role, and it reads the owner from `barya.user_id`, the same setting row-level security uses, so it cannot reach another account. Because forced row-level security also applies to the owner, each table has an `erasure_scope` policy giving the owner that tenant scope; the catalog test requires it on every table. Erasure is the single exception to append-only history and leaves nothing to replay: an account is gone, not reversed.
+
+Web clients delete the workspace's IndexedDB record and iOS removes the encrypted SQLite file and then its key, discarding queued changes. Recovery grants for the address expire within the hour; rate-limit buckets hold only digests.
+
 ## Threat model
 
 - **Compromised or stale clients.** The API verifies Supabase access tokens locally against the project's JWKS (ES256 or RS256 only). It checks issuer, audience, role, expiry and non-anonymous users, and refreshes keys at most every 30 seconds for an unknown key ID. With production session checking enabled, requests require an asymmetric signing key and an active, user-bound session row. The legacy Auth user lookup is available only when session checking is disabled. Go attaches that verified UUID in a transaction-local PostgreSQL scope. Forced RLS, a dedicated runtime role, composite ownership constraints, idempotency and version checks defend data access and writes. Network timeouts, body caps, strict JSON decoding, and a bounded input domain limit exposure. There is no paid or external AI path.
 - **Authentication abuse and shared limits.**
   - Sign-in and refresh pass through the API so web refresh tokens stay in HttpOnly cookies.
-  - Supabase limits token grants per client IP. With `SUPABASE_SECRET_KEY` set, the API sends each grant with the end user's address in `Sb-Forwarded-For`, as Supabase's server-side guidance requires. That key is used for nothing else.
+  - Supabase limits token grants per client IP. With `SUPABASE_SECRET_KEY` set, the API sends each grant with the end user's address in `Sb-Forwarded-For`, as Supabase's server-side guidance requires. The only other use of that key is deleting the signed-in person's own Auth user (see Export and deletion).
   - The address comes from a header the web proxy signs with `BARYA_PROXY_SECRET` (HMAC, valid for 60 seconds), or from `BARYA_TRUSTED_PROXY_HOPS` entries of `X-Forwarded-For` appended by a trusted load balancer, or else from the TCP peer. A client's own `X-Forwarded-For` is never trusted.
   - PostgreSQL token buckets admit 10 sign-ins per address, 5 per email/address pair, 30 per email and 30 refreshes per address per five minutes across instances. Token grants pause when PostgreSQL is unavailable.
 - **Web session abuse.** The Next.js API uses HttpOnly cookies, secure cookies on HTTPS, same-origin write checks and an owner guard. Financial API responses are marked no-store, and the page uses a nonce-based script CSP. Browser ledger data and pending drafts live in that user's browser profile in IndexedDB. Browser profile access, malicious same-origin code, quota eviction, and clearing site data can compromise that cache or remove pending drafts. Sign-out hides the workspace and attempts to revoke the current server session; it warns when revocation cannot be confirmed. A completed proxy response clears session cookies even if the provider is unavailable. Offline sign-out preserves drafts but leaves HttpOnly cookies in place and server revocation unconfirmed. It does not erase browser database records or revoke other devices.
 - **Native device access.** iOS stores sessions in device-only Keychain items. An AES-GCM encrypted, backup-excluded SQLite cache holds snapshots and queued changes. With Face ID on, the session moves to a keychain item bound to the current biometric enrollment (`biometryCurrentSet`, passcode required, this device only); Barya reads it only with a context that passed LocalAuthentication, and a changed enrollment requires the password and authenticator code again. The cache key stays device-bound, so a changed enrollment cannot destroy queued changes. A window above every sheet hides the wallet in the app switcher and holds the lock screen. Physical-device security, revocation, and background behavior need further verification.
-- **Operational access.** Keep the runtime role separate from the migration role. Use TLS for hosted Go, Supabase and Postgres connections. Keep demo authentication restricted to local synthetic environments. The API uses Supabase's publishable API key, with no service-role key in either client. MFA, rotation and revocation workflows, shared-device browser protection, storage policies, exports, account deletion, and an external audit remain open.
+- **Operational access.** Keep the runtime role separate from the migration role. Use TLS for hosted Go, Supabase and Postgres connections. Keep demo authentication restricted to local synthetic environments. The API uses Supabase's publishable API key, with no service-role key in either client. Rotation and revocation workflows, shared-device browser protection, storage policies and an external audit remain open.
 
 ## Hosting preparation
 

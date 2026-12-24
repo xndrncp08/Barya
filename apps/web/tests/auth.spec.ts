@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { axe, capture } from "./support";
 
@@ -275,4 +276,41 @@ test("two-step verification guards sign-in and its own removal", async ({ page }
   await dialog.getByRole("button", { name: "Confirm: sign out everywhere" }).click();
   await expect(page.getByText("Signed out on every device.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Sign in to Barya" })).toBeVisible();
+});
+
+test("Security downloads every record and deletes the account", async ({ page }) => {
+  const email = `delete-${Date.now()}@barya.test`;
+  const password = "orbit lantern river 2026";
+  await page.goto("/workspace");
+  await page.getByRole("button", { name: "Create an account" }).click();
+  await page.getByRole("textbox", { name: "Email" }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel("Confirm password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Create account" }).click();
+  const confirm = await latestLink(email, "signup");
+  await page.goto(confirm.path);
+  await page.getByRole("button", { name: "Confirm email address" }).click();
+  await page.waitForURL("**/workspace");
+
+  await openSecurity(page);
+  const dialog = page.getByRole("dialog", { name: "Security" });
+  const download = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Download your data" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^barya-export-\d{4}-\d{2}-\d{2}\.json$/);
+  const exported = JSON.parse(await readFile(await file.path(), "utf8"));
+  expect(exported).toMatchObject({ format: "barya-export-1", user: { email }, version: 0, tables: { accounts: [], journal: [] } });
+  await expect(dialog.getByText("Your data is downloaded.")).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Delete account", exact: true }).click();
+  expect(await axe(page)).toEqual([]);
+  await dialog.getByLabel("Current password", { exact: true }).fill("not the password at all");
+  await dialog.getByRole("button", { name: "Delete account permanently" }).click();
+  await expect(dialog.getByText("That password is not correct.")).toBeVisible();
+  await dialog.getByLabel("Current password", { exact: true }).fill(password);
+  await dialog.getByRole("button", { name: "Delete account permanently" }).click();
+  await expect(page.getByText("Your account and wallet were deleted.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to Barya" })).toBeVisible();
+  await signIn(page, email, password);
+  await expect(page.getByText("The email or password is not correct.")).toBeVisible();
 });

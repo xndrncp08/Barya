@@ -210,6 +210,21 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
       }
       return response;
     }
+    if (path === "account/delete" && write) {
+      const token = request.cookies.get(accessCookie)?.value;
+      const owner = request.cookies.get(ownerCookie)?.value;
+      if (!token || !owner || request.headers.get("x-barya-user") !== owner) return error("unauthorized", "Sign in again to continue.", 401);
+      const body = await requestBody(request);
+      if (body === null) return error("invalid_request", "Confirm that you want to delete your account.", 400);
+      const upstream = await endpoint("/v1/account/delete", token, body);
+      const outcome = await upstream.json();
+      const response = result(outcome, upstream.status);
+      // Deletion ends every session before erasing, so an incomplete deletion has already ended this one.
+      if (upstream.ok || outcome?.code === "deletion_incomplete") {
+        for (const name of [accessCookie, refreshCookie, ownerCookie]) response.cookies.set(name, "", { ...options, secure, maxAge: 0 });
+      }
+      return response;
+    }
     if (path === "session/sample" && write) {
       const token = process.env.BARYA_DEMO_TOKEN;
       const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(request.nextUrl.hostname);
@@ -226,7 +241,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
       return response;
     }
 
-    if (!((path === "me" || path === "wallet" || path === "wallet/changes" || path === "wallet/feed" || path === "account/security") && !write) &&
+    if (!((path === "me" || path === "wallet" || path === "wallet/changes" || path === "wallet/feed" || path === "account/security" || path === "account/export") && !write) &&
         !((path === "account/mfa/enroll" || path === "account/mfa/remove") && write) &&
         !((path === "wallet/mutations" || path === "scenarios/preview" || path === "wallet/reconciliation/preview" || path === "forecast" ||
           path === "paycheques/review" || path === "statements/parse" ||

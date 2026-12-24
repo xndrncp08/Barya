@@ -1,8 +1,9 @@
 import CoreImage.CIFilterBuiltins
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// Password, two-step verification and session controls. Each sensitive change first confirms the password, and the
-/// authenticator code when two-step verification is on.
+/// Password, two-step verification, session controls, data export and account deletion. Each sensitive change first
+/// confirms the password, and the authenticator code when two-step verification is on.
 struct SecurityView: View {
     let store: WalletStore
     @State private var info: SecurityInfo?
@@ -10,15 +11,19 @@ struct SecurityView: View {
     @State private var note: String?
     @State private var sheet: Sheet?
     @State private var confirmEverywhere = false
+    @State private var confirmDeletion = false
+    @State private var exporting = false
+    @State private var export: ExportFile?
     @State private var succeeded = 0
 
     enum Sheet: Identifiable {
-        case password, setup, remove(SecurityInfo.Factor)
+        case password, setup, remove(SecurityInfo.Factor), delete
         var id: String {
             switch self {
             case .password: "password"
             case .setup: "setup"
             case .remove(let factor): "remove-" + factor.id
+            case .delete: "delete"
             }
         }
     }
@@ -88,6 +93,13 @@ struct SecurityView: View {
             } header: { Text("Sessions") } footer: {
                 Text("Use this if a device is lost or shared. Signing out everywhere includes this iPhone.")
             }
+            Section {
+                Button(exporting ? "Preparing…" : "Export your data", systemImage: "square.and.arrow.up") { Task { await prepareExport() } }
+                    .disabled(exporting)
+                Button("Delete account", systemImage: "trash", role: .destructive) { confirmDeletion = true }
+            } header: { Text("Your data") } footer: {
+                Text("The export is a JSON file of every record Barya keeps for this account, with its history. Deleting your account signs out every device and permanently erases your wallet, its history and your sign-in.")
+            }
             if let problem {
                 Section { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(BaryaTokens.negative) }
             }
@@ -102,6 +114,15 @@ struct SecurityView: View {
         } message: {
             Text("Every browser and device, including this iPhone, signs out. Changes saved on this iPhone sync after you sign in again.")
         }
+        .confirmationDialog("Delete your account?", isPresented: $confirmDeletion, titleVisibility: .visible) {
+            Button("Continue", role: .destructive) { sheet = .delete }
+        } message: {
+            Text("Your wallet, its history and your sign-in are erased from Barya, and changes waiting to sync on this iPhone are discarded. This cannot be undone.")
+        }
+        .fileExporter(isPresented: Binding(get: { export != nil }, set: { if !$0 { export = nil } }), document: export,
+                      contentType: .json, defaultFilename: "Barya export \(Date.now.formatted(.iso8601.year().month().day()))") { result in
+            if case .success = result { note = "Your data is saved."; succeeded += 1 }
+        }
         .sheet(item: $sheet) { item in
             NavigationStack {
                 switch item {
@@ -115,6 +136,11 @@ struct SecurityView: View {
                         finished((info?.factors.count ?? 0) > 1 ? "Authenticator removed." : "Two-step verification is off.")
                     }
                     .navigationTitle("Remove authenticator")
+                case .delete:
+                    ConfirmIdentity(store: store, mfa: enabled, action: "Delete account permanently", destructive: true) {
+                        try await store.deleteAccount()
+                    }
+                    .navigationTitle("Delete account")
                 }
             }
         }
@@ -125,12 +151,29 @@ struct SecurityView: View {
         catch { problem = SignInView.explain(error, fallback: "Barya could not load your security settings.") }
     }
 
+    private func prepareExport() async {
+        exporting = true
+        defer { exporting = false }
+        do { export = ExportFile(data: try await store.exportAccount()); problem = nil }
+        catch { problem = SignInView.explain(error, fallback: "Barya could not prepare your data.") }
+    }
+
     private func finished(_ message: String) {
         sheet = nil
         note = message
         succeeded += 1
         Task { await load() }
     }
+}
+
+/// The account export, saved where the person chooses. Barya keeps no copy of the file.
+nonisolated struct ExportFile: FileDocument {
+    static let readableContentTypes: [UTType] = [.json]
+    let data: Data
+
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
 }
 
 /// Confirms the current password, and the code when two-step verification is on, then performs the change.

@@ -48,6 +48,20 @@ begin
     if missing is not null then
         raise exception 'The runtime role can delete from: %', missing;
     end if;
+    -- Erasure reaches each table through the owner's tenant-scoped policy, and only through barya.erase_wallet().
+    select string_agg(c.relname, ', ') into missing
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'barya' and c.relkind = 'r'
+        and not exists (select 1 from pg_policy p where p.polrelid = c.oid and p.polname = 'erasure_scope'
+                        and p.polroles = array[c.relowner]);
+    if missing is not null then
+        raise exception 'Tables without the owner erasure policy: %', missing;
+    end if;
+    if has_function_privilege('public', 'barya.erase_wallet()', 'execute')
+        or not has_function_privilege('barya_api', 'barya.erase_wallet()', 'execute')
+        or not (select p.prosecdef from pg_proc p where p.oid = 'barya.erase_wallet()'::regprocedure) then
+        raise exception 'barya.erase_wallet() has the wrong grants or security';
+    end if;
 end;
 $$;
 

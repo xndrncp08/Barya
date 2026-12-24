@@ -323,7 +323,8 @@ func reverseJournal(ctx context.Context, tx pgx.Tx, userID string, request mutat
 const requiredSchema = `select to_regclass('barya.savings_goals') is not null and to_regclass('barya.settings') is not null and to_regclass('barya.scenarios') is not null
 	and to_regprocedure('barya.take_token(bytea,integer,integer)') is not null
 	and to_regprocedure('barya.has_verified_factor(uuid)') is not null
-	and to_regprocedure('barya.redeem_recovery_grant(bytea,bytea)') is not null`
+	and to_regprocedure('barya.redeem_recovery_grant(bytea,bytea)') is not null
+	and to_regprocedure('barya.erase_wallet()') is not null`
 
 func (s walletStore) ready(ctx context.Context) error {
 	var current bool

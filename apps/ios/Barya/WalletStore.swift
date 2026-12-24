@@ -273,6 +273,35 @@ final class WalletStore {
         await signOut(revoke: false)
     }
 
+    func exportAccount() async throws -> Data {
+        try await authorizedPreview { api, token in try await api.exportAccount(token: token) }
+    }
+
+    /// Deletes the account on the server, then this iPhone's encrypted wallet, queued changes and saved session.
+    func deleteAccount() async throws {
+        guard let api, let owner = session?.user.id else { throw APIError(code: "unauthorized", message: "Sign in again to continue.") }
+        var notice = "Your account and wallet were deleted."
+        do {
+            try await authorizedPreview { api, token in try await api.deleteAccount(token: token) }
+        } catch let error as APIError where error.code == "deletion_incomplete" {
+            // The wallet is erased and every session has ended; only the sign-in remains, so this device closes too.
+            notice = error.message
+        }
+        // Every session has ended on the server, so a sync still running stops at its next request.
+        while syncing { try? await Task.sleep(for: .milliseconds(100)) }
+        await signOut(revoke: false)
+        do { try SecureWallet.erase(directory: Self.ledgerDirectory(), scope: Self.scope(api, owner), keychain: keychain) }
+        catch { notice += " Barya could not remove its offline copy from this iPhone; deleting the app removes it." }
+        message = notice
+    }
+
+    private static func ledgerDirectory() throws -> URL {
+        try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appending(path: "Ledger", directoryHint: .isDirectory)
+    }
+
+    private static func scope(_ api: API, _ owner: UUID) -> String { api.base.absoluteString + "|" + owner.uuidString }
+
     private func adopt(_ fresh: Session) throws {
         guard let session, fresh.user.id == session.user.id else { throw APIError(code: "account_changed", message: "Sign in again to continue.") }
         try saveCredential(fresh)
@@ -713,11 +742,7 @@ final class WalletStore {
 
     private func activate(_ result: Session, demo: Bool) throws {
         guard let api else { return }
-        let support = try FileManager.default.url(
-            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
-        )
-        let storage = try SecureWallet(directory: support.appending(path: "Ledger", directoryHint: .isDirectory),
-                                       scope: api.base.absoluteString + "|" + result.user.id.uuidString, keychain: keychain)
+        let storage = try SecureWallet(directory: Self.ledgerDirectory(), scope: Self.scope(api, result.user.id), keychain: keychain)
         let restored = try storage.load()
         if !demo { try saveCredential(result) }
         repository = storage

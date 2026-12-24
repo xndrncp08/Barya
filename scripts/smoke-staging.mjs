@@ -1,8 +1,9 @@
 // Hosted smoke test with disposable, already-confirmed accounts and synthetic data. It drives both client paths:
 // direct to the API with a bearer token (as iOS does) and through the web proxy with cookies (as browsers do).
 // Usage: BARYA_STAGING_API=https://… BARYA_STAGING_WEB=https://… SMOKE_EMAIL_A=… SMOKE_EMAIL_B=… SMOKE_PASSWORD=…
-//        node scripts/smoke-staging.mjs [--rate-limit]
+//        node scripts/smoke-staging.mjs [--rate-limit | --delete-accounts]
 // --rate-limit runs only the limit checks, which lock the test accounts' sign-in for five minutes.
+// --delete-accounts ends the run by deleting both disposable accounts (A directly with its code, B through the proxy).
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 
@@ -155,4 +156,16 @@ assert.equal((await direct("GET", "/v1/me", other.body.accessToken)).status, 401
 assert.equal((await direct("GET", "/v1/me", b.body.accessToken)).status, 401);
 assert.equal((await webB("GET", "wallet")).status, 401, "the web session for B ended too");
 step("sign-out and sign-out everywhere revoke sessions immediately on both paths");
+
+if (process.argv.includes("--delete-accounts")) {
+  const signedA = await signIn(emailA);
+  const steppedA = await direct("POST", "/v1/account/mfa/verify", signedA.body.accessToken, { code: await totp(enrollment.body.secret) });
+  assert.equal(steppedA.status, 200, JSON.stringify(steppedA.body));
+  const deletedA = await direct("POST", "/v1/account/delete", steppedA.body.accessToken, { confirm: "delete" });
+  assert.equal(deletedA.status, 200, JSON.stringify(deletedA.body));
+  const deletedB = await (await browser(emailB))("POST", "account/delete", { confirm: "delete" });
+  assert.equal(deletedB.status, 200, JSON.stringify(deletedB.body));
+  for (const email of [emailA, emailB]) assert.equal((await signIn(email)).status, 401, `${email} still signs in`);
+  step("both disposable accounts are deleted, directly and through the web proxy");
+}
 console.log("All smoke checks passed.");

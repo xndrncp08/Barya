@@ -15,7 +15,7 @@ Engineering conventions for everyone working in this repository. `docs/BUILD_STA
 ## Financial integrity
 
 - Money is exact: integer minor units in Go and SQL, `bigint` in TypeScript, `big.Rat` for rate arithmetic. Never use binary floating point for an authoritative amount.
-- The ledger is append-only. Corrections are reversals. Plan records (employment, shifts, obligations) are versioned with the wallet revision: a change closes the current row once (`valid_to`) and inserts a replacement. The runtime role cannot update anything else.
+- The ledger is append-only. Corrections are reversals. Erasing a whole account through `barya.erase_wallet()` is the only deletion. Plan records (employment, shifts, obligations) are versioned with the wallet revision: a change closes the current row once (`valid_to`) and inserts a replacement. The runtime role cannot update anything else.
 - Every derived result must be reproducible from a wallet version. Forecasts read only records that existed at the requested version and report their calculation and rule versions.
 - Payroll rules are versioned per CRA T4127 edition and selected by pay date. Add a new edition as a new rule set with its source, extend the reconciliation test, and never reuse rules for a year without published values.
 - Label results by basis: confirmed (posted), estimated (calculated), planned (user-entered). Hypothetical scenarios never write to the ledger.

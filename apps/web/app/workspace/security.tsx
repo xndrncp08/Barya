@@ -2,29 +2,45 @@
 
 import { useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Copy, KeyRound, LogOut, ShieldCheck, Smartphone } from "lucide-react";
+import { ArrowRight, Copy, Download, KeyRound, LogOut, ShieldCheck, Smartphone } from "lucide-react";
 import { ApiError, api, type User } from "@/lib/model";
+import { forgetWorkspace } from "@/lib/offline";
 import { passwordProblem } from "@/lib/auth";
 import { Checklist, PasswordField } from "./signin";
 
 type Factor = { id: string; friendlyName: string; createdAt?: string };
 type Info = { email: string; mfa?: string; assurance?: string; recentUntil: number; factors: Factor[] };
 type Enrollment = { factorId: string; secret: string; uri: string; qrCode: string };
-type Step = { kind: "idle" } | { kind: "password" } | { kind: "setup" } | { kind: "scan"; enrollment: Enrollment } | { kind: "remove"; factor: Factor } | { kind: "everywhere" };
+type Step = { kind: "idle" } | { kind: "password" } | { kind: "setup" } | { kind: "scan"; enrollment: Enrollment } | { kind: "remove"; factor: Factor } | { kind: "everywhere" } | { kind: "delete" };
 
 function explain(error: unknown, fallback: string) {
   if (error instanceof ApiError) return error.status === 429 ? "Too many attempts. Wait a few minutes, then try again." : error.message || fallback;
   return fallback;
 }
 
-/** Password, two-step verification and session controls. Sensitive changes confirm the password (and code) first. */
+/** Password, two-step verification, session controls, data export and account deletion. Sensitive changes confirm the
+ *  password (and code) first. */
 export function Security({ user, signedOut }: { user: User; signedOut: (notice: string) => Promise<void> }) {
   const client = useQueryClient();
   const info = useQuery({ queryKey: ["security", user.id], queryFn: ({ signal }) => api<Info>("account/security", { owner: user.id, signal }) });
   const [step, setStep] = useState<Step>({ kind: "idle" });
   const [note, setNote] = useState("");
+  const [exporting, setExporting] = useState(false);
   const enabled = (info.data?.factors.length ?? 0) > 0;
   const refresh = () => client.invalidateQueries({ queryKey: ["security", user.id] });
+
+  async function download() {
+    setExporting(true);
+    setNote("");
+    try {
+      const data = await api<unknown>("account/export", { owner: user.id });
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+      Object.assign(document.createElement("a"), { href: url, download: `barya-export-${new Date().toLocaleDateString("en-CA")}.json` }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      setNote("Your data is downloaded.");
+    } catch (error) { setNote(explain(error, "Barya could not prepare your data.")); }
+    finally { setExporting(false); }
+  }
 
   if (user.demo) return <p className="form-note">The sample workspace has no account security settings.</p>;
   if (!info.data) return <p className="form-note" role="status">{info.isError ? explain(info.error, "Barya could not load your security settings.") : "Loading security settings…"}</p>;
@@ -87,6 +103,26 @@ export function Security({ user, signedOut }: { user: User; signedOut: (notice: 
           }}>Confirm: sign out everywhere</button>
           : <button className="text-button danger" onClick={() => setStep({ kind: "everywhere" })}>Sign out everywhere</button>}
       </div>
+    </section>
+
+    <section aria-labelledby="security-data">
+      <h3 id="security-data"><Download size={16} strokeWidth={1.5} aria-hidden="true" /> Your data</h3>
+      <p className="form-note">Download every record Barya keeps for this account as a JSON file: accounts, entries, work, bills, goals, scenarios and settings, with their history.</p>
+      <button className="button button-outline" disabled={exporting} aria-busy={exporting} onClick={() => void download()}>{exporting ? "Preparing…" : "Download your data"}</button>
+      <p className="form-note">Deleting your account signs out every device and permanently erases your wallet, its history and your sign-in. Changes waiting to sync are discarded. This cannot be undone.</p>
+      {step.kind === "delete"
+        ? <Confirm mfa={enabled} label="Delete account permanently" destructive cancel={() => setStep({ kind: "idle" })} run={async () => {
+          let notice = "Your account and wallet were deleted.";
+          try { await api("account/delete", { owner: user.id, body: { confirm: "delete" } }); }
+          catch (failure) {
+            // The wallet is erased and every session ended; only the sign-in remains, so sign in again to finish.
+            if (!(failure instanceof ApiError && failure.code === "deletion_incomplete")) throw failure;
+            notice = failure.message;
+          }
+          await forgetWorkspace(user.id);
+          await signedOut(notice);
+        }} />
+        : <button className="text-button danger" onClick={() => { setNote(""); setStep({ kind: "delete" }); }}>Delete account</button>}
     </section>
   </div>;
 }

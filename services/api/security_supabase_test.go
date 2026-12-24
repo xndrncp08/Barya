@@ -71,7 +71,11 @@ func newLocalAuth(t *testing.T, window time.Duration) *localAuth {
 	auth.accounts = newLimiter(100, time.Minute, time.Now)
 	auth.targets = newLimiter(100, time.Minute, time.Now)
 	auth.signIns = newLimiter(100, time.Minute, time.Now)
-	l := &localAuth{t: t, api: httptest.NewServer(server{auth: auth}.handler()), mailpit: mailpit, pool: pool}
+	api := server{auth: auth}
+	if pool != nil {
+		api.store = walletStore{pool: pool}
+	}
+	l := &localAuth{t: t, api: httptest.NewServer(api.handler()), mailpit: mailpit, pool: pool}
 	t.Cleanup(l.api.Close)
 	return l
 }

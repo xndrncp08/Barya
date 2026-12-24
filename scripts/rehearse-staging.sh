@@ -73,4 +73,4 @@ echo "API ready in hosted mode on Supabase Postgres (session check on, local tok
 cd "$root/services/api"
 BARYA_HOSTED_DATABASE_URL="$runtime_url" SUPABASE_URL="$API_URL" SUPABASE_PUBLISHABLE_KEY="$PUBLISHABLE_KEY" \
   SUPABASE_SECRET_KEY="$SECRET_KEY" MAILPIT_URL="$MAILPIT_URL" \
-  go test -count=1 -run 'TestHostedModeAgainstSupabase|TestTwoFactorSecurityAgainstSupabase' ${BARYA_GO_TEST_FLAGS:-} .
+  go test -count=1 -run 'TestHostedModeAgainstSupabase|TestTwoFactorSecurityAgainstSupabase|TestAccountDeletionAgainstSupabase' ${BARYA_GO_TEST_FLAGS:-} .

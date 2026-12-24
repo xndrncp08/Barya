@@ -696,6 +696,72 @@ final class WalletUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Other devices are signed out."].waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    /// Exports the data, then deletes an account with two-step verification on; the sign-in no longer works afterwards.
+    @MainActor func testAccountExportAndDeletion() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let address = try XCTUnwrapOrSkip(env["BARYA_TEST_API_URL"], "Provide an API in Supabase mode.")
+        let mailpit = try XCTUnwrapOrSkip(env["BARYA_TEST_MAILPIT"], "Provide the local Mailpit address.")
+        let (email, password, secret) = try await Self.twoStepAccount(address: address, mailpit: mailpit, prefix: "ios-delete")
+
+        let app = XCUIApplication()
+        app.launchEnvironment["BARYA_API_URL"] = address
+        app.launch()
+        if !app.textFields["Email"].waitForExistence(timeout: 5) {
+            openTab(app, "Home")
+            app.buttons["Settings"].tap()
+            app.buttons["Sign out on this device"].tap()
+            app.buttons["Sign out"].tap()
+        }
+        func signIn() {
+            XCTAssertTrue(app.textFields["Email"].waitForExistence(timeout: 15), app.debugDescription)
+            let field = app.textFields["Email"]
+            field.tap()
+            // An empty field reports its placeholder as its value.
+            if (field.value as? String) != email { field.typeText(email) }
+            app.secureTextFields["Password"].tap()
+            app.secureTextFields["Password"].typeText(password)
+            app.buttons["Sign in"].tap()
+        }
+        signIn()
+        XCTAssertTrue(app.staticTexts["Enter your code"].waitForExistence(timeout: 15), app.debugDescription)
+        app.textFields["Verification code"].tap()
+        app.textFields["Verification code"].typeText(try await Self.code(secret))
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 20), app.debugDescription)
+        if app.buttons["Not now"].waitForExistence(timeout: 3) { app.buttons["Not now"].tap() }
+
+        app.buttons["Settings"].tap()
+        app.buttons["Security"].tap()
+        XCTAssertTrue(app.staticTexts["Status, On"].waitForExistence(timeout: 15), app.debugDescription)
+        let export = app.buttons["Export your data"]
+        for _ in 0..<6 where !export.isHittable { app.swipeUp() }
+        export.tap()
+        // The system save panel offers the JSON file; cancelling it keeps the account as it was.
+        let cancel = app.buttons["Cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 15), app.debugDescription)
+        keepScreenshot(of: app, named: "export-save")
+        cancel.tap()
+
+        let delete = app.buttons["Delete account"]
+        for _ in 0..<6 where !delete.isHittable { app.swipeUp() }
+        keepScreenshot(of: app, named: "security-your-data")
+        delete.tap()
+        XCTAssertTrue(app.staticTexts["Delete your account?"].waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons["Continue"].tap()
+        let current = app.secureTextFields["Current password"]
+        XCTAssertTrue(current.waitForExistence(timeout: 5), app.debugDescription)
+        current.tap()
+        current.typeText(password)
+        app.textFields["Authenticator code"].tap()
+        app.textFields["Authenticator code"].typeText(try await Self.code(secret))
+        keepScreenshot(of: app, named: "delete-confirm")
+        app.buttons["Delete account permanently"].tap()
+        XCTAssertTrue(app.staticTexts["Your account and wallet were deleted."].waitForExistence(timeout: 20), app.debugDescription)
+        app.buttons["OK"].tap()
+
+        signIn()
+        XCTAssertTrue(app.staticTexts["The email or password is not correct."].waitForExistence(timeout: 15), app.debugDescription)
+    }
+
     @MainActor private static var lastWindow = 0
 
     /// An RFC 6238 code from a base32 key, waiting for a window not used before.

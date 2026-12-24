@@ -256,6 +256,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/account/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Every record Barya stores for the account, read at one wallet version: one array per table, history included, rows ordered by revision. Amounts are integer minor units. Request digests and the owner column are left out. */
+        get: operations["exportAccount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/account/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Permanently deletes the account. Needs a recent sign-in (403 reauthentication_required otherwise) and, when the account has an authenticator, assurance level 2. Every session ends first, then every wallet record is erased, then the sign-in is deleted. 503 deletion_incomplete means the wallet is already erased but the sign-in remains: sign in again and repeat. 503 deletion_unavailable means this server cannot delete accounts. */
+        post: operations["deleteAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/session/logout": {
         parameters: {
             query?: never;
@@ -581,6 +615,23 @@ export interface components {
             refreshToken: string;
             expiresIn: number;
             user: components["schemas"]["User"];
+        };
+        AccountExport: {
+            /** @constant */
+            format: "barya-export-1";
+            /** Format: date-time */
+            exportedAt: string;
+            user: {
+                /** Format: uuid */
+                id: string;
+                email?: string;
+            };
+            /** @description Wallet revision the export was read at */
+            version: number;
+            /** @description Stored rows by table name (wallet_state, accounts, mutations, journal and each plan and settings table) */
+            tables: {
+                [key: string]: Record<string, never>[];
+            };
         };
         /** @enum {string} */
         Currency: "CAD" | "USD" | "EUR" | "GBP" | "PHP";
@@ -2034,6 +2085,58 @@ export interface operations {
                         /** @constant */
                         signedOut: true;
                         scope: string;
+                    };
+                };
+            };
+            default: components["responses"]["ApiError"];
+        };
+    };
+    exportAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Account export */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountExport"];
+                };
+            };
+            default: components["responses"]["ApiError"];
+        };
+    };
+    deleteAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @constant */
+                    confirm: "delete";
+                };
+            };
+        };
+        responses: {
+            /** @description Account deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        deleted: true;
                     };
                 };
             };

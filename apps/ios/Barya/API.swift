@@ -233,6 +233,17 @@ struct API {
         let _: Reply = try await call("v1/account/password", token: token, body: ["password": password])
     }
 
+    /// Every record the server keeps for the account, as the JSON file the person saves.
+    func exportAccount(token: String) async throws -> Data {
+        try await send("v1/account/export", token: token)
+    }
+
+    /// Ends every session, erases the wallet and deletes the sign-in. Needs a recent confirmation of the password.
+    func deleteAccount(token: String) async throws {
+        struct Reply: Decodable { let deleted: Bool }
+        let _: Reply = try await call("v1/account/delete", token: token, body: ["confirm": "delete"])
+    }
+
     func refresh(token: String) async throws -> Session {
         try await call("v1/session", body: Credentials(refreshToken: token))
     }
@@ -335,6 +346,12 @@ struct API {
     private func call<Result: Decodable>(
         _ path: String, token: String? = nil, body: (any Encodable)? = nil, query: [URLQueryItem] = []
     ) async throws -> Result {
+        try JSONDecoder().decode(Result.self, from: await send(path, token: token, body: body, query: query))
+    }
+
+    private func send(
+        _ path: String, token: String? = nil, body: (any Encodable)? = nil, query: [URLQueryItem] = []
+    ) async throws -> Data {
         guard var pieces = URLComponents(url: base.appending(path: path), resolvingAgainstBaseURL: false) else {
             throw URLError(.badURL)
         }
@@ -365,6 +382,6 @@ struct API {
             throw error
         }
         Self.log.debug("\(path, privacy: .public): HTTP \(status) in \(Self.elapsed(started), privacy: .public)")
-        return try decoder.decode(Result.self, from: data)
+        return data
     }
 }

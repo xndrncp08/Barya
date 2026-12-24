@@ -298,6 +298,47 @@ paths:
                   signedOut: {type: boolean, const: true}
                   scope: {type: string}
         default: {$ref: '#/components/responses/ApiError'}
+  /v1/account/export:
+    get:
+      operationId: exportAccount
+      description: >-
+        Every record Barya stores for the account, read at one wallet version: one array per table, history included,
+        rows ordered by revision. Amounts are integer minor units. Request digests and the owner column are left out.
+      responses:
+        '200':
+          description: Account export
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AccountExport'}
+        default: {$ref: '#/components/responses/ApiError'}
+  /v1/account/delete:
+    post:
+      operationId: deleteAccount
+      description: >-
+        Permanently deletes the account. Needs a recent sign-in (403 reauthentication_required otherwise) and, when the
+        account has an authenticator, assurance level 2. Every session ends first, then every wallet record is erased,
+        then the sign-in is deleted. 503 deletion_incomplete means the wallet is already erased but the sign-in remains:
+        sign in again and repeat. 503 deletion_unavailable means this server cannot delete accounts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              properties:
+                confirm: {type: string, const: delete}
+      responses:
+        '200':
+          description: Account deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted: {type: boolean, const: true}
+        default: {$ref: '#/components/responses/ApiError'}
   /v1/session/logout:
     post:
       operationId: logout
@@ -716,6 +757,25 @@ components:
         refreshToken: {type: string}
         expiresIn: {type: integer}
         user: {$ref: '#/components/schemas/User'}
+    AccountExport:
+      type: object
+      required: [format, exportedAt, user, version, tables]
+      properties:
+        format: {type: string, const: barya-export-1}
+        exportedAt: {type: string, format: date-time}
+        user:
+          type: object
+          required: [id]
+          properties:
+            id: {type: string, format: uuid}
+            email: {type: string}
+        version: {type: integer, description: Wallet revision the export was read at}
+        tables:
+          type: object
+          description: Stored rows by table name (wallet_state, accounts, mutations, journal and each plan and settings table)
+          additionalProperties:
+            type: array
+            items: {type: object}
     Currency: {type: string, enum: [CAD, USD, EUR, GBP, PHP]}
     AccountKind: {type: string, enum: [cash, chequing, savings, credit]}
     Amount:

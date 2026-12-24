@@ -21,6 +21,11 @@ export async function setSession(user?: User) {
   await db.sessions.put(user?.mfa === "required" ? { slot: "active", challenge: true } : { slot: "active", user });
 }
 
+/** Removes a workspace's cached wallet, reports and pending changes from this browser. */
+export async function forgetWorkspace(id: string) {
+  await db.workspaces.delete(id);
+}
+
 export async function getRecord(id: string): Promise<Record> {
   return await db.workspaces.get(id) ?? { id, queue: [] };
 }
